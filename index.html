@@ -24,8 +24,11 @@ body{
 button,input,select{font:inherit}
 button{min-height:40px;cursor:pointer}
 .wrap{max-width:1240px;margin:0 auto}
-.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
-.loaders{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 auto}
+.playbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.loaders{display:flex;flex-wrap:wrap;gap:8px}
+.iconbtns{display:flex;gap:6px;margin-left:auto}
+.btn.icon{min-width:42px;min-height:38px;padding:6px 10px;justify-content:center;font-size:1rem}
+.btn.fsbtn{font-weight:700}
 .btn{
   background:var(--panel2);color:var(--ink);border:1px solid var(--line);
   border-radius:10px;padding:9px 14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;
@@ -40,13 +43,20 @@ button{min-height:40px;cursor:pointer}
 .rombanner{
   display:none;flex-direction:column;gap:8px;margin-bottom:12px;
   background:linear-gradient(180deg,#26334e,#1a2336);
-  border:1px solid var(--accent);border-radius:var(--radius);padding:14px 16px;
+  border:1px solid var(--accent);border-radius:var(--radius);padding:12px 14px;
 }
 .rombanner.show{display:flex}
 .rombanner .romrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .rombanner p{margin:0;color:var(--muted);font-size:.92rem;line-height:1.45;flex:1 1 260px}
 .rombanner p b{color:var(--ink)}
 .rombanner .romlegal{font-size:.78rem;color:var(--muted)}
+.rombanner #btnRom{font-size:1.08rem;padding:12px 20px}
+@media (max-width:560px){
+  body{padding:10px 10px calc(14px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
+  .stage{padding:8px}
+  .rombanner #btnRom{width:100%;justify-content:center}
+  .rombanner p{flex-basis:100%}
+}
 .romprogress{display:none;align-items:center;gap:10px;font-family:"IBM Plex Mono",monospace;font-size:.82rem;color:var(--muted)}
 .romprogress.show{display:flex}
 .romtrack{flex:1;height:12px;border-radius:6px;background:#0b1224;border:1px solid var(--line);overflow:hidden}
@@ -314,7 +324,7 @@ input[type=file]{display:none}
 .fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .28s;z-index:25}
 .loadhelp{
   display:none;border:1px solid var(--accent);border-radius:var(--radius);
-  background:var(--panel);padding:14px 16px;margin-bottom:12px;
+  background:var(--panel);padding:14px 16px;margin-top:12px;
 }
 .loadhelp.show{display:block}
 .loadhelp h2{font-family:"Chakra Petch",sans-serif;font-size:1.02rem;margin:0 0 6px;color:var(--accent)}
@@ -325,7 +335,7 @@ input[type=file]{display:none}
 .pending{
   display:none;flex-wrap:wrap;gap:8px;align-items:center;
   border:1px solid var(--line);border-radius:var(--radius);
-  background:var(--panel);padding:10px 14px;margin-bottom:12px;
+  background:var(--panel);padding:10px 14px;margin-top:12px;
   font-size:.92rem;color:var(--muted);
 }
 .pending.show{display:flex}
@@ -367,22 +377,91 @@ input[type=file]{display:none}
 .msgbox .c1{color:#7db4ff}.msgbox .c2{color:#ff8f8f}.msgbox .c3{color:#8fe38f}
 .msgbox .c4{color:#7fe3e0}.msgbox .c5{color:#e39ae3}.msgbox .c6{color:#ffe27a}
 .msgbox .c7{color:#b9c4d6}.msgbox .c8{color:#ffb37a}
+/* Pantalla completa (API del navegador o modo fijo de reserva en
+   navegadores sin ella, p. ej. Safari de iPhone): la pantalla del
+   juego ocupa todo lo que cabe conservando su proporción, en
+   vertical o apaisado sin forzar orientación, y los controles
+   táctiles flotan translúcidos sobre ella. */
+.screenWrap{position:relative;--touch-alpha:.55}
+.screenWrap:fullscreen,.screenWrap.pseudo-fs{
+  background:#000;width:100%;height:100%;
+  display:flex;align-items:center;justify-content:center;
+}
+.screenWrap.pseudo-fs{position:fixed;inset:0;z-index:200;height:100dvh}
+body.fs-lock{overflow:hidden}
+.screenWrap:fullscreen .screen,.screenWrap.pseudo-fs .screen{
+  width:min(100%,calc(100dvh*var(--screen-ar,1.3333)));border-radius:0;flex:none;
+}
+.fsBar{display:none}
+.screenWrap:fullscreen .fsBar,.screenWrap.pseudo-fs .fsBar{
+  display:flex;position:absolute;z-index:41;gap:10px;align-items:center;
+  top:calc(8px + env(safe-area-inset-top,0px));
+  right:calc(10px + env(safe-area-inset-right,0px));
+  background:rgba(10,14,22,.45);border:1px solid rgba(255,255,255,.28);
+  border-radius:999px;padding:5px 8px 5px 12px;color:#fff;font-size:.8rem;
+}
+.fsBar label{display:flex;gap:6px;align-items:center}
+.fsBar input[type=range]{width:82px;accent-color:var(--accent)}
+.fsBar button{
+  min-height:34px;border-radius:999px;border:1px solid rgba(255,255,255,.4);
+  background:rgba(24,32,48,.55);color:#fff;font-weight:700;padding:5px 12px;
+}
+.screenWrap:fullscreen .touch,.screenWrap.pseudo-fs .touch{
+  display:grid;position:absolute;left:0;right:0;bottom:0;margin:0;z-index:40;
+  padding:10px calc(12px + env(safe-area-inset-right,0px))
+    calc(10px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))
+    calc(12px + env(safe-area-inset-left,0px));
+  pointer-events:none;
+}
+.screenWrap:fullscreen .touch button,.screenWrap.pseudo-fs .touch button{
+  pointer-events:auto;background:rgba(24,32,48,var(--touch-alpha));
+  border-color:rgba(255,255,255,.45);color:#fff;
+  text-shadow:0 1px 3px rgba(0,0,0,.85);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
+.screenWrap:fullscreen .ab .aBtn,.screenWrap.pseudo-fs .ab .aBtn{
+  background:rgba(242,179,61,var(--touch-alpha));color:#1c1503;text-shadow:none;
+}
+.screenWrap:fullscreen .touch button:active,.screenWrap.pseudo-fs .touch button:active{
+  background:var(--accent);color:#1c1503;text-shadow:none;
+}
+@media (min-width:561px){
+  /* En apaisado (y en ordenador): cruceta a la izquierda, SELECT/START
+     en el centro y Z/B/A a la derecha, como un mando. */
+  .screenWrap:fullscreen .touch,.screenWrap.pseudo-fs .touch{
+    grid-template-columns:auto 1fr auto;align-items:end}
+  .screenWrap:fullscreen .ab,.screenWrap.pseudo-fs .ab{justify-self:end}
+  .screenWrap:fullscreen .systemBtns,.screenWrap.pseudo-fs .systemBtns{justify-self:center}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .screenWrap:fullscreen .dpad,.screenWrap.pseudo-fs .dpad{
+    grid-template-columns:44px 44px 44px;grid-template-rows:44px 44px 44px}
+  .screenWrap:fullscreen .ab button,.screenWrap.pseudo-fs .ab button{width:54px;height:54px}
+  .screenWrap:fullscreen .ab .zBtn,.screenWrap.pseudo-fs .ab .zBtn{width:46px;height:46px}
+}
+/* Opciones secundarias plegables, debajo de la pantalla de juego */
+.moreopts{margin-top:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.moreopts summary{
+  cursor:pointer;padding:12px 14px;font-weight:700;color:var(--muted);
+  list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;
+}
+.moreopts summary::-webkit-details-marker{display:none}
+.moreopts summary::after{content:"▾";margin-left:auto;color:var(--accent)}
+.moreopts[open] summary::after{content:"▴"}
+.moreopts summary:hover{color:var(--ink)}
+.moreopts .loaders{padding:0 14px 6px}
+.moreopts .morehint{margin:0;padding:4px 14px 14px;color:var(--muted);font-size:.9rem;line-height:1.5}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="topbar">
-    <div class="loaders">
-      <button class="btn primary" id="btnZip" type="button">🗜️ Cargar juego (ZIP / Game.rgssad)</button>
-      <button class="btn" id="btnExe" type="button">🎮 Elegir Game.exe</button>
-      <button class="btn" id="btnFolder" type="button">📁 Cargar carpeta del proyecto</button>
-      <button class="btn" id="btnLoose" type="button">➕ Añadir archivos sueltos</button>
-      <button class="btn" id="btnDemo" type="button">▶ Demo integrada</button>
-      <button class="btn small" id="btnDebug" type="button" aria-pressed="false">Depuración</button>
-      <button class="btn small" id="btnMute" type="button" aria-pressed="false">🔊 Sonido</button>
-      <button class="btn small" id="btnRestart" type="button">↺ Reiniciar</button>
+  <div class="playbar">
+    <div class="statusline" id="statusLine">Sin proyecto cargado · carga tu juego en «Más opciones», debajo de la pantalla, o arrástralo a ella</div>
+    <div class="iconbtns">
+      <button class="btn icon" id="btnMute" type="button" aria-pressed="false" aria-label="Sonido activado; pulsa para silenciar" title="Sonido">🔊</button>
+      <button class="btn icon" id="btnRestart" type="button" aria-label="Reiniciar: volver a la pantalla de título" title="Reiniciar">↺</button>
+      <button class="btn icon fsbtn" id="btnFullscreen" type="button" aria-label="Pantalla completa" title="Pantalla completa">⛶ Pantalla completa</button>
     </div>
-    <div class="statusline" id="statusLine">Sin proyecto cargado · carga el ZIP de tu juego o arrástralo aquí</div>
   </div>
   <div class="rombanner" id="romBanner">
     <div class="romrow">
@@ -395,6 +474,61 @@ input[type=file]{display:none}
     </div>
     <p class="romlegal">Fangame gratuito y sin ánimo de lucro, hecho por un aficionado. No está afiliado a Nintendo ni a The Pokémon Company; Pokémon y sus personajes son marcas de Nintendo, Game Freak y Creatures Inc.</p>
   </div>
+  <input type="file" id="fileFolder" webkitdirectory multiple>
+  <input type="file" id="fileZip" multiple>
+  <input type="file" id="fileExe" accept=".exe,application/x-msdownload,application/octet-stream" multiple>
+  <input type="file" id="fileLoose" multiple>
+  <input type="file" id="fileSave" accept=".json,application/json">
+
+  <div class="layout">
+    <section class="stage">
+      <div class="screenWrap" id="screenWrap">
+      <div class="screen" id="screen">
+        <canvas id="game" width="640" height="480"></canvas>
+        <div class="msgbox" id="msgbox"><div class="msgname" id="msgname"></div><span id="msgtext"></span><span class="more" id="msgmore">▼</span></div>
+        <div class="choices" id="choices"></div>
+        <div class="titleMenu" id="titleMenu" role="menu" aria-label="Menú del juego"></div>
+        <div class="titleHint" id="titleHint">Pulsa A / Intro para continuar</div>
+        <div class="nameOverlay" id="nameOverlay"><div class="nameCard">
+          <h3 id="nameTitle">¿Cómo te llamas?</h3>
+          <input id="nameInput" type="text" maxlength="12" autocomplete="off">
+          <button class="btn primary" id="nameAccept" type="button">Aceptar</button>
+        </div></div>
+        <div class="menuOverlay" id="menuOverlay"><div class="menuCard" id="menuCard"></div></div>
+        <div class="battleOverlay" id="battleOverlay" aria-label="Batalla"></div>
+        <div class="chainOverlay" id="chainOverlay" aria-label="Secuencia de comandos"></div>
+        <div class="fade" id="fade"></div>
+        <div class="dropHint">Suelta aquí la carpeta, el ZIP, el Game.rgssad o el Game.exe<br>de tu proyecto RPG Maker XP</div>
+      </div>
+      <div class="fsBar" id="fsBar">
+        <label>Controles <input type="range" id="touchOpacity" min="15" max="100" value="55" aria-label="Opacidad de los controles táctiles"></label>
+        <button type="button" id="btnExitFs">✕ Salir</button>
+      </div>
+      <div class="touch" aria-label="Controles táctiles">
+        <div class="dpad">
+          <button type="button" class="up" data-dir="8" aria-label="Arriba">▲</button>
+          <button type="button" class="left" data-dir="4" aria-label="Izquierda">◀</button>
+          <button type="button" class="right" data-dir="6" aria-label="Derecha">▶</button>
+          <button type="button" class="down" data-dir="2" aria-label="Abajo">▼</button>
+        </div>
+        <div class="systemBtns" aria-label="Botones Select y Start">
+          <button type="button" id="touchSelect" aria-label="Select: atajo a objetos">SELECT</button>
+          <button type="button" id="touchStart" aria-label="Start: menú">START</button>
+        </div>
+        <div class="ab">
+          <button type="button" id="touchZ" class="zBtn" aria-label="Z: confirmar; mantener para correr">Z</button>
+          <button type="button" id="touchB" aria-label="B o X: cancelar">B</button>
+          <button type="button" class="aBtn" id="touchA" aria-label="A: mantener para correr">A</button>
+        </div>
+      </div>
+      </div>
+      <div class="hud">
+        <span class="chip">Proyecto <b id="hudProject">—</b></span>
+        <span class="chip">Mapa <b id="hudMap">—</b></span>
+        <span class="chip">Posición <b id="hudPos">—</b></span>
+        <span class="chip">Oro <b id="hudGold">0</b></span>
+        <span class="chip">Objetos <b id="hudItems">0</b></span>
+      </div>
   <div class="loadhelp" id="loadHelp">
     <h2>En el móvil no se puede elegir una carpeta</h2>
     <p>No es cosa tuya: el navegador del teléfono <b>no deja seleccionar carpetas</b>, solo archivos — por eso al tocar la carpeta entras dentro de ella en vez de elegirla. Tienes dos formas de cargar tu juego:</p>
@@ -443,55 +577,18 @@ input[type=file]{display:none}
     <button class="btn primary" id="btnPlayPending" type="button">▶ Jugar con lo añadido</button>
     <button class="btn small" id="btnClearPending" type="button">Vaciar</button>
   </div>
-  <input type="file" id="fileFolder" webkitdirectory multiple>
-  <input type="file" id="fileZip" multiple>
-  <input type="file" id="fileExe" accept=".exe,application/x-msdownload,application/octet-stream" multiple>
-  <input type="file" id="fileLoose" multiple>
-  <input type="file" id="fileSave" accept=".json,application/json">
-
-  <div class="layout">
-    <section class="stage">
-      <div class="screen" id="screen">
-        <canvas id="game" width="640" height="480"></canvas>
-        <div class="msgbox" id="msgbox"><div class="msgname" id="msgname"></div><span id="msgtext"></span><span class="more" id="msgmore">▼</span></div>
-        <div class="choices" id="choices"></div>
-        <div class="titleMenu" id="titleMenu" role="menu" aria-label="Menú del juego"></div>
-        <div class="titleHint" id="titleHint">Pulsa A / Intro para continuar</div>
-        <div class="nameOverlay" id="nameOverlay"><div class="nameCard">
-          <h3 id="nameTitle">¿Cómo te llamas?</h3>
-          <input id="nameInput" type="text" maxlength="12" autocomplete="off">
-          <button class="btn primary" id="nameAccept" type="button">Aceptar</button>
-        </div></div>
-        <div class="menuOverlay" id="menuOverlay"><div class="menuCard" id="menuCard"></div></div>
-        <div class="battleOverlay" id="battleOverlay" aria-label="Batalla"></div>
-        <div class="chainOverlay" id="chainOverlay" aria-label="Secuencia de comandos"></div>
-        <div class="fade" id="fade"></div>
-        <div class="dropHint">Suelta aquí la carpeta, el ZIP, el Game.rgssad o el Game.exe<br>de tu proyecto RPG Maker XP</div>
-      </div>
-      <div class="hud">
-        <span class="chip">Proyecto <b id="hudProject">—</b></span>
-        <span class="chip">Mapa <b id="hudMap">—</b></span>
-        <span class="chip">Posición <b id="hudPos">—</b></span>
-        <span class="chip">Oro <b id="hudGold">0</b></span>
-        <span class="chip">Objetos <b id="hudItems">0</b></span>
-      </div>
-      <div class="touch" aria-label="Controles táctiles">
-        <div class="dpad">
-          <button type="button" class="up" data-dir="8" aria-label="Arriba">▲</button>
-          <button type="button" class="left" data-dir="4" aria-label="Izquierda">◀</button>
-          <button type="button" class="right" data-dir="6" aria-label="Derecha">▶</button>
-          <button type="button" class="down" data-dir="2" aria-label="Abajo">▼</button>
+      <details class="moreopts" id="moreOptions">
+        <summary>Más opciones · cargar tu propio juego</summary>
+        <div class="loaders">
+          <button class="btn primary" id="btnZip" type="button">🗜️ Cargar juego (ZIP / Game.rgssad)</button>
+          <button class="btn" id="btnExe" type="button">🎮 Elegir Game.exe</button>
+          <button class="btn" id="btnFolder" type="button">📁 Cargar carpeta del proyecto</button>
+          <button class="btn" id="btnLoose" type="button">➕ Añadir archivos sueltos</button>
+          <button class="btn" id="btnDemo" type="button">▶ Demo integrada</button>
+          <button class="btn small" id="btnDebug" type="button" aria-pressed="false">Depuración</button>
         </div>
-        <div class="systemBtns" aria-label="Botones Select y Start">
-          <button type="button" id="touchSelect" aria-label="Select: atajo a objetos">SELECT</button>
-          <button type="button" id="touchStart" aria-label="Start: menú">START</button>
-        </div>
-        <div class="ab">
-          <button type="button" id="touchZ" class="zBtn" aria-label="Z: confirmar; mantener para correr">Z</button>
-          <button type="button" id="touchB" aria-label="B o X: cancelar">B</button>
-          <button type="button" class="aBtn" id="touchA" aria-label="A: mantener para correr">A</button>
-        </div>
-      </div>
+        <p class="morehint">También puedes arrastrar la carpeta, el ZIP, el Game.rgssad o el Game.exe directamente sobre la pantalla de juego. La demo integrada sirve para probar el motor sin archivos.</p>
+      </details>
     </section>
 
     <aside class="panel">
@@ -527,6 +624,7 @@ input[type=file]{display:none}
           <li><kbd>F</kbd> — <b>SELECT</b>: atajo a objetos</li>
           <li><b>Correr:</b> mantén <kbd>Mayús</kbd> (botón A de Essentials) o <kbd>Z</kbd> mientras caminas, una vez tengas las zapatillas de correr</li>
           <li>En pantalla táctil: cruceta, <b>Z</b> (confirmar; mantenido, correr), <b>B</b> (cancelar), <b>A</b> (mantenido, correr), <b>SELECT</b> y <b>START</b></li>
+          <li><b>Pantalla completa</b> (botón ⛶ junto a la pantalla): el juego ocupa todo el móvil, en vertical o apaisado, con los controles translúcidos encima; su opacidad se ajusta con el deslizador de la esquina. Los botones de cargar otro juego, la demo y la depuración están en <b>«Más opciones»</b>, debajo de la pantalla.</li>
         </ul>
         <h3>Si es un juego de Pokémon Essentials</h3>
         <p>Al cargar verás primero las <b>pantallas de intro</b> y el <b>título</b> del propio juego, con su botón de <b>nueva partida</b>. Al pulsarlo entras al mapa inicial y se ejecuta su intro: diálogos con sus códigos de texto (<b>\n</b> es salto de línea, <b>\c[…]</b> color, <b>\PN</b> tu nombre…), la elección de personaje —el sprite sale de los datos del juego, de <b>PBS/metadata.txt</b> o de la metadata compilada en <b>Data/metadata.dat</b>, nunca inventado— y la entrada de nombre. En el registro queda anotado qué sprite se ha elegido y de qué archivo sale.</p>
@@ -995,6 +1093,7 @@ function setViewport(w,h,source){
   ctx.imageSmoothingEnabled=false;
   G.viewW=w; G.viewH=h;
   $("screen").style.aspectRatio=w+" / "+h;
+  $("screenWrap").style.setProperty("--screen-ar",(w/h).toFixed(4));
   if(source) log("Resolución del juego: "+w+"×"+h+" ("+source+")");
 }
 function drawCover(img,w,h){
@@ -8333,7 +8432,6 @@ const IS_MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||
    lectura a toda la carpeta elegida, que es justo lo que se querría
    obtener desde el Game.exe. En Android/iOS no existe. */
 const HAS_DIR_PICKER=typeof window.showDirectoryPicker==="function";
-if(IS_MOBILE) $("loadHelp").classList.add("show");
 if(IS_MOBILE&&!HAS_DIR_PICKER) $("exeFolder").style.display="none";
 function showExeHelp(files){
   const intro=$("exeHelpIntro");
@@ -8456,8 +8554,9 @@ $("btnDebug").addEventListener("click",e=>{
 function setMuted(m){
   G.muted=!!m;
   const b=$("btnMute");
-  if(b){ b.textContent=G.muted?"🔇 Silencio":"🔊 Sonido";
-    b.setAttribute("aria-pressed",G.muted?"true":"false"); }
+  if(b){ b.textContent=G.muted?"🔇":"🔊";
+    b.setAttribute("aria-pressed",G.muted?"true":"false");
+    b.setAttribute("aria-label",G.muted?"Silenciado; pulsa para activar el sonido":"Sonido activado; pulsa para silenciar"); }
   if(G.muted){ stopAudio("bgm"); stopAudio("bgs"); }
   else if(G.map&&iv(G.map,"autoplay_bgm",false)) playBgmFile(iv(G.map,"bgm",null));
 }
@@ -8472,6 +8571,51 @@ $("btnRestart").addEventListener("click",async()=>{
   stopEverything(); resetGameState();
   await showTitleScreen();
   log("De vuelta a la pantalla de título.");
+});
+/* Pantalla completa: se pide para el contenedor de la pantalla, que
+   incluye los controles táctiles translúcidos sobrepuestos. No se
+   fuerza la orientación: vale en vertical y en apaisado. Si el
+   navegador no permite pantalla completa de un elemento (Safari de
+   iPhone) o la deniega (marco sin permiso), se usa un modo fijo a
+   pantalla entera con el mismo aspecto. */
+const screenWrap=$("screenWrap");
+function isFullscreen(){
+  return document.fullscreenElement===screenWrap||screenWrap.classList.contains("pseudo-fs");
+}
+function syncFullscreenUi(){
+  const on=isFullscreen();
+  document.body.classList.toggle("fs-lock",on);
+  $("btnFullscreen").setAttribute("aria-label",on?"Salir de pantalla completa":"Pantalla completa");
+  $("btnFullscreen").title=on?"Salir de pantalla completa":"Pantalla completa";
+}
+async function toggleFullscreen(){
+  if(isFullscreen()){
+    screenWrap.classList.remove("pseudo-fs");
+    if(document.fullscreenElement){ try{ await document.exitFullscreen(); }catch(e){} }
+    syncFullscreenUi();
+    return;
+  }
+  resumeAudio();
+  try{
+    if(!screenWrap.requestFullscreen) throw new Error("sin API de pantalla completa");
+    try{ await screenWrap.requestFullscreen({navigationUI:"hide"}); }
+    catch(e){ await screenWrap.requestFullscreen(); }
+  }catch(e){
+    screenWrap.classList.add("pseudo-fs");
+    window.scrollTo(0,0);
+  }
+  syncFullscreenUi();
+}
+$("btnFullscreen").addEventListener("click",toggleFullscreen);
+$("btnExitFs").addEventListener("click",toggleFullscreen);
+document.addEventListener("fullscreenchange",syncFullscreenUi);
+document.addEventListener("keydown",e=>{
+  if(e.code==="Escape"&&screenWrap.classList.contains("pseudo-fs")){
+    e.preventDefault(); e.stopPropagation(); toggleFullscreen();
+  }
+},true);
+$("touchOpacity").addEventListener("input",e=>{
+  screenWrap.style.setProperty("--touch-alpha",(e.target.value/100).toFixed(2));
 });
 const screenEl=$("screen");
 ["dragenter","dragover"].forEach(ev=>document.addEventListener(ev,e=>{
@@ -8526,28 +8670,33 @@ const hostedStats={wire:0,files:0,cacheHits:0,prefetchWire:0,prefetched:0};
 const hostedInflight=new Map(), hostedParteFallback=new Map();
 let hostedCachePromise=null;
 function fmtMB(n){ return n>=1048576?(n/1048576).toFixed(1).replace(".",",")+" MB":Math.max(1,Math.round(n/1024))+" KB"; }
+function openMoreOptionsIfIdle(){
+  /* Sin juego alojado, cargar el propio es lo primero que se necesita:
+     se despliegan las opciones (debajo de la pantalla) ya abiertas. */
+  if(!G.vfs&&!G.demo) $("moreOptions").open=true;
+}
 async function probeHostedRom(){
-  if(location.protocol==="file:") return; /* suelto en local: no hay roms/ */
+  if(location.protocol==="file:"){ openMoreOptionsIfIdle(); return; } /* suelto en local: no hay roms/ */
   try{
     const r=await fetch(HOSTED_ROM_DIR+"manifest.json",{cache:"no-cache"});
-    if(!r.ok) return;
+    if(!r.ok){ openMoreOptionsIfIdle(); return; }
     const m=await r.json();
-    if(!m||!Array.isArray(m.chunks)||!m.chunks.length) return;
+    if(!m||!Array.isArray(m.chunks)||!m.chunks.length){ openMoreOptionsIfIdle(); return; }
     hostedManifest=m;
     hostedChunkOff=[]; let acc=0;
     for(const c of m.chunks){ hostedChunkOff.push(acc); acc+=c.bytes||0; }
     const total=m.chunks.reduce((a,c)=>a+(c.b64Bytes||0),0);
     $("btnRom").textContent="▶ Jugar a "+(m.name||"el juego alojado")+(m.version?" "+m.version:"");
     $("romText").innerHTML=(m.format==="zip-base64-range"
-      ? "Este juego está alojado junto al emulador: pulsa el botón y arranca sin descargar nada por adelantado. Solo baja unos pocos MB para empezar y el resto va llegando por detrás según juegas, guardado en la caché de tu navegador para no repetir descargas."
-      : "Este juego está alojado junto al emulador: pulsa el botón y se descarga solo ("+
-        fmtMB(total)+", mejor con wifi) y arranca sin cargar nada.")
-      +" Si prefieres otro proyecto, carga tu propio ZIP con los botones de arriba.";
+      ? "Alojado junto al emulador: arranca con unos pocos MB y el resto llega por detrás según juegas, guardado en la caché de tu navegador."
+      : "Alojado junto al emulador: se descarga solo ("+fmtMB(total)+", mejor con wifi) y arranca sin cargar nada.")
+      +" Para otro proyecto, usa «Más opciones», debajo de la pantalla.";
     $("romBanner").classList.add("show");
     $("loadHelp").classList.remove("show");
+    setStatus("<b>"+esc(m.name||"Juego alojado")+"</b> listo · pulsa «Jugar»");
     log("Juego alojado detectado: "+(m.name||"")+" "+(m.version||"")+
       (m.format==="zip-base64-range"?" (descarga por demanda)":" ("+m.chunks.length+" trozos, "+fmtMB(total)+")"));
-  }catch(e){ /* sin juego alojado: la página funciona como siempre */ }
+  }catch(e){ openMoreOptionsIfIdle(); /* sin juego alojado: cargar el propio */ }
 }
 function b64ToBytes(b64){
   const bin=atob(b64);
