@@ -58,9 +58,19 @@ button{min-height:40px;cursor:pointer}
   background:rgba(8,16,38,.88);border:2px solid rgba(210,225,255,.85);border-radius:10px;
   padding:14px 18px 12px;font-size:clamp(.92rem,2.4vw,1.14rem);line-height:1.45;
   box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:pre-wrap;min-height:23%;
-  max-height:58%;overflow:hidden;overflow-wrap:break-word;
+  max-height:58%;overflow:visible;overflow-wrap:break-word;
 }
 .msgbox.show{display:block}
+/* Cajita con el nombre de quien habla, encima de la caja de texto
+   como en el script de nombre del juego original. */
+.msgbox .msgname{
+  position:absolute;left:14px;top:-1.05em;display:none;
+  background:rgba(8,16,38,.96);border:2px solid rgba(210,225,255,.85);
+  border-radius:8px;padding:1px 12px;font-weight:700;font-size:.92em;
+  line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap;
+}
+.msgbox .msgname.show{display:block}
+.msgbox .msgname.c1{color:#7db4ff}.msgbox .msgname.c2{color:#ff8f8f}
 .msgbox .more{position:absolute;right:14px;bottom:6px;color:var(--accent);animation:bob 0.8s infinite alternate}
 @keyframes bob{from{transform:translateY(0)}to{transform:translateY(3px)}}
 .choices{position:absolute;right:3.5%;bottom:30%;z-index:21;display:none;flex-direction:column;gap:6px;min-width:min(215px,60%);max-width:78%}
@@ -418,7 +428,7 @@ input[type=file]{display:none}
     <section class="stage">
       <div class="screen" id="screen">
         <canvas id="game" width="640" height="480"></canvas>
-        <div class="msgbox" id="msgbox"><span id="msgtext"></span><span class="more" id="msgmore">▼</span></div>
+        <div class="msgbox" id="msgbox"><div class="msgname" id="msgname"></div><span id="msgtext"></span><span class="more" id="msgmore">▼</span></div>
         <div class="choices" id="choices"></div>
         <div class="titleMenu" id="titleMenu" role="menu" aria-label="Menú del juego"></div>
         <div class="titleHint" id="titleHint">Pulsa A / Intro para continuar</div>
@@ -452,9 +462,9 @@ input[type=file]{display:none}
           <button type="button" id="touchStart" aria-label="Start: menú">START</button>
         </div>
         <div class="ab">
-          <button type="button" id="touchZ" class="zBtn" aria-label="Z: confirmar">Z</button>
+          <button type="button" id="touchZ" class="zBtn" aria-label="Z: confirmar; mantener para correr">Z</button>
           <button type="button" id="touchB" aria-label="B o X: cancelar">B</button>
-          <button type="button" class="aBtn" id="touchA" aria-label="A: confirmar">A</button>
+          <button type="button" class="aBtn" id="touchA" aria-label="A: mantener para correr">A</button>
         </div>
       </div>
     </section>
@@ -488,8 +498,9 @@ input[type=file]{display:none}
           <li><kbd>Z</kbd> / <kbd>Espacio</kbd> — hablar, examinar, confirmar (botones Z/A)</li>
           <li><kbd>X</kbd> / <kbd>Esc</kbd> — cancelar / menú (botón B)</li>
           <li><kbd>Intro</kbd> — <b>START</b>: menú en el mapa y confirmar en título y diálogos</li>
-          <li><kbd>F</kbd> — <b>SELECT</b>: atajo a objetos · <kbd>Mayús</kbd> — correr</li>
-          <li>En pantalla táctil: cruceta, <b>Z</b>, <b>B</b>, <b>A</b>, <b>SELECT</b> y <b>START</b></li>
+          <li><kbd>F</kbd> — <b>SELECT</b>: atajo a objetos</li>
+          <li><b>Correr:</b> mantén <kbd>Mayús</kbd> (botón A de Essentials) o <kbd>Z</kbd> mientras caminas, una vez tengas las zapatillas de correr</li>
+          <li>En pantalla táctil: cruceta, <b>Z</b> (confirmar; mantenido, correr), <b>B</b> (cancelar), <b>A</b> (mantenido, correr), <b>SELECT</b> y <b>START</b></li>
         </ul>
         <h3>Si es un juego de Pokémon Essentials</h3>
         <p>Al cargar verás primero las <b>pantallas de intro</b> y el <b>título</b> del propio juego, con su botón de <b>nueva partida</b>. Al pulsarlo entras al mapa inicial y se ejecuta su intro: diálogos con sus códigos de texto (<b>\n</b> es salto de línea, <b>\c[…]</b> color, <b>\PN</b> tu nombre…), la elección de personaje —el sprite sale de los datos del juego, de <b>PBS/metadata.txt</b> o de la metadata compilada en <b>Data/metadata.dat</b>, nunca inventado— y la entrada de nombre. En el registro queda anotado qué sprite se ha elegido y de qué archivo sale.</p>
@@ -941,7 +952,9 @@ function freshEssState(){
   };
 }
 G.ess=freshEssState();
-const canvas=$("game"), ctx=canvas.getContext("2d",{alpha:false,desynchronized:true});
+/* Sin desynchronized: en algunos móviles Android ese modo produce
+   tearing/parpadeo de sprites y tiles al caminar (Fresno del Río). */
+const canvas=$("game"), ctx=canvas.getContext("2d",{alpha:false});
 ctx.imageSmoothingEnabled=false;
 /* Resolución interna del juego: XP estándar 640×480, pero Pokémon
    Essentials trabaja a 512×384 (o 480×320 en versiones antiguas).
@@ -2552,6 +2565,16 @@ function tilePassable(x,y,dir,self){
      surfear aunque el juego ofreciera Surf. */
   if(self&&self.isPlayer&&G.ess&&G.ess.surfing&&isWaterTag(terrainTagAt(x,y)))
     return true;
+  /* Cascada (tag 8/9): solo se entra en vertical y usando Cascada
+     (tryStartWaterfall pone _climbingWaterfall durante la subida o
+     bajada), o si ya se está sobre la cascada —p. ej. al cargar una
+     partida guardada en mitad de ella— para no quedar atrapado.
+     Sin esto la cascada de Altamira era un muro aunque la hermana
+     acabara de dar la MO05. */
+  if(self&&self.isPlayer&&G.ess&&G.ess.surfing&&
+     isWaterfallTag(terrainTagAt(x,y)))
+    return !!(G._climbingWaterfall||
+      isWaterfallTag(terrainTagAt(self.x,self.y)));
   const data=iv(G.map,"data",null);
   const passages=G.tileset?iv(G.tileset,"passages",null):null;
   const priorities=G.tileset?iv(G.tileset,"priorities",null):null;
@@ -2571,6 +2594,9 @@ function tilePassable(x,y,dir,self){
     if(tag===TERRAIN.BRIDGE&&!(G.ess&&G.ess.bridge>0)) continue;
     if(self&&self.isPlayer&&G.ess&&G.ess.surfing&&
        [TERRAIN.DEEPWATER,TERRAIN.STILLWATER,TERRAIN.WATER].includes(tag)) return true;
+    if(isWaterfallTag(tag)&&!(self&&self.isPlayer&&G.ess&&G.ess.surfing&&
+       (G._climbingWaterfall||isWaterfallTag(terrainTagAt(self.x,self.y)))))
+      return false;
     if(self&&!self.isPlayer&&tag===TERRAIN.ICE) return false;
     if(self&&self.isPlayer&&G.ess&&G.ess.bicycle&&
        [TERRAIN.TALLGRASS,TERRAIN.ICE].includes(tag)) return false;
@@ -2629,6 +2655,17 @@ function speedPxPerSec(c){
   if(c.isPlayer){
     if(G.ess&&G.ess.bicycle) s=256;
     else if(input.run&&(!G.essentials||(G.ess&&G.ess.runningShoes))) s=192;
+    /* Escena de seguimiento (Floren en Fresno): si el jugador y un
+       NPC ejecutan rutas forzadas a la vez con los mismos pasos, el
+       jugador debe ir a la velocidad del NPC y quedarse detrás.
+       A su velocidad normal (el doble que un NPC de velocidad 3)
+       lo adelantaba, chocaba con él y la ruta lo atravesaba. */
+    if(c.routeRunning&&c.routeForced){
+      for(const o of G.events){
+        if(o.routeRunning&&o.routeForced&&!o.routeRepeat)
+          s=Math.min(s,Math.pow(2,o.moveSpeed)*8);
+      }
+    }
   }
   return clamp(s,16,512);
 }
@@ -2765,7 +2802,8 @@ async function transferTo(mapId,x,y,dir,instant){
   /* Aterrizar en tierra (teletransporte, conexión) deja de surfear;
      aterrizar en agua lo mantiene. */
   if(G.ess&&G.ess.surfing&&
-     !isWaterTag(terrainTagAt(G.player.x,G.player.y)))
+     !isWaterTag(terrainTagAt(G.player.x,G.player.y))&&
+     !isWaterfallTag(terrainTagAt(G.player.x,G.player.y)))
     G.ess.surfing=false;
   refreshPlayerGraphic();
   /* Temp switches: son por instancia de evento, no persisten al salir */
@@ -2993,7 +3031,7 @@ function drawTile(id,dx,dy,targetCtx){
     const slot=Math.floor(id/48)-1; if(slot<0) return;
     const img=imgs.autotiles[slot];
     if(!img||img._placeholder) return; /* autotile ausente: no pintar damero */
-    const bucket=Math.floor(frameTime*4);
+    const bucket=Math.floor(frameTime*40/15); /* Animated_Autotiles_Frames=15 a 40 fps, como Tilemap_XP */
     if(img.height===32){ /* autotile de un solo tile / animado horizontal */
       const frames=Math.max(1,Math.floor(img.width/32));
       c.drawImage(img,(bucket%frames)*32,0,32,32,dx,dy,32,32); return;
@@ -3021,7 +3059,7 @@ function drawTile(id,dx,dy,targetCtx){
    como Fresno del Río eso ralentizaba mucho el móvil. */
 let tileLayer=null;
 function drawStaticTiles(data,priorities,x0,x1,y0,y1,camX,camY){
-  const bucket=Math.floor(frameTime*4);
+  const bucket=Math.floor(frameTime*40/15); /* Animated_Autotiles_Frames=15 a 40 fps, como Tilemap_XP */
   const key=[G.mapId,x0,y0,x1,y1,bucket,tileImgs.loaded].join("|");
   if(!tileLayer||tileLayer.key!==key){
     const w=(x1-x0+1)*32,h=(y1-y0+1)*32;
@@ -3168,6 +3206,10 @@ function render(){
     camY=mh<=VH?(mh-VH)/2:clamp(camY,0,mh-VH);
   }
   if(G.shake>0){ camX+=(Math.random()-0.5)*G.shake; camY+=(Math.random()-0.5)*G.shake; }
+  /* Cámara a píxel entero: con cámara subpíxel y el lienzo escalado
+     a un tamaño no múltiplo en el móvil, tiles y sprites temblaban
+     (parpadeo) al caminar. */
+  camX=Math.round(camX); camY=Math.round(camY);
   /* panorama */
   const panoName=G.panoramaOverride||(G.tileset?iv(G.tileset,"panorama_name",""):"");
   if(panoName){
@@ -3314,7 +3356,10 @@ function render(){
 /* ---------------- Mensajes y elecciones ----------------
    Códigos de texto de RPG Maker XP y de Pokémon Essentials:
    \n salto de línea · \V[n] variable · \N[n] nombre de actor · \PN jugador
-   \C[n] color · \b \i \u negrita/cursiva/subrayado · \. \| pausas
+   \C[n] color · \b azul · \r rojo (Messages de Essentials: \b no es
+   negrita; la negrita es <b>) · \pg/\pog color según sexo · \. \| pausas
+   «Nombre:» al principio (o \na[Nombre]) va a la cajita de nombre
+   encima del diálogo, como el script de nombre del juego.
    \! espera pulsación · \^/\wtnp[n] cierra solo · \wt[n] espera
    \se[nombre] sonido · <b> <i> <br> <color=…> y el resto de códigos
    de Essentials (\ts, \fn, \fs, \op, \cl, \ch…) se retiran sin mostrarse. */
@@ -3327,6 +3372,21 @@ function parseMessage(text){
   s=s.replace(/\r\n?/g,"\n");
   const pages=[[]]; let page=pages[0];
   let cls="",bold=false,italic=false,underline=false,autoClose=0;
+  let speaker=null;
+  /* Nombre del hablante al principio: «\rMamá: …», «Hermana: …».
+     Se saca del cuerpo y va a la cajita sobre el diálogo. Solo
+     nombres cortos (1-3 palabras, sin verbos de frase): «Nivel
+     máximo del líder:» o «Racha previa:» no son hablantes. */
+  {
+    const m=s.match(/^(\\[bBrR]|\\[Cc]\[\d+\])?\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+){0,2}):\s+/);
+    if(m&&!/^(Nivel|Racha|Dinero|Monedas|Objetivo|Controles|Créditos|Equipo|Mochila)$/.test(m[2])){
+      speaker={name:m[2],
+        cls:/^\\[bB]$/.test(m[1]||"")?"c1":/^\\[rR]$/.test(m[1]||"")?"c2":""};
+      if(m[1]&&/^\\[bB]$/.test(m[1])) cls="c1";
+      else if(m[1]&&/^\\[rR]$/.test(m[1])) cls="c2";
+      s=s.slice(m[0].length);
+    }
+  }
   const pushText=t=>{ for(const ch of t) page.push({ch,cls,b:bold,i:italic,u:underline}); };
   let i=0;
   while(i<s.length){
@@ -3337,11 +3397,20 @@ function parseMessage(text){
     if(m=rest.match(/^\/n(?=\s|$)/)){ pushText("\n"); i+=2; continue; }
     if(m=rest.match(/^\\[Vv]\[(\d+)\]/)){ pushText(String(G.variables[+m[1]]||0)); i+=m[0].length; continue; }
     if(m=rest.match(/^\\[Nn]\[(\d+)\]/)){ pushText(actorName(+m[1])); i+=m[0].length; continue; }
-    if(m=rest.match(/^\\(?:n|name|speaker)\[([^\]]+)\]/i)){
-      /* nombre del hablante: se muestra, no se traga */
-      const who=m[1].trim();
-      if(who) pushText(who+(who.endsWith(":")?" ":": "));
+    if(m=rest.match(/^\\(?:na|n|name|speaker)\[([^\]]+)\]/i)){
+      /* nombre del hablante: a la cajita sobre el diálogo */
+      const who=m[1].trim().replace(/:$/,"");
+      if(who) speaker={name:who,cls};
       i+=m[0].length; continue; }
+    if(m=rest.match(/^\\pog\b/i)){
+      /* color del sexo contrario al jugador (Essentials) */
+      cls=(G.scriptVars&&G.scriptVars.__playerIndex)?"c1":"c2";
+      i+=4; continue; }
+    if(m=rest.match(/^\\pg\b/i)){
+      cls=(G.scriptVars&&G.scriptVars.__playerIndex)?"c2":"c1";
+      i+=3; continue; }
+    if(m=rest.match(/^\\[bB]/)){ cls="c1"; i+=2; continue; }
+    if(m=rest.match(/^\\[rR]/)){ cls="c2"; i+=2; continue; }
     if(m=rest.match(/^\\PN\b/i)){ pushText(actorName(G.party[0]||1)); i+=3; continue; }
     if(m=rest.match(/^\\PM\b/i)){ pushText(String(G.gold)); i+=3; continue; }
     if(m=rest.match(/^\\CN\b/i)){ i+=3; continue; }
@@ -3371,10 +3440,10 @@ function parseMessage(text){
     if(rest.startsWith("\\^")){ autoClose=600; i+=2; continue; }
     if(rest.startsWith("\\>")){ page.push({speed:2}); i+=2; continue; }
     if(rest.startsWith("\\<")){ page.push({speed:28}); i+=2; continue; }
-    if(m=rest.match(/^\\([biuoslr])/i)){
+    if(m=rest.match(/^\\([iuosl])/i)){
       /* negrita/cursiva/subrayado/sombra/contorno/alineación: 2 caracteres */
       const k=m[1].toLowerCase();
-      if(k==="b") bold=!bold; else if(k==="i") italic=!italic; else if(k==="u") underline=!underline;
+      if(k==="i") italic=!italic; else if(k==="u") underline=!underline;
       i+=2; continue; }
     if(m=rest.match(/^\\[Gg]/)){ i+=2; continue; }
     if(m=rest.match(/^\\[{}]/)){ i+=2; continue; }
@@ -3399,7 +3468,7 @@ function parseMessage(text){
     pushText(s[i]); i++;
   }
   const clean=pages.filter(pg=>pg.some(t=>t.ch!==undefined));
-  return {pages:clean.length?clean:[[]],autoClose};
+  return {pages:clean.length?clean:[[]],autoClose,speaker};
 }
 function tokensToHtml(tokens,count){
   let html="",open="";
@@ -3487,6 +3556,11 @@ function showMessage(text,opts){
     el.style.textAlign=/^\s*<ac>/i.test(String(text||""))?"center":"";
     const parsed=parseMessage(text);
     const pages=paginateTokens(parsed.pages), autoClose=parsed.autoClose;
+    const nameEl=$("msgname");
+    if(parsed.speaker&&parsed.speaker.name){
+      nameEl.textContent=parsed.speaker.name;
+      nameEl.className="msgname show"+(parsed.speaker.cls?" "+parsed.speaker.cls:"");
+    }else{ nameEl.textContent=""; nameEl.className="msgname"; }
     let pageIdx=0,tokens=[],total=0,shown=0,tokenIdx=0,
       speed=(G.ess&&G.ess.options&&G.ess.options.textSpeed)||14,done=false;
     const myToken={}; G._msgToken=myToken;
@@ -3528,7 +3602,8 @@ function showMessage(text,opts){
       clearTimeout(msgTypeTimer);
       /* keepOpen: vienen elecciones justo después y la pregunta debe
          seguir visible mientras se elige, como en el juego real. */
-      if(!opts.keepOpen) box.classList.remove("show");
+      if(!opts.keepOpen){ box.classList.remove("show");
+        nameEl.textContent=""; nameEl.className="msgname"; }
       $("msgmore").style.visibility="hidden";
       G.messageResolve=null; resolve(); return true;
     };
@@ -3567,7 +3642,8 @@ function showChoices(texts,cancelType){
     };
   });
 }
-function hideMessage(){ $("msgbox").classList.remove("show"); $("choices").classList.remove("show"); }
+function hideMessage(){ $("msgbox").classList.remove("show"); $("choices").classList.remove("show");
+  const n=$("msgname"); if(n){ n.textContent=""; n.className="msgname"; } }
 /* Entrada de nombre (pbTrainerName de Essentials y similares) */
 function showNameInput(defaultName,keepPlayerName){
   return new Promise(resolve=>{
@@ -3659,14 +3735,21 @@ async function runMoveRouteInner(c,route,currentEventId,token,opts){
     let ok=await startMove(c,d);
     if(ok||skippable) return ok;
     /* Esperar un poco si bloquea alguien en movimiento o un evento
-       que puede apartarse; no eternizarse reintentando contra un tile. */
-    const deadline=Date.now()+(c._lastBlock==="tile"||c._lastBlock==="bounds"?350:2500);
+       que puede apartarse; no eternizarse reintentando contra un tile.
+       Si bloquea un personaje que también está en una ruta forzada
+       (seguir a Floren), esperar a que avance: quedarse detrás sin
+       chocarle ni atravesarle, en vez de forzar el paso a los 2,5 s. */
+    let deadline=Date.now()+(c._lastBlock==="tile"||c._lastBlock==="bounds"?350:2500);
     while(!ok&&token===c.routeToken&&Date.now()<deadline){
       await sleep(90);
       ok=await startMove(c,d);
+      if(!ok&&c._lastBlock==="event"&&
+         G.events.concat(G.player?[G.player]:[])
+           .some(o=>o!==c&&o.routeRunning&&o.routeForced))
+        deadline=Date.now()+2500;
     }
     if(ok||token!==c.routeToken) return ok;
-    if(opts.forced&&c._lastBlock!=="bounds"){
+    if(opts.forced&&c._lastBlock!=="bounds"&&c._lastBlock!=="event"){
       if(!warnedBlock){ warnedBlock=true;
         log(who+": paso de ruta bloqueado en ("+c.x+","+c.y+") dirección "+d+
           " por "+(c._lastBlock==="event"?"un evento/personaje":"un tile")+
@@ -4417,7 +4500,8 @@ async function runScriptCommand(src,interp,eventId){
       "A o Z: confirmar, hablar y examinar.\n"+
       "B o X: cancelar y abrir el menú.\n"+
       "START: menú. SELECT: objetos.\n"+
-      "Mantén pulsado al caminar para correr.");
+      "Correr: mantén A o Z (Mayús en teclado)\n"+
+      "mientras caminas, con las zapatillas.");
     if(hasHelp) G.pictures.delete(99);
     handled=true; }
   /* Desplazar personajes por script: la forma habitual en Essentials
@@ -4485,6 +4569,25 @@ async function runScriptCommand(src,interp,eventId){
     if(str){ playAudio("bgs","BGS",str.value,100,100); handled=true; } }
   if(/pbBGMStop|pbBGSStop/.test(s)){ fadeAudio("bgm",1); fadeAudio("bgs",1); handled=true; }
   if(/pbFadeOutIn/.test(s)) handled=true;
+  if(/pbHallOfFameEntry|HallOfFame/.test(s)){
+    /* Registro en el Hall de la Fama tras vencer al campeón:
+       Essentials muestra el equipo y lo cura. Sin esto la escena
+       pasaba de largo sin registrar nada. */
+    const party=(G.ess&&G.ess.party||[]).filter(p=>!p.egg);
+    for(const p of party){ p.hp=p.maxHp||p.hp; p.status=null;
+      for(const mv of p.moves||[]) mv.pp=mv.maxPp; }
+    const lines=party.map(p=>{
+      const sp=G.ess&&G.ess.species&&G.ess.species.get(p.internal);
+      return "· "+(p.nickname||(sp&&sp.name)||p.internal)+"  Nv."+p.level;
+    });
+    await showMessage("¡Enhorabuena, "+(G.playerName||"entrenador")+"!\n"+
+      "Tu equipo queda registrado en el Hall de la Fama:\n"+lines.join("\n"));
+    handled=true; }
+  if(/for\s+\w+\s+in\s+\$(?:Trainer|PokemonTrainer)\.pokemonParty/.test(s)){
+    /* Bucle sobre el equipo (p. ej. antes del Hall de la Fama):
+       sin ejecutar Ruby no aplica su cuerpo, pero no debe contar
+       como script desconocido si solo recorre el equipo. */
+    handled=true; }
   /* Mensajes y elecciones de Essentials */
   const assign=s.match(/^\s*([A-Za-z_]\w*)\s*=\s*/);
   const assignGameVar=s.match(/^\s*\$game_variables\[(\d+)\]\s*=\s*/);
@@ -5406,7 +5509,8 @@ function onPlayerStepped(){
   /* Al pisar tierra se deja de surfear y vuelve el sprite de andar
      y el Pokémon seguidor. */
   if(G.ess&&G.ess.surfing&&
-     !isWaterTag(terrainTagAt(G.player.x,G.player.y))){
+     !isWaterTag(terrainTagAt(G.player.x,G.player.y))&&
+     !isWaterfallTag(terrainTagAt(G.player.x,G.player.y))){
     G.ess.surfing=false;
     refreshPlayerGraphic();
     placeFollowerBehindPlayer();
@@ -5501,6 +5605,9 @@ function checkTrainerSight(onlyEvent){
 function isWaterTag(tag){
   return [TERRAIN.WATER,TERRAIN.STILLWATER,TERRAIN.DEEPWATER].includes(tag);
 }
+function isWaterfallTag(tag){
+  return tag===TERRAIN.WATERFALL||tag===TERRAIN.WATERFALLCREST;
+}
 function surfPokemon(){
   if(!G.ess) return null;
   return G.ess.party.find(p=>p.hp>0&&!p.egg&&
@@ -5533,6 +5640,64 @@ async function tryStartSurf(dir){
     playSe("Surf");
     await showMessage(mon?pokemonName(mon)+" usó Surf!":"¡A surfear con el flotador!");
     await startMove(p,dir||p.direction);
+    return true;
+  }finally{ G._surfPrompting=false; }
+}
+/* ---------------- Cascada ----------------
+   Como en Essentials: surfeando frente a una cascada (tag 8/9) y
+   andando en vertical hacia ella se ofrece usar Cascada, y el
+   jugador la sube o baja entera de una vez. En Pokémon Cantabria
+   la hermana da la MO05 en Altamira y avisa de que no hace falta
+   que ningún Pokémon aprenda el movimiento: basta llevar la MO,
+   igual que el Talador o la Maza. Sin esto la cascada era un muro
+   y no se podía llegar a la hermana en lo alto. */
+function waterfallPokemon(){
+  if(!G.ess) return null;
+  return G.ess.party.find(p=>p.hp>0&&!p.egg&&
+    p.moves.some(m=>m.internal==="WATERFALL"))||null;
+}
+function canUseWaterfall(){
+  return !!(G.essentials&&G.ess&&G.ess.surfing&&
+    (waterfallPokemon()||bagQuantity("HM05")>0));
+}
+async function tryStartWaterfall(dir){
+  const p=G.player;
+  if(!p||G._surfPrompting||G._climbingWaterfall||G.interpreter||
+     G.battle||G.menuOpen||!G.ess||!G.ess.surfing) return false;
+  dir=dir||p.direction;
+  if(dir!==2&&dir!==8) return false; /* solo en vertical */
+  const v=DIRV[dir];
+  if(!isWaterfallTag(terrainTagAt(p.x+v[0],p.y+v[1]))) return false;
+  G._surfPrompting=true;
+  try{
+    if(!canUseWaterfall()){
+      await showMessage("Es una cascada enorme…\n"+
+        "Necesitas la MO05 Cascada para remontarla.");
+      G._surfPromptAt=performance.now();
+      return false;
+    }
+    const mon=waterfallPokemon();
+    await showMessage("Es una cascada enorme…\n¿Quieres usar Cascada?",
+      {keepOpen:true});
+    const sel=await showChoices(["Sí","No"],1);
+    hideMessage();
+    G._surfPromptAt=performance.now();
+    if(sel!==0) return false;
+    playSe("Surf");
+    await showMessage(mon?pokemonName(mon)+" usó Cascada!":
+      "¡A usar Cascada con la MO05!");
+    G._climbingWaterfall=true;
+    try{
+      /* Subir/bajar entera: seguir en vertical mientras la casilla
+         siguiente sea cascada o la actual lo sea (para salir a la
+         coronación/agua/tierra del otro extremo). */
+      for(let i=0;i<40;i++){
+        const nextTag=terrainTagAt(p.x+v[0],p.y+v[1]);
+        const curTag=terrainTagAt(p.x,p.y);
+        if(!isWaterfallTag(nextTag)&&!isWaterfallTag(curTag)) break;
+        if(!await startMove(p,dir)) break;
+      }
+    }finally{ G._climbingWaterfall=false; }
     return true;
   }finally{ G._surfPrompting=false; }
 }
@@ -5569,6 +5734,12 @@ function tryInteract(){
   /* Mirando al agua sin evento delante: ofrecer Surf. */
   if(canUseSurf()&&isWaterTag(terrainTagAt(p.x+v[0],p.y+v[1]))){
     tryStartSurf(p.direction);
+    return;
+  }
+  /* Surfeando frente a una cascada: ofrecer Cascada. */
+  if(G.ess&&G.ess.surfing&&
+     isWaterfallTag(terrainTagAt(p.x+v[0],p.y+v[1]))){
+    tryStartWaterfall(p.direction);
     return;
   }
   /* Hablar con el Pokémon seguidor */
@@ -5720,8 +5891,31 @@ function bindPress(el,fn){
   });
   el.addEventListener("contextmenu",e=>e.preventDefault());
 }
-bindPress($("touchA"),actionButton);
-bindPress($("touchZ"),actionButton);
+/* Correr: en Essentials se corre manteniendo el botón A
+   (Input::A = Mayús en teclado) con las zapatillas de correr.
+   Los botones táctiles A y Z deben mantener input.run mientras
+   se tocan; antes solo disparaban la acción al tocar y en el
+   móvil no había forma de correr. Z además confirma al tocar. */
+function bindHoldRun(el,fn){
+  let suppressUntil=0;
+  const off=e=>{ input.run=false; input.actionHeld=false; };
+  el.addEventListener("pointerdown",e=>{
+    e.preventDefault(); resumeAudio();
+    suppressUntil=Date.now()+700;
+    input.run=true; input.actionHeld=true;
+    if(fn) fn();
+  });
+  el.addEventListener("pointerup",off);
+  el.addEventListener("pointercancel",off);
+  el.addEventListener("pointerleave",off);
+  el.addEventListener("click",e=>{
+    if(Date.now()<suppressUntil){ e.preventDefault(); return; }
+    if(fn) fn();
+  });
+  el.addEventListener("contextmenu",e=>e.preventDefault());
+}
+bindHoldRun($("touchA"),actionButton);
+bindHoldRun($("touchZ"),actionButton);
 bindPress($("touchB"),cancelButton);
 bindPress($("touchStart"),startButton);
 bindPress($("touchSelect"),selectButton);
@@ -5870,6 +6064,11 @@ function mainLoop(ts){
               isWaterTag(terrainTagAt(G.player.x+v[0],G.player.y+v[1]))&&
               performance.now()-(G._surfPromptAt||0)>1500)
               tryStartSurf(dir);
+            /* Andar hacia una cascada surfeando ofrece Cascada. */
+            else if(G.ess&&G.ess.surfing&&
+              isWaterfallTag(terrainTagAt(G.player.x+v[0],G.player.y+v[1]))&&
+              performance.now()-(G._surfPromptAt||0)>1500)
+              tryStartWaterfall(dir);
             else playSe("Bump");
           }
         });
@@ -6692,6 +6891,19 @@ async function fieldUseItem(internal){
     closeMenu();
     await tryStartSurf(G.player.direction);
     return {};
+  }
+  if(internal==="HM05"){
+    /* MO05 Cascada: la hermana avisa de que no hace falta enseñarla;
+       usarla surfeando frente a la cascada la remonta. En tierra o
+       sin cascada delante, cae al flujo normal de enseñar el
+       movimiento a un Pokémon. */
+    const v=DIRV[G.player.direction];
+    if(G.ess.surfing&&v&&
+       isWaterfallTag(terrainTagAt(G.player.x+v[0],G.player.y+v[1]))){
+      closeMenu();
+      await tryStartWaterfall(G.player.direction);
+      return {};
+    }
   }
   if(internal==="BICYCLE"){
     const meta=mapMetadata(G.mapId);
@@ -7840,6 +8052,7 @@ function encounterTypeHere(){
   return null;
 }
 async function maybeWildEncounter(){
+  if(G._climbingWaterfall) return false;
   if(!G.essentials||!G.ess||!ableParty().length) return false;
   if(G.interpreter||G.battle||G.menuOpen) return false;
   const type=encounterTypeHere();
@@ -8488,7 +8701,7 @@ async function loadDemo(){
   events1.set(1,demoEvent(1,"Intro",0,0,[
     demoPage({"@trigger":3,"@list":[
       cmd(101,0,["Bienvenido al prototipo de emulador RPG Maker XP.\\nEsto es una demo con el mismo formato de datos\\nque un proyecto real: mapas, eventos, interruptores…"]),
-      cmd(401,0,["\\c[6]Los códigos de texto\\c[0] como \\b\\n\\b, colores y \\i\\PN\\i\\nse interpretan, no se muestran tal cual."]),
+      cmd(401,0,["\\c[6]Los códigos de texto\\c[0] como <b>\\n</b>, colores y \\i\\PN\\i\\nse interpretan, no se muestran tal cual."]),
       cmd(101,0,["Habla con Marta, abre el cofre y entra en la casa."]),
       cmd(101,0,["Este evento automático te desplaza dos pasos\\na la derecha y te devuelve a tu sitio:"]),
       /* Ruta de movimiento del jugador (derecha, derecha, izquierda,
@@ -8592,7 +8805,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,battleAccept,battleMoveSel,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,parseMidi,midiState,sniffAudio,playAudio,stopAudio};
+window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,battleAccept,battleMoveSel,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio};
 </script>
 </body>
 </html>
