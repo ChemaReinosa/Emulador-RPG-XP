@@ -510,7 +510,7 @@ input[type=file]{display:none}
       <div class="tabpage" id="tab-help">
         <h3>Cómo cargar tu juego</h3>
         <ul>
-          <li><b>Juego alojado:</b> si la página se sirve junto a una carpeta <b>roms/</b> (como en GitHub Pages), arriba aparece un botón para jugar directamente: el juego se descarga solo, con barra de progreso, sin cargar ningún archivo.</li>
+          <li><b>Juego alojado:</b> si la página se sirve junto a una carpeta <b>roms/</b> (como en GitHub Pages), arriba aparece un botón para jugar directamente: arranca con unos pocos MB y el resto del juego va llegando por detrás según juegas, guardado en la caché del navegador, sin cargar ningún archivo.</li>
           <li><b>ZIP (lo más fácil, también en el móvil):</b> comprime la carpeta del juego —la que contiene <b>Game.ini</b>, <b>Data/</b>, <b>Graphics/</b> y <b>Audio/</b>— y carga el ZIP tal cual, sin descomprimir. En el móvil: mantén pulsada la carpeta en tu gestor de archivos y elige <b>Comprimir</b>.</li>
           <li><b>Game.rgssad:</b> si tu juego viene cifrado, carga ese archivo (solo o dentro del ZIP) y el prototipo lo descifra en tu navegador.</li>
           <li><b>Game.exe:</b> puedes elegirlo con su botón y revisaré si lleva el juego incrustado dentro (algunos empaquetados lo hacen), pero ojo: elegirlo <b>no</b> da acceso a su carpeta. El navegador solo entrega el archivo elegido, sin ruta real ni permiso para leer los de al lado, así que del Game.exe no se puede sacar el resto del juego salvo que lo lleve dentro. Si junto a él hay un <b>Game.rgssad</b>, ese sí es el archivo único que contiene todo.</li>
@@ -919,6 +919,7 @@ class VFS{
     else if(entry.kind==="zip") b=await zipEntryBytes(entry.zipBuf,entry.zip);
     else if(entry.kind==="rgssad") b=rgssadEntryBytes(entry.rgssBuf,entry.rgss);
     else if(entry.kind==="bytes") b=entry.bytes;
+    else if(entry.kind==="hosted") b=await fetchHostedBytes(entry);
     else throw new Error("Entrada desconocida: "+entry.path);
     if(entry.cacheBytes!==false) entry._bytes=b;
     return b;
@@ -8508,27 +8509,44 @@ document.addEventListener("drop",async e=>{
 /* ---------------- Juego alojado junto al emulador (roms/) ----------------
    Si junto a esta página existe roms/pokemon-cantabria/manifest.json
    (la publicación de GitHub Pages), se ofrece jugar sin cargar ningún
-   archivo: el juego va partido en trozos base64 (.b64) que se descargan
-   con barra de progreso, se recomponen en un ZIP en memoria y se cargan
-   igual que un ZIP elegido a mano. Sin manifiesto (p. ej. abriendo el
-   index.html suelto) no se muestra nada y todo sigue como antes. */
+   archivo. El juego va partido en trozos base64 (.b64) que son cortes
+   secuenciales del ZIP, y con un índice (index.json) de dónde está
+   cada archivo dentro de ese ZIP: el emulador pide por HTTP Range
+   solo el tramo de cada mapa, gráfico o música justo cuando el juego
+   lo necesita, y lo guarda en la caché del navegador para no volver
+   a descargarlo en visitas siguientes. Así arranca con unos pocos MB
+   en vez de bajar el juego entero. Si el servidor no acepta Range se
+   descarga el trozo entero una vez y se reutiliza; y si el manifiesto
+   es del formato antiguo (sin índice) se baja el ZIP completo como
+   antes. Sin manifiesto (p. ej. abriendo el index.html suelto) no se
+   muestra nada y todo sigue como antes. */
 const HOSTED_ROM_DIR="roms/pokemon-cantabria/";
-let hostedManifest=null, hostedDownloading=false;
-function fmtMB(n){ return Math.max(1,Math.round(n/1048576))+" MB"; }
+let hostedManifest=null, hostedDownloading=false, hostedChunkOff=null;
+const hostedStats={wire:0,files:0,cacheHits:0,prefetchWire:0,prefetched:0};
+const hostedInflight=new Map(), hostedParteFallback=new Map();
+let hostedCachePromise=null;
+function fmtMB(n){ return n>=1048576?(n/1048576).toFixed(1).replace(".",",")+" MB":Math.max(1,Math.round(n/1024))+" KB"; }
 async function probeHostedRom(){
+  if(location.protocol==="file:") return; /* suelto en local: no hay roms/ */
   try{
     const r=await fetch(HOSTED_ROM_DIR+"manifest.json",{cache:"no-cache"});
     if(!r.ok) return;
     const m=await r.json();
     if(!m||!Array.isArray(m.chunks)||!m.chunks.length) return;
     hostedManifest=m;
+    hostedChunkOff=[]; let acc=0;
+    for(const c of m.chunks){ hostedChunkOff.push(acc); acc+=c.bytes||0; }
     const total=m.chunks.reduce((a,c)=>a+(c.b64Bytes||0),0);
     $("btnRom").textContent="▶ Jugar a "+(m.name||"el juego alojado")+(m.version?" "+m.version:"");
-    $("romText").innerHTML="Este juego está alojado junto al emulador: pulsa el botón y se descarga solo ("+
-      fmtMB(total)+", mejor con wifi) y arranca sin cargar nada. Si prefieres otro proyecto, carga tu propio ZIP con los botones de arriba.";
+    $("romText").innerHTML=(m.format==="zip-base64-range"
+      ? "Este juego está alojado junto al emulador: pulsa el botón y arranca sin descargar nada por adelantado. Solo baja unos pocos MB para empezar y el resto va llegando por detrás según juegas, guardado en la caché de tu navegador para no repetir descargas."
+      : "Este juego está alojado junto al emulador: pulsa el botón y se descarga solo ("+
+        fmtMB(total)+", mejor con wifi) y arranca sin cargar nada.")
+      +" Si prefieres otro proyecto, carga tu propio ZIP con los botones de arriba.";
     $("romBanner").classList.add("show");
     $("loadHelp").classList.remove("show");
-    log("Juego alojado detectado: "+(m.name||"")+" "+(m.version||"")+" ("+m.chunks.length+" trozos, "+fmtMB(total)+")");
+    log("Juego alojado detectado: "+(m.name||"")+" "+(m.version||"")+
+      (m.format==="zip-base64-range"?" (descarga por demanda)":" ("+m.chunks.length+" trozos, "+fmtMB(total)+")"));
   }catch(e){ /* sin juego alojado: la página funciona como siempre */ }
 }
 function b64ToBytes(b64){
@@ -8542,7 +8560,167 @@ async function sha256Hex(bytes){
   const digest=await crypto.subtle.digest("SHA-256",bytes);
   return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
-async function downloadHostedRom(){
+/* Caché persistente del navegador para los archivos ya descargados:
+   en la siguiente visita el juego arranca sin red para lo ya visto. */
+function hostedCache(){
+  if(!("caches" in window)) return Promise.resolve(null);
+  if(!hostedCachePromise){
+    const ver=((hostedManifest&&hostedManifest.zipSha256)||"").slice(0,12);
+    hostedCachePromise=caches.open("romxp-"+ver).catch(()=>null);
+  }
+  return hostedCachePromise;
+}
+function hostedCacheKey(path){ return HOSTED_ROM_DIR+"cache/"+encodeURIComponent(path); }
+/* Tramo [start,end) del ZIP alojado, pidiendo por Range solo el texto
+   base64 que lo contiene (alineado a grupos de 3 bytes = 4 caracteres). */
+async function fetchHostedZipRange(start,end,stats){
+  const m=hostedManifest, parts=[];
+  for(let i=0;i<m.chunks.length;i++){
+    const c=m.chunks[i], cStart=hostedChunkOff[i], cEnd=cStart+(c.bytes||0);
+    if(end<=cStart||start>=cEnd) continue;
+    const a=Math.max(start,cStart)-cStart, b=Math.min(end,cEnd)-cStart;
+    const a3=Math.floor(a/3)*3, b3=Math.min(c.bytes,Math.ceil(b/3)*3);
+    const chStart=a3/3*4, chEnd=Math.min(c.b64Bytes||Infinity,Math.ceil(b3/3)*4);
+    let text=null;
+    const cachedParte=hostedParteFallback.get(c.file);
+    if(cachedParte!=null) text=cachedParte.slice(chStart,chEnd);
+    else{
+      let lastErr=null;
+      for(let attempt=0;attempt<3&&text==null;attempt++){
+        try{
+          const r=await fetch(HOSTED_ROM_DIR+c.file,
+            {headers:{Range:"bytes="+chStart+"-"+(chEnd-1)}});
+          if(r.status===206){
+            text=await r.text();
+            if(stats) stats.wire+=text.length;
+          }else if(r.ok){
+            /* El servidor ignora Range: trozo entero, una sola vez. */
+            const whole=await r.text();
+            if(stats) stats.wire+=whole.length;
+            if(hostedParteFallback.size>=4)
+              hostedParteFallback.delete(hostedParteFallback.keys().next().value);
+            hostedParteFallback.set(c.file,whole);
+            text=whole.slice(chStart,chEnd);
+          }else throw new Error("HTTP "+r.status+" al pedir "+c.file);
+        }catch(e){ lastErr=e; if(attempt<2) await new Promise(res=>setTimeout(res,400*(attempt+1))); }
+      }
+      if(text==null) throw lastErr||new Error("no se pudo descargar "+c.file);
+    }
+    const decoded=b64ToBytes(text.trim());
+    parts.push(decoded.subarray(a-a3,a-a3+(b-a)));
+  }
+  if(parts.length===1) return new Uint8Array(parts[0]);
+  const out=new Uint8Array(end-start); let p=0;
+  for(const part of parts){ out.set(part,p); p+=part.length; }
+  return out;
+}
+/* Bytes de un archivo del juego alojado: primero la caché del
+   navegador; si no está, solo su tramo del ZIP, y se guarda. */
+async function fetchHostedBytes(entry,prefetch){
+  const key=entry.path.toLowerCase();
+  if(hostedInflight.has(key)) return hostedInflight.get(key);
+  const job=(async()=>{
+    const cache=await hostedCache();
+    if(cache){
+      try{
+        const hit=await cache.match(hostedCacheKey(entry.path));
+        if(hit){ hostedStats.cacheHits++; return new Uint8Array(await hit.arrayBuffer()); }
+      }catch(e){ /* caché no disponible: seguir por red */ }
+    }
+    const h=entry.hosted, stats=prefetch?{wire:0}:hostedStats;
+    const comp=await fetchHostedZipRange(h.off,h.off+h.comp,stats);
+    let bytes=comp;
+    if(h.method===8) bytes=await inflate(comp,"deflate-raw");
+    else if(h.method!==0) throw new Error("método ZIP "+h.method+" no soportado ("+entry.path+")");
+    if(h.size&&bytes.length!==h.size)
+      throw new Error(entry.path+" llegó incompleto ("+bytes.length+" de "+h.size+" bytes)");
+    if(prefetch){ hostedStats.prefetchWire+=stats.wire; hostedStats.prefetched++; }
+    else hostedStats.files++;
+    if(cache){
+      try{ await cache.put(hostedCacheKey(entry.path),
+        new Response(bytes,{headers:{"Content-Type":"application/octet-stream"}})); }
+      catch(e){ /* sin sitio en caché: se volverá a pedir si hace falta */ }
+    }
+    return bytes;
+  })();
+  hostedInflight.set(key,job);
+  try{ return await job; }finally{ hostedInflight.delete(key); }
+}
+/* Precarga por detrás de lo más probable (datos de mapas, tilesets,
+   ventanas, títulos) sin bloquear el juego y con un tope de datos;
+   se salta si el navegador pide ahorrar datos o va en 2G. */
+function queueHostedPrefetch(vfs){
+  const conn=navigator.connection;
+  if(conn&&(conn.saveData||/^(slow-)?2g$/.test(conn.effectiveType||""))) return;
+  const prio=p=>{
+    if(/^data\//i.test(p)) return 0;
+    if(/^pbs\//i.test(p)) return 1;
+    if(/^graphics\/(tilesets|autotiles|windowskins|titles|transitions)\//i.test(p)) return 2;
+    if(/^graphics\/(panoramas|fogs)\//i.test(p)) return 3;
+    return -1;
+  };
+  const CAP=4*1048576; let planned=0;
+  const queue=[...vfs.files.values()]
+    .filter(e=>e.kind==="hosted"&&prio(e.path)>=0)
+    .sort((a,b)=>prio(a.path)-prio(b.path)||a.hosted.off-b.hosted.off)
+    .filter(e=>{ planned+=e.hosted.comp*4/3; return planned<=CAP; });
+  (async()=>{
+    for(const e of queue){
+      if(G.vfs!==vfs) return; /* se cargó otro proyecto */
+      try{ await fetchHostedBytes(e,true); }catch(err){ /* se pedirá al necesitarlo */ }
+      await new Promise(res=>{ if(window.requestIdleCallback) requestIdleCallback(res,{timeout:1500});
+        else setTimeout(res,60); });
+    }
+    if(hostedStats.prefetched)
+      log("Precarga por detrás: "+hostedStats.prefetched+" archivos ("+fmtMB(hostedStats.prefetchWire)+") guardados en caché");
+  })();
+}
+async function startHostedRom(){
+  if(!hostedManifest||hostedDownloading) return;
+  const m=hostedManifest;
+  if(m.format!=="zip-base64-range") return downloadHostedRomFull();
+  hostedDownloading=true;
+  const btn=$("btnRom"); btn.disabled=true;
+  $("romProgress").classList.add("show");
+  const paint=()=>{
+    $("romFill").style.width=Math.min(95,Math.round(hostedStats.wire/(6*1048576)*100))+"%";
+    $("romPct").textContent="Descargando solo lo imprescindible para arrancar… "+fmtMB(hostedStats.wire);
+  };
+  paint();
+  const ticker=setInterval(paint,250);
+  try{
+    setStatus("Arrancando <b>"+esc(m.name||"juego alojado")+"</b>…");
+    const ir=await fetch(HOSTED_ROM_DIR+(m.index||"index.json"));
+    if(!ir.ok) throw new Error("no se pudo descargar el índice del juego (HTTP "+ir.status+")");
+    const index=await ir.json();
+    /* Bytes reales del índice (Pages lo sirve con gzip): */
+    try{ const pe=performance.getEntriesByName(ir.url).pop();
+      hostedStats.wire+=(pe&&pe.transferSize)||m.indexBytes||0;
+    }catch(e){ hostedStats.wire+=m.indexBytes||0; }
+    const vfs=new VFS();
+    for(const f of index.files)
+      vfs.add(f[0],{kind:"hosted",hosted:{off:f[1],comp:f[2],method:f[3],size:f[4]},
+        size:f[4],cacheBytes:false});
+    await loadProject(vfs,m.name||"Juego alojado");
+    clearInterval(ticker);
+    $("romFill").style.width="100%";
+    $("romPct").textContent="En marcha · descargados "+fmtMB(hostedStats.wire)+
+      " para arrancar; el resto llegará por detrás según juegues";
+    log("Juego alojado arrancado por demanda: "+fmtMB(hostedStats.wire)+" descargados, "+
+      hostedStats.cacheHits+" archivos desde la caché del navegador");
+    setTimeout(()=>$("romBanner").classList.remove("show"),6000);
+    queueHostedPrefetch(vfs);
+  }catch(e){
+    clearInterval(ticker);
+    console.error(e);
+    log("Error arrancando el juego alojado: "+e.message,"err");
+    $("romPct").textContent="⚠ "+e.message+" · pulsa el botón para reintentarlo";
+    btn.disabled=false;
+  }finally{
+    hostedDownloading=false;
+  }
+}
+async function downloadHostedRomFull(){
   if(!hostedManifest||hostedDownloading) return;
   hostedDownloading=true;
   const m=hostedManifest, btn=$("btnRom");
@@ -8603,7 +8781,7 @@ async function downloadHostedRom(){
     hostedDownloading=false;
   }
 }
-$("btnRom").addEventListener("click",downloadHostedRom);
+$("btnRom").addEventListener("click",startHostedRom);
 probeHostedRom();
 
 /* ---------------- Demo integrada ----------------
@@ -8933,7 +9111,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,battleAccept,battleMoveSel,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio};
+window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,battleAccept,battleMoveSel,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
 </body>
 </html>

@@ -10,11 +10,16 @@ ningún archivo del juego se sube a ningún servidor.
 La página de GitHub Pages incluye el fangame **Pokémon Cantabria 1.9.1**
 alojado en la carpeta [`roms/pokemon-cantabria/`](roms/pokemon-cantabria/):
 al abrir el emulador aparece un botón **«▶ Jugar a Pokémon Cantabria»** y el
-juego se descarga solo (con barra de progreso) y arranca sin cargar ningún
-archivo. El paquete va recortado para la web —sin `Game.exe` ni herramientas,
-con el audio en OGG y los gráficos grandes en WebP sin pérdida— y partido en
-trozos base64 (`.b64`) que el emulador recompone en el navegador; el
-`manifest.json` de la carpeta lista los trozos con su tamaño y SHA-256.
+juego arranca sin cargar ningún archivo y sin descargar nada por adelantado:
+solo baja unos pocos MB para empezar y el resto va llegando por detrás según
+juegas, guardado en la caché de tu navegador para no repetir descargas en
+visitas siguientes. El paquete va recortado para la web —sin `Game.exe` ni
+herramientas, con el audio en OGG y los gráficos grandes en WebP sin
+pérdida— y partido en trozos base64 (`.b64`) que son cortes secuenciales del
+ZIP del juego; el `index.json` de la carpeta dice dónde está cada archivo
+dentro de ese ZIP y el emulador pide por HTTP Range solo el tramo de cada
+mapa, gráfico o música justo cuando el juego lo necesita. El
+`manifest.json` lista los trozos con su tamaño y SHA-256.
 
 > ⚖️ **Aviso:** Pokémon Cantabria es un **fangame gratuito y sin ánimo de
 > lucro**, hecho por un aficionado. No está afiliado a Nintendo ni a

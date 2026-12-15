@@ -1,10 +1,12 @@
 {
   "name": "Pokémon Cantabria",
   "version": "1.9.1",
-  "format": "zip-base64-chunks",
+  "format": "zip-base64-range",
   "zipBytes": 151988576,
   "zipSha256": "78131681d3098166a4bbfe486669a2a0d9299b2af5ae19b40e8c955dd352475e",
   "fileCount": 16179,
+  "index": "index.json",
+  "indexBytes": 878020,
   "chunks": [
     {
       "file": "parte-00.b64",
@@ -265,5 +267,5 @@
       "sha256": "cb8267d2c9485dc04c076d8b64b9aeb1a32647fc74c62119adc0ca9bcb4db7cc"
     }
   ],
-  "note": "Fangame gratuito sin ánimo de lucro, no afiliado a Nintendo ni a The Pokémon Company. Paquete recortado para el emulador web: audio en OGG/Opus y gráficos grandes en WebP sin pérdida."
+  "note": "Fangame gratuito sin ánimo de lucro, no afiliado a Nintendo ni a The Pokémon Company. Paquete recortado para el emulador web: audio en OGG/Opus y gráficos grandes en WebP sin pérdida. Carga por demanda: el emulador pide por Range solo el tramo de cada archivo que el juego necesita y lo guarda en la caché del navegador."
 }
