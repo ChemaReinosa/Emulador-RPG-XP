@@ -5,11 +5,24 @@ Emulador en HTML/JavaScript para jugar en el navegador a proyectos de
 **Pokémon Essentials**. Todo se ejecuta en local, en tu navegador:
 ningún archivo del juego se sube a ningún servidor.
 
-> ⚠️ Este repositorio contiene **solo el código del emulador**.
-> No incluye ningún juego, ni gráficos, ni música, ni datos de
-> ningún proyecto. Para jugar necesitas aportar tu propio proyecto.
+## Jugar directamente: Pokémon Cantabria
 
-## Cómo usarlo
+La página de GitHub Pages incluye el fangame **Pokémon Cantabria 1.9.1**
+alojado en la carpeta [`roms/pokemon-cantabria/`](roms/pokemon-cantabria/):
+al abrir el emulador aparece un botón **«▶ Jugar a Pokémon Cantabria»** y el
+juego se descarga solo (con barra de progreso) y arranca sin cargar ningún
+archivo. El paquete va recortado para la web —sin `Game.exe` ni herramientas,
+con el audio en OGG y los gráficos grandes en WebP sin pérdida— y partido en
+trozos base64 (`.b64`) que el emulador recompone en el navegador; el
+`manifest.json` de la carpeta lista los trozos con su tamaño y SHA-256.
+
+> ⚖️ **Aviso:** Pokémon Cantabria es un **fangame gratuito y sin ánimo de
+> lucro**, hecho por un aficionado. No está afiliado a Nintendo ni a
+> The Pokémon Company; Pokémon y sus personajes son marcas de Nintendo,
+> Game Freak y Creatures Inc. Si eres titular de derechos y quieres que se
+> retire, abre un *issue* y se elimina.
+
+## Cómo usarlo con tu propio proyecto
 
 1. Abre la página del emulador (GitHub Pages o el `index.html` en tu navegador).
 2. Pulsa **«Cargar juego (ZIP / Game.rgssad)»** y elige el archivo de tu proyecto:

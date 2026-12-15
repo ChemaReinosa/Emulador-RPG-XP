@@ -1,0 +1,269 @@
+{
+  "name": "Pokémon Cantabria",
+  "version": "1.9.1",
+  "format": "zip-base64-chunks",
+  "zipBytes": 151988576,
+  "zipSha256": "78131681d3098166a4bbfe486669a2a0d9299b2af5ae19b40e8c955dd352475e",
+  "fileCount": 16179,
+  "chunks": [
+    {
+      "file": "parte-00.b64",
+      "bytes": 3000000,
+      "b64Bytes": 4000000,
+      "sha256": "1ae5c215f5913c3b4aa0053fd69ca742134bdee0a5cd0484a3d0fffd87a33e26"
+    },
+    {
+      "file": "parte-01.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "6a694d649b457e959e43f002026a14deaf98ed82b69cfa8978bb7bc2ceb3bf1c"
+    },
+    {
+      "file": "parte-02.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "df4b97af729cb29bdf6be811fa09b9ddc0b565b85e6fbb6a8005e8b7edc801c7"
+    },
+    {
+      "file": "parte-03.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "fbccd547cb3789c14cb224381f89bc06538f1bf50a074fbc9f0c24066fc1f58b"
+    },
+    {
+      "file": "parte-04.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "6169b35ba4112af2645d4f7c9d4671264615f3eca182d453e19b1c1a98408ed2"
+    },
+    {
+      "file": "parte-05.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "874fb85a317ec4d65fc5a15769d8011aaa7972e7c41855696d1c422c68a3e455"
+    },
+    {
+      "file": "parte-06.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "05e4d40e73565fb672489a4bf034cd885efcd1057b605086dc98b706b8195114"
+    },
+    {
+      "file": "parte-07.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "dfe48eeb6697bbef035a4e839091ccd878a523d523a836cd5a5adcc7c51f84f4"
+    },
+    {
+      "file": "parte-08.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "08c99eeb79ad5c1933cc39c47f72c9447ad7677fcf3aed72469e445fc2e41d97"
+    },
+    {
+      "file": "parte-09.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "c086cb9ed1c85759e74430955cd37e4082316cfd85c3998a02aefc7c9ae3a9de"
+    },
+    {
+      "file": "parte-10.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "821c60f525403a2ae202b1c2a4cf8c4f1a575d41ad5ec317c15a6ae8471d5934"
+    },
+    {
+      "file": "parte-11.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "a585f61f3bd638bf7d3c8f996cccbee13100e919c059bb9159a69b553338e4fd"
+    },
+    {
+      "file": "parte-12.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "44e7d7b23e4385ca686d843424fc46d7306f88967ebd60ca5856f6bfbc7ad4de"
+    },
+    {
+      "file": "parte-13.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "b46ad10fb3069366dd61cf7ba9fa40abb56de531e404e7a2e7aafa52c73c539f"
+    },
+    {
+      "file": "parte-14.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "1243d13ebfdc2d824f04ef2893074c23f182c0e9c79fc8ba219b4bff9bb241e5"
+    },
+    {
+      "file": "parte-15.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "522871b99c4e27c21f139d79aac01726d598a814b76260626736f4fcd8d5d501"
+    },
+    {
+      "file": "parte-16.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "0a79dd2abda6fa9180d912a6e096d2c9431540383d4cf45de6c26eb2b6821306"
+    },
+    {
+      "file": "parte-17.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "1f6cf7c896218725a1d55f195922e4f16b750f4ca3d3658c5e9e540e753afef4"
+    },
+    {
+      "file": "parte-18.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "70169dc719737debb0be2f41e7345450e41cc8ac1cc4737bb04b52bbaab66c6d"
+    },
+    {
+      "file": "parte-19.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "2439807e92f710bc4262c3e8ff6ecd4c54cef68aad21bb920dc851e885154857"
+    },
+    {
+      "file": "parte-20.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "63f7a41883712cea84aae8acc2b4bbec902ff12493c61793bd0dc0246577bd69"
+    },
+    {
+      "file": "parte-21.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "3510fec8ca75c796ee05f8c528df8e437991429e49fce4a15c1600de343930e5"
+    },
+    {
+      "file": "parte-22.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "805f75b88e88661b55ebb8b151df463fa0c75162b3de810a91cfda11f14f3f57"
+    },
+    {
+      "file": "parte-23.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "34fab878e288ddcd3f2b53c7f9540f2d8257740019312d6d7f994bf28210abd2"
+    },
+    {
+      "file": "parte-24.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "46ded64be0d47ab807e7aa28f38c3cee5ecd4607433ace0b60d97bb6a13d06cd"
+    },
+    {
+      "file": "parte-25.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "6223039847853232344cbcdd73daf7ec7a8b2b62059084145c658bd2ecaadfd8"
+    },
+    {
+      "file": "parte-26.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "93a4ef301662084363e127bbf79ccd28c2c8c0102065099a406b62a67c61fc08"
+    },
+    {
+      "file": "parte-27.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "8ee70ab11a5ef0ecee378df36b83c92a1461a57608a672cf745e64fc90177609"
+    },
+    {
+      "file": "parte-28.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "3dcf90a7fbdd36acfe0f8575cd3765c67f1a6b6e1364044c65493c75658c5193"
+    },
+    {
+      "file": "parte-29.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "7218f239a07878d7fad4309ebf31bf94460dff197c7b94224540b89037aa98e5"
+    },
+    {
+      "file": "parte-30.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "f61c7e343277b99cd4c01db7879e0facbde39f5aa2ec71c7e7ea73698573e4c4"
+    },
+    {
+      "file": "parte-31.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "f5a7655755263b299e05e5cd4c110f7a666dff48fda0847d7f7654e26b908963"
+    },
+    {
+      "file": "parte-32.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "396e9635814c5c0279cf83c0d1cae22d8d10ff961c8184487369ae2fe88d655f"
+    },
+    {
+      "file": "parte-33.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "d6b8ba87f1fb33006771e8b9683793815f9565e7add8b9810bc0cda6f51e4b57"
+    },
+    {
+      "file": "parte-34.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "fb595f2551f6c879332874e121fdb38ca69ae013f569217a1ee90d6457936a00"
+    },
+    {
+      "file": "parte-35.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "7e9115cf509df06fe6d652e02fdbea29549f94084576aed2f4eb4804774fac5c"
+    },
+    {
+      "file": "parte-36.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "db96f82b4363c8f8bebd0d84aa17d5e0665b3e8802a0362b0f0bfa51cc3eccc7"
+    },
+    {
+      "file": "parte-37.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "c8e92efd054536f61d43a502d6ebea0a4852e7bb2b60581e0d380b3be37c32a9"
+    },
+    {
+      "file": "parte-38.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "d806963cb449bfcd69fd685accc1f0909839868af10ffb8c2af8b1e3cf0436c9"
+    },
+    {
+      "file": "parte-39.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "eeaf981d4707818d5512627ce12600818437cb6fd43933b8a24b7caf49eca65c"
+    },
+    {
+      "file": "parte-40.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "a7b5298a3d897599f840b772dca6c0fe088aa1077a3b55e30db057895e62160f"
+    },
+    {
+      "file": "parte-41.b64",
+      "bytes": 3600000,
+      "b64Bytes": 4800000,
+      "sha256": "1de58fd4563a4fb2b314c3571479187b43e092468e6cd7afd5576eb5869d8b64"
+    },
+    {
+      "file": "parte-42.b64",
+      "bytes": 1388576,
+      "b64Bytes": 1851436,
+      "sha256": "cb8267d2c9485dc04c076d8b64b9aeb1a32647fc74c62119adc0ca9bcb4db7cc"
+    }
+  ],
+  "note": "Fangame gratuito sin ánimo de lucro, no afiliado a Nintendo ni a The Pokémon Company. Paquete recortado para el emulador web: audio en OGG/Opus y gráficos grandes en WebP sin pérdida."
+}

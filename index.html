@@ -37,6 +37,20 @@ button{min-height:40px;cursor:pointer}
 .btn[aria-pressed="true"]{background:var(--accent2);color:#06231a;border-color:var(--accent2)}
 .statusline{font-family:"IBM Plex Mono",monospace;font-size:.82rem;color:var(--muted)}
 .statusline b{color:var(--accent)}
+.rombanner{
+  display:none;flex-direction:column;gap:8px;margin-bottom:12px;
+  background:linear-gradient(180deg,#26334e,#1a2336);
+  border:1px solid var(--accent);border-radius:var(--radius);padding:14px 16px;
+}
+.rombanner.show{display:flex}
+.rombanner .romrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rombanner p{margin:0;color:var(--muted);font-size:.92rem;line-height:1.45;flex:1 1 260px}
+.rombanner p b{color:var(--ink)}
+.rombanner .romlegal{font-size:.78rem;color:var(--muted)}
+.romprogress{display:none;align-items:center;gap:10px;font-family:"IBM Plex Mono",monospace;font-size:.82rem;color:var(--muted)}
+.romprogress.show{display:flex}
+.romtrack{flex:1;height:12px;border-radius:6px;background:#0b1224;border:1px solid var(--line);overflow:hidden}
+.romfill{height:100%;width:0%;background:var(--accent2);transition:width .25s ease}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:14px;align-items:start}
 @media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}}
 .stage{
@@ -370,6 +384,17 @@ input[type=file]{display:none}
     </div>
     <div class="statusline" id="statusLine">Sin proyecto cargado · carga el ZIP de tu juego o arrástralo aquí</div>
   </div>
+  <div class="rombanner" id="romBanner">
+    <div class="romrow">
+      <button class="btn primary" id="btnRom" type="button">▶ Jugar</button>
+      <p id="romText"></p>
+    </div>
+    <div class="romprogress" id="romProgress">
+      <div class="romtrack"><div class="romfill" id="romFill"></div></div>
+      <span id="romPct">0 %</span>
+    </div>
+    <p class="romlegal">Fangame gratuito y sin ánimo de lucro, hecho por un aficionado. No está afiliado a Nintendo ni a The Pokémon Company; Pokémon y sus personajes son marcas de Nintendo, Game Freak y Creatures Inc.</p>
+  </div>
   <div class="loadhelp" id="loadHelp">
     <h2>En el móvil no se puede elegir una carpeta</h2>
     <p>No es cosa tuya: el navegador del teléfono <b>no deja seleccionar carpetas</b>, solo archivos — por eso al tocar la carpeta entras dentro de ella en vez de elegirla. Tienes dos formas de cargar tu juego:</p>
@@ -485,6 +510,7 @@ input[type=file]{display:none}
       <div class="tabpage" id="tab-help">
         <h3>Cómo cargar tu juego</h3>
         <ul>
+          <li><b>Juego alojado:</b> si la página se sirve junto a una carpeta <b>roms/</b> (como en GitHub Pages), arriba aparece un botón para jugar directamente: el juego se descarga solo, con barra de progreso, sin cargar ningún archivo.</li>
           <li><b>ZIP (lo más fácil, también en el móvil):</b> comprime la carpeta del juego —la que contiene <b>Game.ini</b>, <b>Data/</b>, <b>Graphics/</b> y <b>Audio/</b>— y carga el ZIP tal cual, sin descomprimir. En el móvil: mantén pulsada la carpeta en tu gestor de archivos y elige <b>Comprimir</b>.</li>
           <li><b>Game.rgssad:</b> si tu juego viene cifrado, carga ese archivo (solo o dentro del ZIP) y el prototipo lo descifra en tu navegador.</li>
           <li><b>Game.exe:</b> puedes elegirlo con su botón y revisaré si lleva el juego incrustado dentro (algunos empaquetados lo hacen), pero ojo: elegirlo <b>no</b> da acceso a su carpeta. El navegador solo entrega el archivo elegido, sin ruta real ni permiso para leer los de al lado, así que del Game.exe no se puede sacar el resto del juego salvo que lo lleve dentro. Si junto a él hay un <b>Game.rgssad</b>, ese sí es el archivo único que contiene todo.</li>
@@ -8287,6 +8313,7 @@ async function handleFiles(files,label){
     await loadProject(vfs,label);
     $("loadHelp").classList.remove("show");
     $("exeHelp").classList.remove("show");
+    $("romBanner").classList.remove("show");
     return true;
   }catch(e){
     console.error(e);
@@ -8477,6 +8504,107 @@ document.addEventListener("drop",async e=>{
   if(!usedEntries&&e.dataTransfer) files.push(...e.dataTransfer.files);
   handleFiles(files,"Proyecto XP");
 });
+
+/* ---------------- Juego alojado junto al emulador (roms/) ----------------
+   Si junto a esta página existe roms/pokemon-cantabria/manifest.json
+   (la publicación de GitHub Pages), se ofrece jugar sin cargar ningún
+   archivo: el juego va partido en trozos base64 (.b64) que se descargan
+   con barra de progreso, se recomponen en un ZIP en memoria y se cargan
+   igual que un ZIP elegido a mano. Sin manifiesto (p. ej. abriendo el
+   index.html suelto) no se muestra nada y todo sigue como antes. */
+const HOSTED_ROM_DIR="roms/pokemon-cantabria/";
+let hostedManifest=null, hostedDownloading=false;
+function fmtMB(n){ return Math.max(1,Math.round(n/1048576))+" MB"; }
+async function probeHostedRom(){
+  try{
+    const r=await fetch(HOSTED_ROM_DIR+"manifest.json",{cache:"no-cache"});
+    if(!r.ok) return;
+    const m=await r.json();
+    if(!m||!Array.isArray(m.chunks)||!m.chunks.length) return;
+    hostedManifest=m;
+    const total=m.chunks.reduce((a,c)=>a+(c.b64Bytes||0),0);
+    $("btnRom").textContent="▶ Jugar a "+(m.name||"el juego alojado")+(m.version?" "+m.version:"");
+    $("romText").innerHTML="Este juego está alojado junto al emulador: pulsa el botón y se descarga solo ("+
+      fmtMB(total)+", mejor con wifi) y arranca sin cargar nada. Si prefieres otro proyecto, carga tu propio ZIP con los botones de arriba.";
+    $("romBanner").classList.add("show");
+    $("loadHelp").classList.remove("show");
+    log("Juego alojado detectado: "+(m.name||"")+" "+(m.version||"")+" ("+m.chunks.length+" trozos, "+fmtMB(total)+")");
+  }catch(e){ /* sin juego alojado: la página funciona como siempre */ }
+}
+function b64ToBytes(b64){
+  const bin=atob(b64);
+  const out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+async function sha256Hex(bytes){
+  if(!window.crypto||!crypto.subtle) return null;
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function downloadHostedRom(){
+  if(!hostedManifest||hostedDownloading) return;
+  hostedDownloading=true;
+  const m=hostedManifest, btn=$("btnRom");
+  btn.disabled=true;
+  $("romProgress").classList.add("show");
+  const total=m.chunks.reduce((a,c)=>a+(c.b64Bytes||0),0);
+  let done=0;
+  const paint=()=>{
+    const pct=total?Math.min(100,Math.round(done/total*100)):0;
+    $("romFill").style.width=pct+"%";
+    $("romPct").textContent=pct+" % · "+fmtMB(done)+" de "+fmtMB(total);
+  };
+  paint();
+  try{
+    const parts=new Array(m.chunks.length);
+    let next=0;
+    async function worker(){
+      while(next<m.chunks.length){
+        const i=next++, c=m.chunks[i];
+        const r=await fetch(HOSTED_ROM_DIR+c.file);
+        if(!r.ok) throw new Error("no se pudo descargar "+c.file+" ("+r.status+")");
+        let text="";
+        if(r.body&&r.body.getReader){
+          const reader=r.body.getReader(), dec=new TextDecoder();
+          for(;;){
+            const {done:fin,value}=await reader.read();
+            if(fin) break;
+            text+=dec.decode(value,{stream:true});
+            done+=value.length; paint();
+          }
+          text+=dec.decode();
+        }else{
+          text=await r.text();
+          done+=c.b64Bytes||text.length; paint();
+        }
+        const bytes=b64ToBytes(text.trim());
+        if(c.bytes&&bytes.length!==c.bytes)
+          throw new Error(c.file+" llegó incompleto ("+bytes.length+" de "+c.bytes+" bytes)");
+        if(c.sha256){
+          const hex=await sha256Hex(bytes);
+          if(hex&&hex!==c.sha256) throw new Error(c.file+" no pasa la comprobación SHA-256");
+        }
+        parts[i]=bytes;
+      }
+    }
+    await Promise.all([worker(),worker(),worker(),worker()]);
+    $("romPct").textContent="Descargado · arrancando el juego…";
+    setStatus("Arrancando <b>"+esc(m.name||"juego alojado")+"</b>…");
+    const file=new File(parts,(m.name||"juego")+".zip",{type:"application/zip"});
+    const ok=await handleFiles([file],m.name||"Juego alojado");
+    if(!ok) throw new Error("el juego descargado no se pudo cargar");
+  }catch(e){
+    console.error(e);
+    log("Error descargando el juego alojado: "+e.message,"err");
+    $("romPct").textContent="⚠ "+e.message+" · pulsa el botón para reintentarlo";
+    btn.disabled=false;
+  }finally{
+    hostedDownloading=false;
+  }
+}
+$("btnRom").addEventListener("click",downloadHostedRom);
+probeHostedRom();
 
 /* ---------------- Demo integrada ----------------
    Mismo formato de datos que un proyecto XP real (objetos RPG::*),
