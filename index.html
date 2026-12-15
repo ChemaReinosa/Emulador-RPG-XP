@@ -638,10 +638,10 @@ body.fs-lock{overflow:hidden}
     <h2>Alcance de este prototipo</h2>
     <div class="cols">
       <ul>
-        <li><b class="ok">Funciona:</b> lector Ruby Marshal (.rxdata), ZIP, Game.rgssad y Game.exe con el juego incrustado dentro; intro y pantalla de título del juego con nueva partida, a su resolución real (512×384 en Essentials, 640×480 en XP); personaje según los datos (actor en XP; elegibles de metadata en Essentials, también compilada); diálogos con códigos de texto de XP/Essentials (\n, colores, nombre, pausas); mapas con tilesets, autotiles animados, panoramas y prioridades; colisiones por dirección; eventos con páginas y condiciones; elecciones; interruptores, variables e interruptores locales; teletransportes; rutas de movimiento de evento y por script (pbMoveRoute), con espera a que terminen; eventos comunes, automáticos y paralelos; controles táctiles con Z, B, A, SELECT y START; BGM/BGS/ME/SE del propio juego, incluidos los MIDI con un sintetizador integrado (timbres propios, no idénticos a los del sintetizador de Windows) y los MP3/WAV renombrados a .mid; imágenes (Show Picture) y animaciones de mapa; y en Essentials, sobre sus datos PBS: equipo y mochila reales, menú START navegable, batallas salvajes/de entrenador con captura y experiencia, encuentros, visión de entrenadores, seguidor, tienda, PC, clima de mapa y guardado exportable a archivo.</li>
+        <li><b class="ok">Funciona:</b> lector Ruby Marshal (.rxdata), ZIP, Game.rgssad y Game.exe con el juego incrustado dentro; intro y pantalla de título del juego con nueva partida, a su resolución real (512×384 en Essentials, 640×480 en XP); personaje según los datos (actor en XP; elegibles de metadata en Essentials, también compilada); diálogos con códigos de texto de XP/Essentials (\n, colores, nombre, pausas); mapas con tilesets, autotiles animados, panoramas y prioridades; colisiones por dirección; eventos con páginas y condiciones; elecciones; interruptores, variables e interruptores locales; teletransportes; rutas de movimiento de evento y por script (pbMoveRoute), con espera a que terminen; eventos comunes, automáticos y paralelos; controles táctiles con Z, B, A, SELECT y START; BGM/BGS/ME/SE del propio juego, incluidos los MIDI con un sintetizador integrado (timbres propios, no idénticos a los del sintetizador de Windows) y los MP3/WAV renombrados a .mid; imágenes (Show Picture) y animaciones de mapa; y en Essentials, sobre sus datos PBS: equipo y mochila reales, menú START navegable, batallas salvajes/de entrenador con captura y experiencia, habilidades, objetos equipados y bayas, estados y cambios de características, clima y campos de batalla, peligros de entrada, sustituto, megaevolución, encuentros, visión de entrenadores, seguidor, tienda, PC con liberar, guardería y cría, tutor/recordador/borrador de movimientos, intercambios e Intercambio Prodigioso, Zona Safari, Concurso de Captura, lotería, minería, bayas plantables, misiones y logros con su nombre real, modo Nuzlocke con sus reglas, mapas oscuros con Destello, clima de mapa y guardado exportable a archivo.</li>
       </ul>
       <ul>
-        <li><b class="warn">Todavía no:</b> ejecutar los scripts Ruby (RGSS) en general —los sistemas muy propios de cada fan game pueden faltar o simplificarse—, ni batallas estándar de XP, animaciones de batalla o el RTP gráfico. El informe detalla qué detecta en tu proyecto y qué comandos ha tenido que saltarse.</li>
+        <li><b class="warn">Todavía no:</b> ejecutar los scripts Ruby (RGSS) en general —los sistemas muy propios de cada fan game pueden faltar o simplificarse—, ni batallas estándar de XP, animaciones de batalla, batallas dobles simultáneas (se resuelven por turnos encadenados), el Frente Batalla, Tríada Triple, Voltorb Flip o el RTP gráfico. El informe detalla qué detecta en tu proyecto y qué comandos ha tenido que saltarse.</li>
       </ul>
     </div>
   </section>
@@ -1074,6 +1074,12 @@ function freshEssState(){
     pcBoxes:[Array(30).fill(null)], options:{textSpeed:14,textSpeedIdx:1,runToggle:false},
     visitedMaps:new Set(), bridge:0, encounterRateMod:1, safari:null,
     variablesText:{}, lastBattleResult:null,
+    /* Sistemas recreados en la auditoría de mecánicas: guardería
+       (dos huecos + huevo), compañero de ruta, Nuzlocke, bayas
+       plantadas por evento, lotería y concurso de bichos. */
+    daycare:{slots:[null,null],egg:null,eggSteps:0},
+    partner:null, nuzlocke:null, berryPlants:new Map(),
+    lottery:{number:0,day:""}, bugContest:null, coinsWon:0,
   };
 }
 G.ess=freshEssState();
@@ -1729,6 +1735,59 @@ async function analyzeScripts(vfs){
       if(tokens.length) G.chainCommands[+m[1]]=tokens;
     }
   };
+  /* Misiones y logros definidos en los scripts propios del juego
+     (Misiones / Logros): sin leerlos, el diario mostraba «Misión» y
+     «Logro N» genéricos en vez de su nombre y descripción reales. */
+  G.questDefs=G.questDefs||new Map(); G.achievementDefs=G.achievementDefs||[];
+  G.megaForms=G.megaForms||new Map();
+  const scanQuestsAchievements=src=>{
+    if(!src) return;
+    for(const m of src.matchAll(/Quest\.new\(\s*(\d+)\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"[^"]*"\s*,\s*"([^"]*)"/g))
+      G.questDefs.set(+m[1],{id:+m[1],name:m[2],desc:m[3],npc:m[4],location:m[5]});
+    const logros=src.match(/LOGROS\s*=\s*\[([\s\S]*?)\n\]/);
+    if(logros&&!G.achievementDefs.length)
+      for(const m of logros[1].matchAll(/\[\s*"([^"]*)"\s*,\s*"([^"]*)"/g))
+        G.achievementDefs.push({name:m[1],desc:m[2]});
+    const shiny=src.match(/SHINYPOKEMONCHANCE\s*=\s*(\d+)/);
+    if(shiny) G.shinyChance=+shiny[1];
+  };
+  /* Megaformas (Pokemon_MegaEvolution): especie, megapiedra que la
+     activa, estadísticas, habilidad y tipos de cada forma. Se leen
+     del script para poder megaevolucionar en batalla. */
+  const scanMegaForms=src=>{
+    if(!src||!/MultipleForms\.register/.test(src)) return;
+    for(const reg of src.matchAll(/MultipleForms\.register\(\s*:(\w+)\s*,\s*\{([\s\S]*?)\n\}\)/g)){
+      const species=reg[1].toUpperCase(),body=reg[2];
+      const forms=G.megaForms.get(species)||new Map();
+      const grab=(key)=>{
+        const m=body.match(new RegExp('"'+key+'"\\s*=>\\s*proc\\s*\\{\\|pokemon\\|([\\s\\S]*?)\\n\\s*\\}'));
+        return m?m[1]:"";
+      };
+      for(const m of grab("getMegaForm").matchAll(/next\s+(\d+)\s+if\s+isConst\?\(pokemon\.item,PBItems,:(\w+)\)/g)){
+        const form=+m[1];
+        forms.set(form,Object.assign(forms.get(form)||{},{form,stone:m[2].toUpperCase()}));
+      }
+      for(const m of grab("getBaseStats").matchAll(/next\s*\[([\d,\s]+)\]\s+if\s+pokemon\.form==(\d+)/g)){
+        const form=+m[2];
+        forms.set(form,Object.assign(forms.get(form)||{form},
+          {baseStats:m[1].split(",").map(x=>+x||0)}));
+      }
+      for(const m of grab("getAbilityList").matchAll(/next\s*\[\[getID\(PBAbilities,:(\w+)\),\d+\]\]\s+if\s+pokemon\.form==(\d+)/g)){
+        const form=+m[2];
+        forms.set(form,Object.assign(forms.get(form)||{form},{ability:m[1].toUpperCase()}));
+      }
+      for(const key of ["type1","type2"])
+        for(const m of grab(key).matchAll(/next\s+getID\(PBTypes,:(\w+)\)\s+if\s+pokemon\.form==(\d+)/g)){
+          const form=+m[2];
+          forms.set(form,Object.assign(forms.get(form)||{form},{[key]:m[1].toUpperCase()}));
+        }
+      for(const m of grab("getMegaName").matchAll(/next\s+_INTL\("([^"]*)"\)\s+if\s+pokemon\.form==(\d+)/g)){
+        const form=+m[2];
+        forms.set(form,Object.assign(forms.get(form)||{form},{name:m[1]}));
+      }
+      if(forms.size) G.megaForms.set(species,forms);
+    }
+  };
   const scanIntro=src=>{
     if(!src) return;
     /* Essentials clásico: Scene_Intro.new(['intro1'], 'splash') en Main.
@@ -1786,6 +1845,7 @@ async function analyzeScripts(vfs){
         totalLines+=lines;
         if(/pok[eé]mon|essentials/i.test(name)||/Pokemon|ESSENTIALS|pbMessage|pbTrainerBattle/.test(src)) essentials=true;
         scanScreen(src); scanIntro(src); scanChain(src);
+        scanQuestsAchievements(src); scanMegaForms(src);
         /* Charsets del jugador definidos en scripts (Essentials antiguo).
            Ojo: nada de capturar cualquier «charset = "…"» suelto, porque
            en los scripts eso suele ser un NPC y acababa poniéndole su
@@ -1885,6 +1945,10 @@ async function loadPbs(vfs){
       kind:f.Kind||"",pokedex:f.Pokedex||"",height:+f.Height||0,weight:+f.Weight||0,
       battlerPlayerY:+f.BattlerPlayerY||0,battlerEnemyY:+f.BattlerEnemyY||0,
       battlerAltitude:+f.BattlerAltitude||0,eggMoves:String(f.EggMoves||"").split(",").map(x=>x.trim()).filter(Boolean),
+      compatibility:String(f.Compatibility||"").split(",").map(x=>x.trim()).filter(Boolean),
+      wildItems:{common:f.WildItemCommon||"",uncommon:f.WildItemUncommon||"",
+        rare:f.WildItemRare||""},
+      formNames:String(f.FormNames||"").split(",").map(x=>x.trim()).filter(Boolean),
       hatchSteps:+f.StepsToHatch||+f.HatchSteps||5355};
     while(sp.baseStats.length<6) sp.baseStats.push(50);
     /* Alias usados por menú/batalla */
@@ -2044,7 +2108,7 @@ function expForLevel(growth,level){
 }
 function pokemonStats(p){
   const sp=speciesData(p.internal||p.species);
-  const base=sp?sp.baseStats:[50,50,50,50,50,50];
+  const base=(p._mega&&p._mega.baseStats)||(sp?sp.baseStats:[50,50,50,50,50,50]);
   const natureIdx=typeof p.nature==="number"?p.nature:
     Math.max(0,NATURES.findIndex(n=>n[0].toUpperCase()===String(p.nature||"").toUpperCase()));
   const nature=NATURES[natureIdx]||NATURES[0];
@@ -2106,7 +2170,8 @@ function makePokemon(ref,level,opts){
       (typeof opts.nature==="number"?NATURES[opts.nature][0]:String(opts.nature)):
       NATURES[Math.floor(Math.random()*25)][0],
     ability:opts.ability||(sp&&sp.abilities.length?sp.abilities[Math.floor(Math.random()*sp.abilities.length)]:""),
-    gender,shiny:!!opts.shiny||Math.random()<1/8192,form:opts.form||0,
+    gender,shiny:!!opts.shiny||Math.random()<
+      ((G.shinyChance||8)*(bagQuantity("SHINYCHARM")>0?3:1))/65536,form:opts.form||0,
     moves:moveIds.map(id=>{const md=moveData(id);
       return {internal:String(id).toUpperCase(),pp:md?md.pp:5,
         maxPp:md?md.pp:5,ppUp:0};}),
@@ -2139,6 +2204,9 @@ function generateEgg(internal){
   return true;
 }
 function healPokemon(p){
+  /* Nuzlocke permadeath: un Pokémon muerto no se cura ni en el
+     Centro Pokémon; solo lo revive el Resucitar especial. */
+  if(p.dead) return;
   p.maxHp=pokemonStats(p).hp;
   p.hp=p.maxHp; p.status=null; p.statusCount=0; p.sleepTurns=0; p.toxicCounter=0;
   for(const mv of p.moves) mv.pp=mv.maxPp;
@@ -2167,11 +2235,21 @@ function bagAdd(internal,qty){
 function bagRemove(internal,qty){
   return bagAdd(internal,-(qty==null?1:qty));
 }
+function typesOf(p){
+  if(p&&p._mega){
+    const sp=speciesData(p.internal||p.species);
+    return [p._mega.type1||(sp&&sp.type1),
+      p._mega.type2!==undefined?p._mega.type2:(sp&&sp.type2)]
+      .filter(Boolean);
+  }
+  if(p&&p._types) return p._types;
+  const sp=speciesData(p&&(p.internal||p.species));
+  return sp?[sp.type1,sp.type2].filter(Boolean):[];
+}
 function typeEffectiveness(moveType,defender){
-  const sp=speciesData(defender.internal||defender.species);
-  if(!sp||!G.pbs) return 1;
+  if(!G.pbs) return 1;
   let mult=1;
-  for(const t of [sp.type1,sp.type2].filter(Boolean)){
+  for(const t of typesOf(defender)){
     const td=G.pbs.types.get(String(t).toUpperCase());
     if(!td) continue;
     const mt=String(moveType||"NORMAL").toUpperCase();
@@ -2566,7 +2644,8 @@ function evalScriptSwitchExpr(expr,eventId){
   }
   else if(/cooledDown/.test(s)) result=true;
   else if(/pbInSafari\?/.test(s)) result=!!(G.ess&&G.ess.safari);
-  else if(/pbInChallenge\?|pbBugContest/.test(s)) result=false;
+  else if(/pbInChallenge\?/.test(s)) result=!!(G.ess&&G.ess.challenge);
+  else if(/pbBugContest/.test(s)) result=!!(G.ess&&G.ess.bugContest);
   else if(/pbNextMysteryGiftID/.test(s)) result=false;
   else if(m=s.match(/\$game_switches\[(\d+)\]/)) result=!!G.switches[+m[1]];
   else if(m=s.match(/\$game_variables\[(\d+)\]\s*(==|>=|<=|>|<|!=)\s*(-?\d+)/)){
@@ -2946,9 +3025,15 @@ async function transferTo(mapId,x,y,dir,instant){
   const meta=mapMetadata(mapId);
   if(meta.Weather){
     const [wname,wpower]=String(meta.Weather).split(",");
-    const wtype={rain:1,storm:2,snow:3,sandstorm:4,sunny:5,fog:6}[String(wname).trim().toLowerCase()]||0;
+    const wtype={rain:1,heavyrain:1,storm:2,snow:3,blizzard:3,sandstorm:4,
+      sunny:5,fog:6}[String(wname).trim().toLowerCase()]||0;
     G.weather={type:wtype,power:+wpower||20,metadata:true};
   }else if(G.weather&&G.weather.metadata) G.weather={type:0,power:0};
+  G.darkMap=/true/i.test(String(meta.DarkMap||""));
+  if(!G.darkMap) G.flashUsed=false;
+  else if(G.ess&&G.ess.party.some(p=>p.hp>0&&
+      p.moves.some(mv=>mv.internal==="FLASH")))
+    G.flashUsed=true;
   if(meta.HealingSpot&&G.ess&&!G.ess.healingSpot){
     const hs=String(meta.HealingSpot).split(",").map(x=>+x);
     if(hs.length>=3) G.ess.healingSpot={mapId:hs[0],x:hs[1],y:hs[2],dir:2};
@@ -3456,6 +3541,16 @@ function render(){
       Math.abs(t.blue||0))/255*0.55,0,0.68);
     if(a>0.01){ ctx.fillStyle="rgba("+r+","+g+","+b+","+a+")";
       ctx.fillRect(0,0,VW,VH); }
+  }
+  if(G.darkMap&&G.player){
+    /* Mapa oscuro (DarkMap): solo se ve un radio alrededor del
+       jugador; Destello lo amplía. */
+    const px=G.player.px-camX+16,py=G.player.py-camY+16;
+    const r=G.flashUsed?190:95;
+    const grad=ctx.createRadialGradient(px,py,r*0.35,px,py,r);
+    grad.addColorStop(0,"rgba(0,0,0,0)");
+    grad.addColorStop(1,"rgba(0,0,0,0.97)");
+    ctx.fillStyle=grad; ctx.fillRect(0,0,VW,VH);
   }
   if(G.flash&&performance.now()<G.flash.until){
     const c=G.flash.color, k=1-(G.flash.until-performance.now())/G.flash.dur;
@@ -4151,6 +4246,70 @@ async function doTrainerBattle(src,eventId){
   }
   return decision===1;
 }
+async function doDoubleTrainerBattle(src,eventId){
+  /* pbDoubleTrainerBattle(tipo1,"NOMBRE",id1,"derrota",tipo2,...):
+     el motor es individual, así que los dos equipos rivales se
+     encadenan en una sola batalla (como las dobles por visión).
+     Sin esto, la batalla del túnel de la Engaña se saltaba entera. */
+  const call=callArgs(src,/(?:Kernel\.)?pbDoubleTrainerBattle\s*\(/);
+  if(!call||call.args.length<6) return false;
+  const parseSide=(typeArg,nameArg,idArg)=>{
+    const type=String(argSymbol(typeArg)).toUpperCase();
+    const name=(rubyString(nameArg,0)||{}).value||String(argSymbol(nameArg));
+    const partyId=/^\d+$/.test(idArg)?+idArg:0;
+    return {type,name,partyId};
+  };
+  const a=parseSide(call.args[0],call.args[1],call.args[2]);
+  const b=parseSide(call.args[4],call.args[5],call.args[6]||"0");
+  const trainerB=G.pbs&&G.pbs.trainers.get(b.type+"|"+b.name.toUpperCase()+"|"+b.partyId);
+  const doubleParty=trainerB?trainerB.party.map(tp=>makePokemon(tp.internal,tp.level,
+    {heldItem:tp.item,ability:tp.ability,gender:tp.gender,form:tp.form,
+     shiny:tp.shiny,nature:tp.nature,iv:tp.iv,moves:tp.moves})).filter(Boolean):null;
+  const decision=await startTrainerBattle(a.type,a.name,a.partyId,{doubleParty});
+  return decision===1;
+}
+async function doMoveTutor(src){
+  const call=callArgs(src,/pbMoveTutorChoose\s*\(/);
+  if(!call||!call.args.length) return false;
+  const moveInternal=String(argSymbol(call.args[0])).toUpperCase();
+  const md=moveData(moveInternal);
+  if(!md) return false;
+  const idx=await choosePartyIndex(p=>!p.egg&&
+    !p.moves.some(m=>m.internal===moveInternal));
+  if(idx<0) return false;
+  const p=G.ess.party[idx];
+  return learnMoveInteractive(p,moveInternal,t=>showMessage(t));
+}
+async function doRelearnMove(src){
+  const m=src.match(/pbGetPokemon\(\s*(\d+)\s*\)/);
+  const idx=m?+G.variables[+m[1]]||0:0;
+  const p=G.ess&&G.ess.party[idx];
+  if(!p) return false;
+  const moves=relearnableMoves(p);
+  if(!moves.length) return false;
+  const labels=moves.map(mv=>{ const md=moveData(mv); return md?md.name:mv; });
+  labels.push("Cancelar");
+  const choice=await showChoices(labels,0);
+  if(choice<0||choice>=moves.length) return false;
+  return learnMoveInteractive(p,moves[choice],t=>showMessage(t));
+}
+async function doAddToParty(src){
+  /* pbAddToParty(pbGet(9),1): la variable guarda el id de especie
+     (fósil revivido) y el segundo argumento es el nivel. */
+  const call=callArgs(src,/pbAddToParty\s*\(/);
+  if(!call||!G.ess||G.ess.party.length>=6) return false;
+  const varMatch=String(call.args[0]||"").match(/pbGet\(\s*(\d+)\s*\)/);
+  const speciesRef=varMatch?G.variables[+varMatch[1]]:argSymbol(call.args[0]);
+  const sp=speciesData(speciesRef);
+  if(!sp) return false;
+  const level=/^\d+$/.test(call.args[1]||"")?+call.args[1]:5;
+  const p=makePokemon(sp.internal,level);
+  addPokemonToParty(p);
+  G.ess.seen.add(sp.id); G.ess.caught.add(sp.id);
+  await showMessage("¡"+(G.playerName||"")+" ha obtenido un "+sp.name+"!");
+  refreshFollower(); updateHud();
+  return true;
+}
 async function doWildBattle(src){
   const call=callArgs(src,/(?:Kernel\.)?pbWildBattle\s*\(/);
   if(!call||!call.args.length) return true;
@@ -4244,6 +4403,43 @@ async function evalScriptConditionAsync(src,eventId){
     }
     G.lastScriptResult=true; return true;
   }
+  if(/pbDoubleTrainerBattle\s*\(/.test(s)){
+    const won=await doDoubleTrainerBattle(s,eventId);
+    G.lastScriptResult=won;
+    return /==\s*false|!=\s*true/.test(s)?!won:won;
+  }
+  if(/pbMoveTutorChoose\s*\(/.test(s)){
+    const ok=await doMoveTutor(s);
+    G.lastScriptResult=ok;
+    return ok;
+  }
+  if(/pbRelearnMoveScreen\s*\(/.test(s)){
+    const ok=await doRelearnMove(s);
+    G.lastScriptResult=ok;
+    return ok;
+  }
+  if(/pbAddToParty\s*\(/.test(s)){
+    const ok=await doAddToParty(s);
+    G.lastScriptResult=ok;
+    return ok;
+  }
+  if(/pbDayCareGetLevelGain\s*\(/.test(s)){
+    /* pbDayCareGetLevelGain(hueco,varNombre,varNiveles): rellena las
+       variables y devuelve si subió algún nivel. */
+    const call=callArgs(s,/pbDayCareGetLevelGain\s*\(/);
+    const slotIdx=call&&/^\d+$/.test(call.args[0])?+call.args[0]:0;
+    const slot=daycareState().slots[slotIdx];
+    const gain=slot?Math.max(0,slot.pokemon.level-slot.startLevel):0;
+    if(call){
+      if(/^\d+$/.test(call.args[1]||"")&&+call.args[1]>0)
+        G.variables[+call.args[1]]=slot?pokemonName(slot.pokemon):"";
+      if(/^\d+$/.test(call.args[2]||"")&&+call.args[2]>0)
+        G.variables[+call.args[2]]=gain;
+    }
+    const cmp=s.match(/\$game_variables\[(\d+)\]\s*(==|>=|<=|>|<|!=)\s*(-?\d+)/);
+    if(cmp) return gain>0&&compareValues(+G.variables[+cmp[1]]||0,cmp[2],+cmp[3]);
+    return gain>0;
+  }
   if(/pbConfirmMessage|pbShowCommands/.test(s)){
     const cmp=s.match(/==\s*(\d+|true|false)/);
     await runScriptCommand(s,null,eventId);
@@ -4326,6 +4522,38 @@ function evalScriptCondition(src,eventId){
     return compareValues(a,m[2],b); }
   m=s.match(/\$game_self_switches\[\[\s*(\d+)\s*,\s*(\d+)\s*,\s*['"](\w)['"]\s*\]\]/);
   if(m) return !!G.selfSwitches.get(m[1]+":"+m[2]+":"+m[3]);
+  if(m=s.match(/(?:Kernel\.)?pbDayCareDeposited\s*(==|>=|<=|>|<|!=)\s*(\d+)/))
+    return compareValues(daycareDeposited(),m[1],+m[2]);
+  if(/pbEggGenerated\?/.test(s)) return !!daycareState().egg;
+  if(m=s.match(/\$Trainer\.pokemonCount\s*(==|>=|<=|>|<|!=)\s*(\d+)/))
+    return compareValues(G.ess?G.ess.party.filter(p=>!p.egg).length:0,m[1],+m[2]);
+  if(m=s.match(/pbCheckAble\s*\(\s*(?:pbGet\(\s*(\d+)\s*\)|(\d+))\s*\)/)){
+    const idx=m[1]!=null?+G.variables[+m[1]]||0:+m[2];
+    return !!(G.ess&&G.ess.party.some((p,i)=>i!==idx&&p.hp>0&&!p.egg));
+  }
+  if(m=s.match(/pbPhoneBattleCount\s*\(\s*(?:PBTrainers::|:)?(\w+)\s*,\s*"([^"]*)"\s*\)\s*(==|>=|<=|>|<|!=)\s*(\d+)/)){
+    const ph=G.ess&&G.ess.phone.find(x=>x.type===m[1].toUpperCase()&&
+      String(x.name).toUpperCase()===m[2].toUpperCase());
+    return compareValues(ph?ph.battles||0:0,m[3],+m[4]);
+  }
+  if(/pbBugContestState\.pbContestHeld\?|pbContestHeld\?/.test(s)) return true;
+  if(/pbInBugContest\?|pbBugContestState\.pbInContest\?/.test(s))
+    return !!(G.ess&&G.ess.bugContest);
+  if(/pbInChallenge\?/.test(s)) return !!(G.ess&&G.ess.challenge);
+  if(m=s.match(/pbHasRelearnableMove\?\s*\(\s*(?:pbGetPokemon\(\s*(\d+)\s*\)|p)\s*\)/)){
+    const idx=m[1]!=null?+G.variables[+m[1]]||0:0;
+    const p=G.ess&&G.ess.party[idx];
+    return !!(p&&relearnableMoves(p).length);
+  }
+  if(m=s.match(/pbGetPokemon\(\s*(\d+)\s*\)\.(?:egg\?|isEgg\?)/)){
+    const p=G.ess&&G.ess.party[+G.variables[+m[1]]||0];
+    return !!(p&&p.egg);
+  }
+  if(/isShadow\?/.test(s)) return false;
+  if(m=s.match(/pbGetPokemon\(\s*(\d+)\s*\)\.level\s*(==|>=|<=|>|<|!=)\s*(\d+)/)){
+    const p=G.ess&&G.ess.party[+G.variables[+m[1]]||0];
+    return compareValues(p?p.level:0,m[2],+m[3]);
+  }
   if(/^(true|false)$/.test(s)) return s==="true";
   noteScript(src); return false;
 }
@@ -4543,6 +4771,97 @@ function chainInput(token){
     state.finish(false);
   }
 }
+/* ---- Guardería Pokémon (PField_DayCare) ----
+   Dos huecos: los Pokémon ganan 1 punto de experiencia por paso y,
+   si son compatibles, puede aparecer un huevo que entrega el
+   criador. Sin esto la guardería de la Ruta 11 no aceptaba ni
+   devolvía Pokémon: todas sus condiciones script eran falsas. */
+function daycareState(){
+  if(!G.ess.daycare) G.ess.daycare={slots:[null,null],egg:null,eggSteps:0};
+  return G.ess.daycare;
+}
+function daycareDeposited(){
+  return daycareState().slots.filter(Boolean).length;
+}
+function daycareCompatibility(a,b){
+  if(!a||!b) return 0;
+  const sa=speciesData(a.internal),sb=speciesData(b.internal);
+  if(!sa||!sb) return 0;
+  const ga=sa.compatibility||[],gb=sb.compatibility||[];
+  if(ga.includes("Undiscovered")||gb.includes("Undiscovered")) return 0;
+  const dittoA=a.internal==="DITTO",dittoB=b.internal==="DITTO";
+  if(dittoA&&dittoB) return 0;
+  if(!dittoA&&!dittoB){
+    if(a.gender===b.gender||!a.gender||!b.gender) return 0;
+    if(!ga.some(g=>gb.includes(g))) return 0;
+  }
+  let score=1;
+  if(a.internal===b.internal) score++;
+  if((a.ot||"")!==(b.ot||"")) score++;
+  return clamp(score,0,3);
+}
+function daycareStep(){
+  const dc=daycareState();
+  for(const slot of dc.slots){
+    if(!slot) continue;
+    const p=slot.pokemon;
+    p.exp+=1;
+    const growth=(speciesData(p.internal)||{}).growth||"Medium";
+    while(p.level<100&&p.exp>=expForLevel(growth,p.level+1)){
+      const before=p.maxHp; p.level++;
+      const st=pokemonStats(p); p.maxHp=st.hp;
+      p.hp=Math.min(p.maxHp,p.hp+Math.max(0,st.hp-before));
+      /* Aprende movimientos si hay hueco; si no, se pierden, como
+         en la guardería original. */
+      learnMovesAtLevel(p);
+    }
+  }
+  const [s0,s1]=dc.slots;
+  if(s0&&s1&&!dc.egg){
+    dc.eggSteps=(dc.eggSteps||0)+1;
+    if(dc.eggSteps>=256){
+      dc.eggSteps=0;
+      const compat=daycareCompatibility(s0.pokemon,s1.pokemon);
+      const chance=[0,0.2,0.5,0.7][compat]||0;
+      if(Math.random()<chance){
+        const mother=s0.pokemon.internal==="DITTO"?s1.pokemon:
+          s1.pokemon.internal==="DITTO"?s0.pokemon:
+          s0.pokemon.gender==="F"?s0.pokemon:s1.pokemon;
+        const father=mother===s0.pokemon?s1.pokemon:s0.pokemon;
+        /* El huevo es de la forma bebé de la madre (Pikachu→Pichu). */
+        let baby=mother.internal;
+        for(let guard=0;guard<4&&G.pbs;guard++){
+          let prevo=null;
+          for(const sp of G.pbs.species.values())
+            if((sp.evolutions||[]).some(ev=>ev.species===baby)){ prevo=sp.internal; break; }
+          if(!prevo) break;
+          baby=prevo;
+        }
+        dc.egg={species:baby,fatherMoves:father.moves.map(m=>m.internal),
+          fatherIvs:(father.ivs||[]).slice(),motherIvs:(mother.ivs||[]).slice()};
+      }
+    }
+  }
+}
+async function choosePartyIndex(filter,cancelLabel){
+  const party=G.ess?G.ess.party:[];
+  const candidates=party.map((p,i)=>i).filter(i=>!filter||filter(party[i],i));
+  if(!candidates.length) return -1;
+  const labels=candidates.map(i=>pokemonName(party[i])+"  Nv."+party[i].level+
+    (party[i].egg?" (huevo)":""));
+  labels.push(cancelLabel||"Cancelar");
+  const choice=await showChoices(labels,0);
+  return choice<0||choice>=candidates.length?-1:candidates[choice];
+}
+function relearnableMoves(p){
+  const sp=speciesData(p.internal);
+  if(!sp||p.egg) return [];
+  const out=[];
+  for(const lm of sp.learnset)
+    if(lm.level<=p.level&&!p.moves.some(m=>m.internal===lm.move)&&
+       !out.includes(lm.move)) out.push(lm.move);
+  return out;
+}
 async function runScriptCommand(src,interp,eventId){
   /* Compatibilidad parcial con llamadas frecuentes de Essentials / XP,
      sobre todo las de la intro y las escenas automáticas: elegir
@@ -4602,16 +4921,38 @@ async function runScriptCommand(src,interp,eventId){
     }else await showNameInput();
     handled=true; }
   if(/NuzlockeScene\.new/.test(s)){
-    /* Plugin Nuzlocke frecuente en fan games: al empezar pregunta si
-       se activa. Sin ejecutar Ruby sus reglas no se aplican, pero la
-       pregunta no debe desaparecer en silencio. */
+    /* Nuzlocke propio del juego: pregunta si se activa y deja
+       encender/apagar cada regla, como su pantalla de selectores.
+       Por defecto vienen activas permadeath y captura. */
     await showMessage("¿Quieres activar el modo Nuzlocke?",{keepOpen:true});
     const sel=await showChoices(["Sí","No"],2);
     hideMessage();
     G.scriptVars.__nuzlocke=sel===0;
-    if(sel===0){
-      log("Modo Nuzlocke elegido: en el prototipo sus reglas todavía no se aplican.","warn");
-      await showMessage("Modo Nuzlocke: en este prototipo todavía no se aplican sus reglas.");
+    if(sel===0&&G.ess){
+      const rules={permadeath:true,captura:true,repetidos:false,tiendas:false,
+        consumibles:false,levelcap:false,motes:false,fullwipe:false,
+        bayas:false,mantener:false,recogida:false,noitem:false,vidas:false};
+      const names={permadeath:"Si un Pokémon muere, no puede revivir",
+        captura:"Solo capturar al primer Pokémon de ruta",
+        repetidos:"No puedes capturar dos Pokémon iguales",
+        tiendas:"Prohibido comprar consumibles",
+        consumibles:"No usar consumibles fuera de combate",
+        levelcap:"Tope de nivel líderes",motes:"Motes obligatorios",
+        fullwipe:"Derrota al perder un combate",
+        bayas:"Prohibido farmear bayas",mantener:"Modo mantener obligatorio",
+        recogida:"La hab. Recogida no te da consumibles",
+        noitem:"Los salvajes no tienen objeto equipado",
+        vidas:"Jugar con vidas"};
+      for(;;){
+        const keys=Object.keys(rules);
+        const labels=keys.map(k=>(rules[k]?"[✓] ":"[ ] ")+names[k]);
+        labels.push("Empezar así");
+        const choice=await showChoices(labels,0);
+        if(choice<0||choice>=keys.length) break;
+        rules[keys[choice]]=!rules[keys[choice]];
+      }
+      G.ess.nuzlocke={rules,maps:{},lives:10};
+      await showMessage("Modo Nuzlocke activado. ¡Buena suerte!");
     }
     handled=true; }
   if(/pbEventScreen\s*\(\s*ButtonEventScene\s*\)/.test(s)){
@@ -5019,7 +5360,10 @@ async function runScriptCommand(src,interp,eventId){
     openAchievements(); await waitMenuClose(); handled=true;
   }
   if(/assNuzlockeHelp/.test(s)){
-    await showMessage("Modo Nuzlocke:\n"+
+    /* El juego entrega aquí un Resucitar especial del Nuzlocke. */
+    if(G.ess&&G.ess.nuzlocke&&itemData("NUZLOCKEREVIVE"))
+      await receiveItem("NUZLOCKEREVIVE",1);
+    else await showMessage("Modo Nuzlocke:\n"+
       "· Solo puedes capturar el primer Pokémon de cada zona.\n"+
       "· Si un Pokémon se debilita, se considera muerto.\n"+
       "· Ponle mote a cada Pokémon que captures.");
@@ -5053,26 +5397,38 @@ async function runScriptCommand(src,interp,eventId){
     const call=callArgs(s,/(?:Kernel\.)?pbAddQuest\s*\(/);
     if(call&&G.ess){
       const strings=call.args.map(a=>(rubyString(a,0)||{}).value).filter(Boolean);
-      G.ess.quests.push({id:call.args[0],name:strings[0]||"Misión",
-        desc:strings[1]||"",done:false});
-      await showMessage("Nueva misión: "+(strings[0]||"Misión"));
+      const def=G.questDefs&&G.questDefs.get(+call.args[0]);
+      if(!G.ess.quests.some(q=>String(q.id)===String(call.args[0])))
+        G.ess.quests.push({id:call.args[0],
+          name:(def&&def.name)||strings[0]||"Misión",
+          desc:(def&&def.desc)||strings[1]||"",
+          location:def?def.location:"",done:false});
+      await showMessage("Nueva misión: "+((def&&def.name)||strings[0]||"Misión"));
     }
     handled=true;
   }
   if(m=s.match(/(?:Kernel\.)?pbSetQuest\s*\(/)){
     const call=callArgs(s,/(?:Kernel\.)?pbSetQuest\s*\(/);
     if(call&&G.ess){
-      const q=G.ess.quests.find(q=>String(q.id)===String(call.args[0]));
-      if(q&&/true|2|complete/i.test(call.args[1]||"")) q.done=true;
+      let q=G.ess.quests.find(q=>String(q.id)===String(call.args[0]));
+      if(!q){
+        const def=G.questDefs&&G.questDefs.get(+call.args[0]);
+        q={id:call.args[0],name:def?def.name:"Misión",
+          desc:def?def.desc:"",location:def?def.location:"",done:false};
+        G.ess.quests.push(q);
+      }
+      if(/true|2|complete/i.test(call.args[1]||"")) q.done=true;
     }
     handled=true;
   }
   if(m=s.match(/setLogro\s*\(\s*(\d+)\s*(?:,\s*(\d+))?\s*\)/)){
     if(G.ess&&!G.ess.achievements.some(a=>a.id===+m[1])){
-      G.ess.achievements.push({id:+m[1],name:"Logro "+m[1],
-        desc:"Nivel "+(m[2]||1)});
+      const def=G.achievementDefs&&G.achievementDefs[+m[1]];
+      G.ess.achievements.push({id:+m[1],
+        name:def?def.name:"Logro "+m[1],
+        desc:def?def.desc:"Nivel "+(m[2]||1)});
       playSe("Item get");
-      await showMessage("¡Logro desbloqueado!");
+      await showMessage("¡Logro desbloqueado!"+(def?"\n"+def.name:""));
     }
     handled=true;
   }
@@ -5105,7 +5461,41 @@ async function runScriptCommand(src,interp,eventId){
     }
     handled=true;
   }
-  if(/(?:Kernel\.)?pbBerryPlant\b/.test(s)){ handled=true; }
+  if(/(?:Kernel\.)?pbBerryPlant\b/.test(s)){
+    /* Tierra blanda: plantar una baya, crece con los pasos y se
+       recoge multiplicada. Simplificado frente al sistema completo
+       de riego/etapas de Essentials. */
+    if(G.ess&&G.ess.nuzlocke&&G.ess.nuzlocke.rules.bayas){
+      await showMessage("No puedes replantar las bayas durante el reto del Nuzlocke.");
+    }else if(G.ess){
+      if(!G.ess.berryPlants) G.ess.berryPlants=new Map();
+      const key=G.mapId+":"+evId,plant=G.ess.berryPlants.get(key);
+      if(plant&&plant.steps<=0){
+        G.ess.berryPlants.delete(key);
+        await receiveItem(plant.berry,2+Math.floor(Math.random()*3));
+      }else if(plant){
+        await showMessage("La planta de "+((itemData(plant.berry)||{}).name||"bayas")+
+          " aún está creciendo…");
+      }else{
+        const berries=[...G.ess.bag.entries()]
+          .filter(([internal,n])=>n>0&&/BERRY$/.test(internal))
+          .map(([internal])=>internal);
+        if(!berries.length)
+          await showMessage("Es tierra blanda y fértil.\nAquí podrías plantar una baya.");
+        else{
+          const labels=berries.map(b=>(itemData(b)||{}).name||b);
+          labels.push("No plantar");
+          const choice=await showChoices(labels,0);
+          if(choice>=0&&choice<berries.length){
+            bagRemove(berries[choice],1);
+            G.ess.berryPlants.set(key,{berry:berries[choice],steps:600});
+            await showMessage("Plantaste una "+labels[choice]+".");
+          }
+        }
+      }
+    }
+    handled=true;
+  }
   /* Salida de cueva: solo efecto de luz; el teletransporte va en el
      comando 201 siguiente del evento. */
   if(/(?:Kernel\.)?pbCaveExit\b/.test(s)){ handled=true; }
@@ -5126,7 +5516,7 @@ async function runScriptCommand(src,interp,eventId){
      atrapado tras el mostrador al volver de la cueva. pbStart guarda
      la entrada; pbEnd limpia el estado y devuelve al jugador a ella. */
   if(m=s.match(/pbSafariState\.pbStart\s*\(\s*(\d+)?\s*\)/)){
-    if(G.ess) G.ess.safari={balls:m[1]?+m[1]:30,steps:500,decision:0,
+    if(G.ess) G.ess.safari={balls:m[1]?+m[1]:30,steps:600,decision:0,
       entrance:{mapId:G.mapId,x:G.player.x,y:G.player.y,dir:G.player.direction}};
     handled=true;
   }
@@ -5180,6 +5570,352 @@ async function runScriptCommand(src,interp,eventId){
   }
   if(m=s.match(/\bpbWait\s*\(\s*(\d+)\s*\)/)){ await sleep(Math.min(5000,+m[1]*25)); handled=true; }
   if(/pbToneChangeAll|pbScrollMap|pbUpdateSceneMap|setMapName|pbSetMapName/.test(s)) handled=true;
+  /* ---- Auditoría de mecánicas: llamadas alcanzables que antes se
+     saltaban en silencio (guardería, tutor, Kurt, fósiles…) ---- */
+  if(m=s.match(/(?:Kernel\.)?pbChoose(?:NonEgg|Able)Pokemon\s*\(\s*(\d+)\s*(?:,\s*(\d+))?/)){
+    const idx=await choosePartyIndex(p=>!p.egg&&p.hp>0);
+    G.variables[+m[1]]=idx;
+    if(m[2]&&idx>=0) G.variables[+m[2]]=pokemonName(G.ess.party[idx]);
+    handled=true;
+  }
+  if(m=s.match(/pbDayCareDeposit\s*\(\s*(?:pbGet\(\s*(\d+)\s*\)|(\d+))\s*\)/)){
+    const idx=m[1]!=null?+G.variables[+m[1]]||0:+m[2];
+    const dc=daycareState(),free=dc.slots.findIndex(x=>!x);
+    const p=G.ess&&G.ess.party[idx];
+    if(p&&free>=0){
+      G.ess.party.splice(idx,1);
+      dc.slots[free]={pokemon:p,startLevel:p.level};
+      refreshFollower(); updateHud();
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbDayCareChoose\s*\(/)){
+    const dc=daycareState();
+    const occupied=dc.slots.map((x,i)=>x?i:-1).filter(i=>i>=0);
+    if(!occupied.length) G.variables[1]=-1;
+    else{
+      const labels=occupied.map(i=>pokemonName(dc.slots[i].pokemon)+
+        "  Nv."+dc.slots[i].pokemon.level);
+      labels.push("Cancelar");
+      const choice=await showChoices(labels,0);
+      G.variables[1]=choice<0||choice>=occupied.length?-1:occupied[choice];
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbDayCareGetDeposited\s*\(/)){
+    const call=callArgs(s,/pbDayCareGetDeposited\s*\(/);
+    if(call){
+      const slotArg=call.args[0]||"0";
+      const slotIdx=/pbGet\(\s*(\d+)\s*\)/.test(slotArg)?
+        +G.variables[+slotArg.match(/pbGet\(\s*(\d+)\s*\)/)[1]]||0:+slotArg||0;
+      const dc=daycareState();
+      const slot=slotIdx<0?dc.slots.find(Boolean):dc.slots[slotIdx];
+      if(/^\d+$/.test(call.args[1]||"")&&+call.args[1]>0)
+        G.variables[+call.args[1]]=slot?pokemonName(slot.pokemon):"";
+      if(/^\d+$/.test(call.args[2]||"")&&+call.args[2]>0)
+        G.variables[+call.args[2]]=slot?
+          100+100*Math.max(0,slot.pokemon.level-slot.startLevel):0;
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbDayCareWithdraw\s*\(\s*(?:pbGet\(\s*(\d+)\s*\)|(\d+))\s*\)/)){
+    const slotIdx=m[1]!=null?+G.variables[+m[1]]||0:+m[2];
+    const dc=daycareState(),slot=dc.slots[slotIdx];
+    if(slot&&G.ess.party.length<6){
+      G.ess.party.push(slot.pokemon);
+      dc.slots[slotIdx]=null;
+      refreshFollower(); updateHud();
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbDayCareGetCompatibility\s*\(\s*(\d+)\s*\)/)){
+    const dc=daycareState();
+    G.variables[+m[1]]=dc.slots[0]&&dc.slots[1]?
+      daycareCompatibility(dc.slots[0].pokemon,dc.slots[1].pokemon):0;
+    handled=true;
+  }
+  if(/pbDayCareGenerateEgg\b/.test(s)){
+    const dc=daycareState();
+    if(dc.egg&&G.ess.party.length<6){
+      const egg=makePokemon(dc.egg.species,1,{egg:true});
+      const sp=speciesData(dc.egg.species);
+      const eggMoves=(sp?sp.eggMoves:[]).filter(mv=>
+        (dc.egg.fatherMoves||[]).includes(mv));
+      for(const mv of eggMoves){
+        if(egg.moves.length>=4) egg.moves.shift();
+        if(!egg.moves.some(x=>x.internal===mv)){
+          const md=moveData(mv);
+          egg.moves.push({internal:mv,pp:md?md.pp:5,maxPp:md?md.pp:5,ppUp:0});
+        }
+      }
+      for(let i=0;i<3;i++){
+        const src=(i%2?dc.egg.fatherIvs:dc.egg.motherIvs)||[];
+        if(src[i]!=null) egg.ivs[i]=src[i];
+      }
+      G.ess.party.push(egg);
+      dc.egg=null; dc.eggSteps=0;
+      refreshFollower(); updateHud();
+    }
+    handled=true;
+  }
+  if(/\$PokemonGlobal\.daycareEgg\s*=\s*0/.test(s)){
+    daycareState().egg=null; daycareState().eggSteps=0; handled=true;
+  }
+  if(m=s.match(/pbRemovePokemonAt\s*\(\s*(\d+)\s*\)/)){
+    if(G.ess&&G.ess.party[+m[1]]){
+      G.ess.party.splice(+m[1],1);
+      refreshFollower(); updateHud();
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbRegisterPartner\s*\(/)){
+    const call=callArgs(s,/pbRegisterPartner\s*\(/);
+    if(call&&G.ess){
+      G.ess.partner={type:String(argSymbol(call.args[0])).toUpperCase(),
+        name:(rubyString(call.args[1]||"",0)||{}).value||"Compañero",
+        partyId:/^\d+$/.test(call.args[2]||"")?+call.args[2]:0};
+    }
+    handled=true;
+  }
+  if(/pbDeregisterPartner\b/.test(s)){
+    if(G.ess) G.ess.partner=null;
+    handled=true;
+  }
+  if(m=s.match(/tradeExpert\s*\(\s*([\d.]+)?\s*\)/)){
+    /* Intercambio prodigioso (Wonder Trade): entregas un Pokémon y
+       recibes otro al azar de fuerza parecida. */
+    const margin=m[1]?+m[1]:0.1;
+    const idx=await choosePartyIndex(p=>!p.egg);
+    if(idx>=0){
+      const given=G.ess.party[idx];
+      const bst=sp=>sp.baseStats.reduce((a,b)=>a+b,0);
+      const givenBst=bst(speciesData(given.internal)||{baseStats:[300]});
+      const pool=[...G.pbs.species.values()].filter(sp=>
+        Math.abs(bst(sp)-givenBst)<=givenBst*margin+30&&
+        sp.internal!==given.internal);
+      const sp=pool.length?pool[Math.floor(Math.random()*pool.length)]:
+        speciesData("PIDGEY");
+      const received=makePokemon(sp.internal,given.level);
+      G.ess.party[idx]=received;
+      G.ess.seen.add(sp.id); G.ess.caught.add(sp.id);
+      playSe("Item get");
+      await showMessage("¡Intercambio prodigioso!\nEntregaste a "+
+        pokemonName(given)+" y recibiste a "+sp.name+" (Nv."+given.level+")!");
+      refreshFollower(); updateHud();
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbChooseItemFromList\s*\(/)){
+    /* pbChooseItemFromList("¿Cuál?",variable,:OBJETO,...): deja el
+       id numérico del objeto elegido, -1 si cancela, 0 si no tiene
+       ninguno (Kurt y el genetista dependen de esos tres casos). */
+    const call=callArgs(s,/pbChooseItemFromList\s*\(/);
+    if(call&&call.args.length>=2){
+      const varId=/^\d+$/.test(call.args[1])?+call.args[1]:0;
+      const options=call.args.slice(2).map(a=>itemInternalFromArg(a))
+        .filter(internal=>internal&&bagQuantity(internal)>0);
+      if(!options.length) G.variables[varId]=0;
+      else{
+        const labels=options.map(internal=>{
+          const it=itemData(internal);
+          return (it?it.name:internal)+" ×"+bagQuantity(internal);
+        });
+        labels.push("Cancelar");
+        const choice=await showChoices(labels,0);
+        G.variables[varId]=choice<0||choice>=options.length?-1:
+          (itemData(options[choice])||{}).id||0;
+      }
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbConvertItemTo(Item|Pokemon)\s*\(\s*(\d+)\s*,\s*\[([^\]]*)\]/)){
+    const varId=+m[2],pairs=[...m[3].matchAll(/:(\w+)/g)].map(x=>x[1].toUpperCase());
+    const current=G.pbs&&G.pbs.itemsById.get(+G.variables[varId]||0);
+    let converted=0;
+    for(let i=0;i+1<pairs.length;i+=2)
+      if(current&&current.internal===pairs[i]){
+        converted=m[1]==="Item"?(itemData(pairs[i+1])||{}).id||0:
+          (speciesData(pairs[i+1])||{}).id||0;
+        break;
+      }
+    G.variables[varId]=converted;
+    handled=true;
+  }
+  if(/pbSetEventTime\b/.test(s)){ handled=true; }
+  if(m=s.match(/(?:pbSet\(\s*(\d+)\s*,|\$game_variables\[(\d+)\]\s*=\s*)(PBItems|PBSpecies)\.getName\(\s*pbGet\(\s*(\d+)\s*\)\s*\)/)){
+    const varId=+(m[1]||m[2]),id=+G.variables[+m[4]]||0;
+    const obj=m[3]==="PBItems"?(G.pbs&&G.pbs.itemsById.get(id)):
+      (G.pbs&&G.pbs.speciesById.get(id));
+    G.variables[varId]=obj?obj.name:"";
+    handled=true;
+  }
+  if(m=s.match(/pkmn\s*=\s*pbGetPokemon\(\s*(\d+)\s*\)/)){
+    G.scriptVars.__pkmnIdx=+G.variables[+m[1]]||0; handled=true;
+  }
+  if(m=s.match(/species\s*=\s*PBSpecies\.getName\(\s*pkmn\.species\s*\)/)){
+    const p=G.ess&&G.ess.party[G.scriptVars.__pkmnIdx||0];
+    G.scriptVars.species=p?(speciesData(p.internal)||{}).name||"":"";
+    handled=true;
+  }
+  if(m=s.match(/pkmn\.name\s*=\s*(.+)/)){
+    const p=G.ess&&G.ess.party[G.scriptVars.__pkmnIdx||0];
+    if(p){
+      const rhs=m[1].trim();
+      const varMatch=rhs.match(/pbGet\(\s*(\d+)\s*\)/);
+      p.name=varMatch?String(G.variables[+varMatch[1]]||""):
+        (speciesData(p.internal)||{}).name||p.name;
+      refreshFollower(); updateHud();
+    }
+    handled=true;
+  }
+  if(m=s.match(/\$game_variables\[(\d+)\]\s*=\s*pkmn\.name/)){
+    const p=G.ess&&G.ess.party[G.scriptVars.__pkmnIdx||0];
+    G.variables[+m[1]]=p?pokemonName(p):"";
+    handled=true;
+  }
+  if(m=s.match(/pbChooseMove\s*\(\s*pbGetPokemon\(\s*(\d+)\s*\)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/)){
+    const p=G.ess&&G.ess.party[+G.variables[+m[1]]||0];
+    if(p){
+      const labels=p.moves.map(mv=>{ const md=moveData(mv.internal);
+        return md?md.name:mv.internal; });
+      labels.push("Cancelar");
+      const choice=await showChoices(labels,0);
+      G.variables[+m[2]]=choice<0||choice>=p.moves.length?-1:choice;
+      if(choice>=0&&choice<p.moves.length){
+        const md=moveData(p.moves[choice].internal);
+        G.variables[+m[3]]=md?md.name:p.moves[choice].internal;
+      }
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbDeleteMoveAtIndex\s*\(\s*(?:pbGet\(\s*(\d+)\s*\)|(\d+))\s*\)/)){
+    const p=G.ess&&G.ess.party[G.scriptVars.__pkmnIdx||0];
+    const moveIdx=m[1]!=null?+G.variables[+m[1]]||0:+m[2];
+    if(p&&p.moves.length>1&&p.moves[moveIdx]) p.moves.splice(moveIdx,1);
+    handled=true;
+  }
+  if(/pbSaveScreen\b/.test(s)){
+    openSaveMenu(()=>closeMenu());
+    await waitMenuClose();
+    handled=true;
+  }
+  if(/pbMiningGame\b/.test(s)){
+    /* Minería simplificada: tres golpes de pico y lo que salga. */
+    const prizes=["EVERSTONE","HARDSTONE","HEARTSCALE","RED_SHARD","BLUE_SHARD",
+      "YELLOW_SHARD","GREEN_SHARD","REVIVE","MAXREVIVE","STARPIECE","NUGGET",
+      "FIRESTONE","WATERSTONE","THUNDERSTONE","LEAFSTONE","MOONSTONE","SUNSTONE"];
+    let found=null;
+    for(let i=0;i<3&&!found;i++){
+      playSe("Rock smash");
+      await showMessage("¡Pum! Golpeaste la pared de la cueva… ("+(i+1)+"/3)");
+      if(Math.random()<0.45) found=prizes[Math.floor(Math.random()*prizes.length)];
+    }
+    if(found&&itemData(found)) await receiveItem(found,1);
+    else await showMessage("La pared se derrumbó sin dar nada…");
+    handled=true;
+  }
+  if(m=s.match(/pbSetLotteryNumber\s*\(\s*(\d+)\s*\)/)){
+    const today=new Date().toDateString();
+    if(!G.ess.lottery||G.ess.lottery.day!==today)
+      G.ess.lottery={number:Math.floor(Math.random()*100000),day:today};
+    G.variables[+m[1]]=G.ess.lottery.number;
+    handled=true;
+  }
+  if(m=s.match(/pbLottery\s*\(\s*pbGet\(\s*(\d+)\s*\)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/)){
+    /* pbLottery(número,varNombre,varDónde,varDígitos): compara los
+       últimos dígitos con el ID (aquí, un id fijo por Pokémon). */
+    const number=String(+G.variables[+m[1]]||0).padStart(5,"0");
+    const all=[...(G.ess?G.ess.party:[]).map(p=>({p,where:1})),
+      ...(G.ess?G.ess.pcBoxes.flat().filter(Boolean).map(p=>({p,where:2})):[])];
+    let best={digits:0,name:"",where:0};
+    for(const {p,where} of all){
+      const id=String((p.species*7919+p.level*104729)%100000).padStart(5,"0");
+      let digits=0;
+      while(digits<5&&number[4-digits]===id[4-digits]) digits++;
+      if(digits>best.digits) best={digits,name:pokemonName(p),where};
+    }
+    G.variables[+m[2]]=best.name;
+    G.variables[+m[3]]=best.where;
+    G.variables[+m[4]]=best.digits>=2?best.digits:0;
+    handled=true;
+  }
+  if(m=s.match(/pbPhoneRegisterNPC\s*\(\s*\d+\s*,\s*"([^"]*)"/)){
+    if(G.ess&&!G.ess.phone.some(x=>x.name===m[1]))
+      G.ess.phone.push({type:"NPC",name:m[1],partyId:0,battles:0});
+    handled=true;
+  }
+  if(/pbBugContestState\.pbSet(Reception|ContestMap|JudgingPoint|Pokemon)\b/.test(s)){
+    handled=true;
+  }
+  if(m=s.match(/pbBugContestState\.pbStart\s*\(\s*(\d+)?\s*\)/)){
+    /* Concurso Cazabichos simplificado: 20 Pasiega Balls en la
+       mochila y el último bicho capturado se presenta al jurado. */
+    if(G.ess){
+      G.ess.bugContest={balls:m[1]?+m[1]:20,caught:null};
+      bagAdd("SPORTBALL",G.ess.bugContest.balls);
+    }
+    handled=true;
+  }
+  if(m=s.match(/pbBugContestState\.pbStartJudging\b/)){
+    const caught=G.ess&&G.ess.bugContest?G.ess.bugContest.caught:null;
+    if(caught){
+      const score=caught.level*10+(speciesData(caught.internal)||{}).rareness||0;
+      await showMessage("El jurado examina tu "+pokemonName(caught)+
+        " (Nv."+caught.level+").\nPuntuación: "+score+" puntos.");
+      const prize=score>=500?"SUNSTONE":score>=350?"EVERSTONE":"SITRUSBERRY";
+      if(itemData(prize)) await receiveItem(prize,1);
+      G.ess.bugContest=null;
+    }else await showMessage("No capturaste ningún Pokémon en el concurso.");
+    handled=true;
+  }
+  if(/pbStartMenu\b/.test(s)&&!handled){
+    openMenu(); await waitMenuClose(); handled=true;
+  }
+  if(/pbUnlockDex|pbLockDex/.test(s)){
+    if(G.ess) G.ess.pokedex=! /pbLockDex/.test(s);
+    handled=true;
+  }
+  if(m=s.match(/pbEstadisticas\s*\(\s*(?:pbGet\(\s*(\d+)\s*\)|(\d+))/)){
+    const idx=m[1]!=null?+G.variables[+m[1]]||0:+m[2]||0;
+    const p=G.ess&&G.ess.party[idx];
+    if(p){
+      const st=pokemonStats(p);
+      await showMessage(pokemonName(p)+"  Nv."+p.level+"\nPS "+p.hp+"/"+p.maxHp+
+        " · Atq "+st.atk+" · Def "+st.def+"\nVel "+st.spe+" · AtqEsp "+st.spa+
+        " · DefEsp "+st.spd+"\nNaturaleza "+p.nature+" · Habilidad "+p.ability);
+    }
+    handled=true;
+  }
+  if(/pbPushThisBoulder\b/.test(s)){
+    const c=charById(0,evId);
+    if(c) await startMove(c,G.player?G.player.direction:2);
+    handled=true;
+  }
+  if(m=s.match(/Kernel\.pbDuel\s*\(\s*(?:PBTrainers::|:)?(\w+)\s*,\s*"([^"]*)"/)){
+    G.lastScriptResult=await startTrainerBattle(m[1].toUpperCase(),m[2],0,{})===1;
+    handled=true;
+  }
+  if(/pbRecordLastBattle|pbPlayLastBattle/.test(s)){
+    if(/pbPlayLastBattle/.test(s))
+      await showMessage("No hay ninguna batalla grabada que reproducir.");
+    handled=true;
+  }
+  if(/pbBuyTriads|pbSellTriads/.test(s)){
+    await showMessage("La tienda de cartas Tríada aún no está recreada en el emulador.");
+    handled=true;
+  }
+  if(/pbTriadDuel\b/.test(s)){
+    await showMessage("Los duelos de Tríada Triple aún no están recreados en el emulador.");
+    handled=true;
+  }
+  if(/pbVoltorbFlip\b/.test(s)){
+    await showMessage("Voltorb Flip aún no está recreado en el emulador.");
+    handled=true;
+  }
+  if(m=s.match(/pbSet\(\s*(\d+)\s*,\s*Kernel\.pbGetStorageCreator\s*\)/)){
+    G.variables[+m[1]]="Bill";
+    handled=true;
+  }
   if(!handled) noteScript(src);
   return handled;
 }
@@ -5652,6 +6388,20 @@ function onPlayerStepped(){
       playSe("Item get");
       showMessage("¡El huevo ha eclosionado!\n¡Ha nacido "+pokemonName(p)+"!");
       refreshFollower();
+    }
+  }
+  /* Guardería: experiencia por paso y posible huevo. Bayas
+     plantadas: crecen con los pasos. Veneno en campo
+     (POISONINFIELD del juego): 1 PS cada 4 pasos, sin debilitar. */
+  if(G.ess){
+    daycareStep();
+    if(G.ess.berryPlants) for(const plant of G.ess.berryPlants.values())
+      if(plant.steps>0) plant.steps--;
+    G._poisonSteps=(G._poisonSteps||0)+1;
+    if(G._poisonSteps>=4){
+      G._poisonSteps=0;
+      for(const p of G.ess.party)
+        if(!p.egg&&(p.status==="PSN"||p.status==="TOX")&&p.hp>1) p.hp--;
     }
   }
   /* Puente: el estado lo togglean los eventos pbBridgeOn/pbBridgeOff
@@ -6635,6 +7385,12 @@ function openQuestLog(){
   const objective=String(G.variables[40]||"").replace(/\\n/g," ").replace(/\s+/g," ").trim();
   const items=[];
   if(objective) items.push({label:"Objetivo actual",sub:esc(objective)});
+  for(const q of G.ess.quests){
+    const def=G.questDefs&&G.questDefs.get(+q.id);
+    if(def&&(q.name==="Misión"||!q.desc)){
+      q.name=def.name; q.desc=def.desc; q.location=def.location;
+    }
+  }
   for(const q of G.ess.quests)
     items.push({label:q.name||"Misión",sub:esc(q.desc||""),right:q.done?"Hecha":"En curso"});
   if(!items.length) items.push({label:"Sin misiones todavía",disabled:true});
@@ -6642,6 +7398,11 @@ function openQuestLog(){
   setMenu("quests",items,"Diario / Misiones",()=>openEssMenuRoot());
 }
 function openAchievements(){
+  /* Partidas guardadas antes de leer las definiciones: refrescar. */
+  for(const a of G.ess.achievements){
+    const def=G.achievementDefs&&G.achievementDefs[a.id];
+    if(def){ a.name=def.name; a.desc=def.desc; }
+  }
   const items=G.ess.achievements.map(a=>({label:a.name||("Logro "+a.id),
     sub:esc(a.desc||""),right:"✓"}));
   if(!items.length) items.push({label:"Sin logros todavía",disabled:true});
@@ -6822,8 +7583,11 @@ function useItemOnPokemon(internal,p){
   const it=itemData(internal);
   if(!it||!p) return {used:false,msg:"No se puede usar aquí."};
   const name=pokemonName(p);
-  if(internal==="REVIVE"||internal==="MAXREVIVE"){
+  if(internal==="REVIVE"||internal==="MAXREVIVE"||internal==="NUZLOCKEREVIVE"){
     if(p.hp>0) return {used:false,msg:name+" no está debilitado."};
+    if(p.dead&&internal!=="NUZLOCKEREVIVE")
+      return {used:false,msg:name+" está muerto. No puede revivir así."};
+    p.dead=false;
     p.hp=internal==="MAXREVIVE"?p.maxHp:Math.floor(p.maxHp/2);
     p.status=null; refreshFollower();
     return {used:true,msg:name+" revivió."};
@@ -6988,7 +7752,25 @@ async function applyLevelUps(p,say){
     }
     const psp=speciesData(p.internal);
     if(psp) for(const ev of psp.evolutions){
-      if(ev.method==="Level"&&p.level>=+ev.param){
+      const hour=new Date().getHours(),isDay=hour>=6&&hour<20;
+      const canEvolve=
+        (ev.method==="Level"&&p.level>=+ev.param)||
+        (ev.method==="LevelDay"&&p.level>=+ev.param&&isDay)||
+        (ev.method==="LevelNight"&&p.level>=+ev.param&&!isDay)||
+        (ev.method==="LevelMale"&&p.level>=+ev.param&&p.gender==="M")||
+        (ev.method==="LevelFemale"&&p.level>=+ev.param&&p.gender==="F")||
+        (ev.method==="Happiness"&&(p.happiness||0)>=220)||
+        (ev.method==="HappinessDay"&&(p.happiness||0)>=220&&isDay)||
+        (ev.method==="HappinessNight"&&(p.happiness||0)>=220&&!isDay)||
+        (ev.method==="HasMove"&&p.moves.some(m=>m.internal===ev.param))||
+        (ev.method==="DayHoldItem"&&p.heldItem===ev.param&&isDay)||
+        (ev.method==="NightHoldItem"&&p.heldItem===ev.param&&!isDay)||
+        (ev.method==="Location"&&G.mapId===+ev.param)||
+        (ev.method==="LevelDarkInParty"&&p.level>=+ev.param&&
+          G.ess.party.some(q=>q!==p&&
+            ((speciesData(q.internal)||{}).type1==="DARK"||
+             (speciesData(q.internal)||{}).type2==="DARK")));
+      if(canEvolve){
         p._oldMaxHp=p.maxHp;
         const msg=evolvePokemon(p,ev.to);
         if(msg){ if(G.battle) renderBattle(); await say("¡"+msg); }
@@ -7001,8 +7783,45 @@ async function fieldUseItem(internal){
   const it=itemData(internal);
   if(!it) return {keepMenu:true,msg:"Objeto desconocido."};
   const ess=G.ess;
+  if(ess.nuzlocke&&ess.nuzlocke.rules.consumibles&&
+     (it.pocket===2||it.pocket===5)&&internal!=="NUZLOCKEREVIVE")
+    return {keepMenu:true,msg:"No puedes usar consumibles fuera de combate (Nuzlocke)."};
   /* Objetos clave del juego con pantalla propia */
   if(internal==="DIARIO"){ openQuestLog(); return {}; }
+  if(internal==="TOWNMAP"){ openTownMap(); return {}; }
+  if(internal==="DIPLOMA"){
+    closeMenu();
+    await showMessage("CERTIFICADO POKÉDEX\nJugador: "+(G.playerName||"")+
+      "\nEste documento certifica que has completado con éxito\n"+
+      "la Pokédex de Cantabria.\nPokémon Cantabria");
+    return {};
+  }
+  if(internal==="COINCASE")
+    return {keepMenu:true,msg:"Monedas del casino: "+(ess.coins||0)+"."};
+  if(internal==="POKERADAR"){
+    closeMenu();
+    const enc=rollEncounter(encounterTypeHere()||"Land")||rollEncounter("Land");
+    if(enc){ await showMessage("¡El Poké Radar detecta un Pokémon cerca!");
+      await startWildBattle(enc.internal,enc.level); }
+    else await showMessage("El Poké Radar no detecta nada aquí.");
+    return {};
+  }
+  if(internal==="ITEMFINDER"||internal==="DOWSINGMACHINE"){
+    const hidden=G.events&&G.events.some(c=>c.page&&
+      /Item|Objeto/i.test(iv(c.event,"name",""))&&
+      Math.abs(c.x-G.player.x)+Math.abs(c.y-G.player.y)<=5);
+    return {keepMenu:true,msg:hidden?
+      "¡El buscaobjetos reacciona! Hay algo cerca…":
+      "El buscaobjetos no reacciona."};
+  }
+  if(internal==="INCUBADORA"){
+    const eggs=ess.party.filter(p=>p.egg).length;
+    return {keepMenu:true,msg:eggs?
+      "La incubadora cuida de "+eggs+" huevo(s) del equipo.":
+      "La incubadora está vacía. Los huevos del equipo eclosionan al caminar."};
+  }
+  if(internal==="MEGARING")
+    return {keepMenu:true,msg:"Con el Mega Aro, un Pokémon con su megapiedra puede megaevolucionar en combate."};
   if(internal==="POKEVIAL"){
     closeMenu();
     await runCommonEvent(3);
@@ -7164,6 +7983,7 @@ function openTrainerPC(){
   const items=[
     {label:"Retirar Pokémon",action:()=>openPcWithdraw()},
     {label:"Depositar Pokémon",action:()=>openPcDeposit()},
+    {label:"Liberar Pokémon",action:()=>openPcRelease()},
     {label:"Ver equipo",action:()=>openPartyMenu(()=>openTrainerPC())},
     {label:"Apagar",action:()=>closeMenu()},
   ];
@@ -7200,6 +8020,30 @@ function openPcDeposit(){
   setMenu("pcdeposit",items,"Depositar Pokémon",()=>openTrainerPC(),
     ableParty().length<=1?"Necesitas al menos un Pokémon capaz en el equipo.":"");
 }
+function openPcRelease(){
+  const items=[];
+  G.ess.pcBoxes.forEach((box,bi)=>{
+    box.forEach((p,si)=>{
+      if(!p) return;
+      items.push(Object.assign(partyItemHtml(p),{
+        sub:"Caja "+(bi+1)+" · liberar",
+        action:async()=>{
+          closeMenu();
+          const c=await showChoices(
+            ["Liberar a "+pokemonName(p),"Cancelar"],0);
+          if(c===0){
+            box[si]=null;
+            await showMessage(pokemonName(p)+" fue liberado.\n¡Adiós, "+
+              pokemonName(p)+"!");
+          }
+          openPcRelease();
+        }}));
+    });
+  });
+  if(!items.length) items.push({label:"Las cajas están vacías",disabled:true});
+  items.push({label:"Volver",action:()=>openTrainerPC()});
+  setMenu("pcrelease",items,"Liberar Pokémon",()=>openTrainerPC());
+}
 function openShop(stockInternals){
   return new Promise(resolve=>{
     const show=(msg)=>{
@@ -7215,6 +8059,9 @@ function openShop(stockInternals){
         return {label:it.name,icon:iconImg("item",it.id),right:"₽"+it.price,
           sub:esc(it.desc||""),
           action:()=>{
+            if(G.ess.nuzlocke&&G.ess.nuzlocke.rules.tiendas&&
+               (it.pocket===2||it.pocket===5)){
+              show("No puedes comprar consumibles (Nuzlocke)."); return; }
             if(G.ess.money<it.price){ show("No te llega el dinero."); return; }
             G.ess.money-=it.price; bagAdd(internal,1); updateHud();
             buy();
@@ -7252,6 +8099,7 @@ function battlerSpriteUrl(p,back){
   const id=sp?sp.id:p.species;
   const base=String(id).padStart(3,"0");
   const suffixes=[];
+  if(p._mega&&p._mega.form) suffixes.push("_"+p._mega.form+(back?"b":""));
   if(p.form) suffixes.push("_"+p.form+(back?"b":""));
   if(p.shiny) suffixes.push(back?"sb":"s");
   if(p.gender==="F") suffixes.push(back?"fb":"f");
@@ -7296,8 +8144,105 @@ function effectiveStat(p,stat,stages){
   const st=pokemonStats(p);
   let v=st[stat];
   if(stages&&stages[stat]) v=Math.floor(v*stageMult(stages[stat]));
-  if(stat==="spe"&&p.status==="PAR") v=Math.floor(v/2);
+  if(stat==="spe"){
+    if(p.status==="PAR"&&abilityOf(p)!=="QUICKFEET") v=Math.floor(v/2);
+    const ab=abilityOf(p),w=battleWeather();
+    if(ab==="QUICKFEET"&&p.status) v=Math.floor(v*1.5);
+    if(ab==="CHLOROPHYLL"&&w===5) v*=2;
+    if(ab==="SWIFTSWIM"&&w===1) v*=2;
+    if(ab==="SANDRUSH"&&w===4) v*=2;
+    if(ab==="SLUSHRUSH"&&w===3) v*=2;
+    if(ab==="SURGESURFER"&&G.battle&&G.battle.terrain==="ELECTRIC") v*=2;
+    if(p.heldItem==="CHOICESCARF") v=Math.floor(v*1.5);
+    if(p.heldItem==="IRONBALL") v=Math.floor(v/2);
+    const side=G.battle?(p===G.battle.player?"player":"enemy"):null;
+    if(side&&G.battle.volatile[side].tailwind>0) v*=2;
+  }
   return Math.max(1,v);
+}
+function megaFormFor(p){
+  if(!p||!p.heldItem||!G.megaForms) return null;
+  const forms=G.megaForms.get(String(p.internal||"").toUpperCase());
+  if(!forms) return null;
+  for(const f of forms.values())
+    if(f.stone===p.heldItem&&f.baseStats) return f;
+  return null;
+}
+function applyMega(p,mega){
+  p._mega=mega;
+  const oldMax=p.maxHp;
+  p.maxHp=pokemonStats(p).hp;
+  p.hp=Math.min(p.maxHp,p.hp+(p.maxHp-oldMax));
+  const B=G.battle;
+  if(B) B.msg="¡"+pokemonName(p)+" megaevolucionó a "+
+    (mega.name||("Mega "+pokemonName(p)))+"!";
+}
+async function battleSwitchIn(side){
+  /* Al entrar: peligros del campo, Intimidación, clima por
+     habilidad, Rastro, Descarga, Cacheo… */
+  const B=G.battle; if(!B) return;
+  const p=side==="player"?B.player:B.enemy;
+  const otherSide=side==="player"?"enemy":"player";
+  const foe=otherSide==="player"?B.player:B.enemy;
+  if(!p||p.hp<=0) return;
+  if(side==="enemy"&&!p._mega){
+    const mega=megaFormFor(p);
+    if(mega){ applyMega(p,mega); await battleSay(B.msg); }
+  }
+  const types=typesOf(p),ab=abilityOf(p,foe);
+  const hz=B.hazards&&B.hazards[side];
+  if(hz&&ab!=="MAGICGUARD"){
+    if(hz.stealthRock&&ab!=="HEAVYDUTYBOOTS"){
+      const eff=typeEffectiveness("ROCK",p);
+      p.hp=Math.max(0,p.hp-Math.floor(p.maxHp*eff/8));
+      await battleSay("¡Las rocas afiladas hirieron a "+pokemonName(p)+"!");
+    }
+    if(hz.spikes&&!types.includes("FLYING")&&ab!=="LEVITATE"&&
+       p.heldItem!=="AIRBALLOON"){
+      const frac=[0,1/8,1/6,1/4][Math.min(3,hz.spikes)];
+      p.hp=Math.max(0,p.hp-Math.floor(p.maxHp*frac));
+      await battleSay("¡Las púas hirieron a "+pokemonName(p)+"!");
+    }
+    if(hz.toxicSpikes&&!types.includes("FLYING")&&ab!=="LEVITATE"){
+      if(types.includes("POISON")) hz.toxicSpikes=0;
+      else await applyStatus(p,hz.toxicSpikes>=2?"TOX":"PSN",side);
+    }
+    if(hz.stickyWeb&&!types.includes("FLYING")&&ab!=="LEVITATE")
+      await changeStage(side,"spe",-1,otherSide);
+    renderBattle();
+  }
+  if(p.hp<=0) return;
+  if(ab==="INTIMIDATE"&&foe&&foe.hp>0){
+    await battleSay(pokemonName(p)+" intimidó a "+pokemonName(foe)+"!");
+    await changeStage(otherSide,"atk",-1,side);
+  }
+  const weatherAb={DROUGHT:5,DRIZZLE:1,SANDSTREAM:4,SNOWWARNING:3};
+  if(weatherAb[ab]&&battleWeather()!==weatherAb[ab]){
+    B.weather=weatherAb[ab]; B.weatherTurns=5;
+    await battleSay({5:"¡El sol aprieta!",1:"¡Empezó a llover!",
+      4:"¡Se levantó una tormenta de arena!",3:"¡Empezó a granizar!"}
+      [weatherAb[ab]]);
+  }
+  if(ab==="TRACE"&&foe) p.ability=abilityOf(foe);
+  if(ab==="DOWNLOAD"&&foe){
+    const foeDef=pokemonStats(foe).def,foeSpd=pokemonStats(foe).spd;
+    await changeStage(side,foeDef<foeSpd?"atk":"spa",1);
+  }
+  if(ab==="FRISK"&&foe&&foe.heldItem)
+    await battleSay(pokemonName(p)+" cacheó a "+pokemonName(foe)+
+      ": lleva "+((itemData(foe.heldItem)||{}).name||foe.heldItem)+".");
+  if(ab==="ANTICIPATION"&&foe)
+    await battleSay(pokemonName(p)+" se estremeció…");
+  if(ab==="FOREWARN"&&foe&&foe.moves.length)
+    await battleSay(pokemonName(p)+" previó "+
+      ((moveData(foe.moves[0].internal)||{}).name||"un movimiento")+".");
+  if(ab==="PRESSURE")
+    await battleSay(pokemonName(p)+" ejerce presión.");
+  if(ab==="UNNERVE")
+    await battleSay(pokemonName(foe)+" está nervioso y no puede comer bayas.");
+  if(p.heldItem==="AIRBALLOON")
+    await battleSay(pokemonName(p)+" flota con su Globo Helio.");
+  await checkHeldBerry(p,side);
 }
 function playCry(p){
   const sp=speciesData(p.internal||p.species);
@@ -7316,6 +8261,14 @@ async function startWildBattle(internal,level,opts){
   opts=opts||{};
   const enemy=makePokemon(internal,level,{shiny:opts.shiny,form:opts.form});
   if(!enemy){ log("Batalla salvaje: especie desconocida "+internal,"warn"); return 1; }
+  /* Objeto equipado salvaje según PBS (común 50 %, raro 5 %/1 %). */
+  const sp=speciesData(internal);
+  if(sp&&sp.wildItems&&!(G.ess&&G.ess.nuzlocke&&G.ess.nuzlocke.rules.noitem)){
+    const roll=Math.random();
+    enemy.heldItem=(roll<0.01&&sp.wildItems.rare)?sp.wildItems.rare.toUpperCase():
+      (roll<0.06&&sp.wildItems.uncommon)?sp.wildItems.uncommon.toUpperCase():
+      (roll<0.5&&sp.wildItems.common)?sp.wildItems.common.toUpperCase():null;
+  }
   return runBattle({kind:"wild",enemyParty:[enemy],canRun:opts.canRun!==false,
     canCatch:opts.canCatch!==false});
 }
@@ -7385,6 +8338,8 @@ function runBattle(cfg){
       if(!B.safari){
         await battleSay("¡Adelante, "+pokemonName(B.player)+"!");
         playCry(B.player);
+        await battleSwitchIn("enemy");
+        await battleSwitchIn("player");
       }
       B.busy=false; B.view="main"; B.sel=0;
       battlePrompt();
@@ -7425,14 +8380,29 @@ function battleButtons(){
       action:()=>battleTryRun()},
   ];
   if(B.view==="moves"){
+    const vol=B.volatile.player;
     const btns=B.player.moves.map((m,i)=>{
       const md=moveData(m.internal);
+      let disabled=m.pp<=0;
+      if(vol.choiceLock&&m.internal!==vol.choiceLock) disabled=true;
+      if(vol.encore>0&&vol.encoreMove&&m.internal!==vol.encoreMove)
+        disabled=true;
+      if(vol.taunt>0&&md&&md.category==="Status") disabled=true;
+      if(vol.disable>0&&m.internal===vol.disableMove) disabled=true;
+      if(vol.torment&&m.internal===vol.lastMove) disabled=true;
+      if(B.volatile.enemy.imprison>0&&
+         B.enemy.moves.some(em=>em.internal===m.internal)) disabled=true;
       return {label:(md?md.name:m.internal)+"  PP "+m.pp+"/"+m.maxPp,
         sub:md?md.type+" · "+(md.power||"—"):"",
-        disabled:m.pp<=0,action:()=>battleUseMove(i)};
+        disabled,action:()=>battleUseMove(i)};
     });
     if(B.player.moves.every(m=>m.pp<=0))
       btns.push({label:"Forcejeo",action:()=>battleUseMove(-1)});
+    const mega=megaFormFor(B.player);
+    if(mega&&!B.player._mega&&bagQuantity("MEGARING")>0&&!G.switches[34])
+      btns.push({label:"✦ Megaevolucionar a "+
+        (mega.name||("Mega "+pokemonName(B.player))),
+        action:()=>{ applyMega(B.player,mega); renderBattle(); }});
     btns.push({label:"Volver",action:()=>{ B.view="main"; B.sel=0; battlePrompt(); }});
     return btns;
   }
@@ -7470,10 +8440,11 @@ function battleButtons(){
       action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(-1); }});
     return btns;
   }
-  if(B.view==="forceSwitch"){
+  if(B.view==="forceSwitch"||B.view==="switch"){
     return G.ess.party.map((p,i)=>({
       label:pokemonName(p)+"  Nv."+p.level+"  "+p.hp+"/"+p.maxHp+" PS",
-      disabled:p.hp<=0||p.egg,action:()=>battleForceSwitch(i),
+      disabled:p.hp<=0||p.egg||(B.view==="switch"&&p===B.player),
+      action:()=>battleForceSwitch(i),
     }));
   }
   return [];
@@ -7553,6 +8524,36 @@ async function endBattle(decision){
      camino quedaba bloqueado para siempre. */
   G.variables[1]=decision;
   if(G.ess) G.ess.lastBattleResult=decision;
+  /* La megaevolución y la transformación son solo de batalla. */
+  for(const p of [...(G.ess?G.ess.party:[]),...B.enemyParty]){
+    if(p._mega){
+      const oldMax=p.maxHp;
+      p._mega=null;
+      p.maxHp=pokemonStats(p).hp;
+      p.hp=Math.max(p.hp>0?1:0,Math.min(p.maxHp,p.hp-(oldMax-p.maxHp)));
+    }
+    if(p._transform){
+      p.internal=p._origInternal; p.moves=p._origMoves;
+      p._transform=null; p._origInternal=null; p._origMoves=null;
+      p.maxHp=pokemonStats(p).hp;
+      p.hp=Math.min(p.hp,p.maxHp);
+    }
+    p._types=null;
+  }
+  /* Nuzlocke: registrar el primer encuentro de la zona. */
+  if(G.ess&&G.ess.nuzlocke&&G.ess.nuzlocke.rules.captura&&
+     B.kind==="wild"&&B.enemy){
+    const maps=G.ess.nuzlocke.maps,cur=maps[G.mapId];
+    if(decision===4) maps[G.mapId]=-1;
+    else if(decision===1&&(!cur||cur===B.enemy.species)) maps[G.mapId]=-2;
+    else if(!cur) maps[G.mapId]=B.enemy.species;
+  }
+  /* Compañero de ruta (hermano/hermana): cura al equipo tras cada
+     combate, como promete en la escena del túnel. */
+  if(G.ess&&G.ess.partner&&decision!==2){
+    healAllPokemon();
+    log(G.ess.partner.name+" curó a tu equipo tras el combate.");
+  }
   G.battle=null;
   $("battleOverlay").classList.remove("show");
   $("battleOverlay").innerHTML="";
@@ -7622,6 +8623,104 @@ const MOVE_STATUS={
   REFLECT:{screen:"def",target:"self"},LIGHTSCREEN:{screen:"spd",target:"self"},
   FRUSTRATION:{powerByHappiness:"low"},RETURN:{powerByHappiness:"high"},
 };
+/* ---- Habilidades, clima y objetos equipados en batalla ----
+   Antes las habilidades eran solo un texto en la ficha y los
+   objetos equipados apenas hacían nada (Restos y Huevo Suerte).
+   Aquí se recrean las más comunes; el resto sigue sin efecto. */
+function abilityOf(p,foe){
+  if(!p) return "";
+  if(p._mega&&p._mega.ability) return p._mega.ability;
+  if(foe&&["MOLDBREAKER","TURBOBLAZE","TERAVOLT"].includes(
+     (foe._mega&&foe._mega.ability)||foe.ability)) return "";
+  return String(p.ability||"").toUpperCase();
+}
+function battleWeather(){
+  const B=G.battle;
+  if(B&&B.weather!=null) return B.weather;
+  return G.weather?G.weather.type:0;
+}
+const STAT_NAMES_ES={atk:"Ataque",def:"Defensa",spa:"Ataque Especial",
+  spd:"Defensa Especial",spe:"Velocidad",acc:"Precisión",eva:"Evasión"};
+async function changeStage(side,stat,delta,foeSide){
+  const B=G.battle;
+  const p=side==="player"?B.player:B.enemy;
+  if(delta<0&&foeSide){
+    const ab=abilityOf(p,foeSide==="player"?B.player:B.enemy);
+    if(ab==="CLEARBODY"||ab==="WHITESMOKE"||ab==="FULLMETALBODY") return false;
+    if(ab==="KEENEYE"&&stat==="acc") return false;
+    if(ab==="HYPERCUTTER"&&stat==="atk") return false;
+    if(ab==="BIGPECKS"&&stat==="def") return false;
+    if(ab==="CONTRARY") delta=-delta;
+    if(ab==="SIMPLE") delta*=2;
+  }else if(abilityOf(p)==="CONTRARY") delta=-delta;
+  else if(abilityOf(p)==="SIMPLE") delta*=2;
+  const before=B.stages[side][stat];
+  B.stages[side][stat]=clamp(before+delta,-6,6);
+  const real=B.stages[side][stat]-before;
+  if(!real) return false;
+  await battleSay("El "+STAT_NAMES_ES[stat]+" de "+pokemonName(p)+
+    (real>0?(real>1?" subió mucho!":" subió!"):
+     (real<-1?" bajó mucho!":" bajó!")));
+  const ab=abilityOf(p);
+  if(real<0&&(ab==="DEFIANT"||ab==="COMPETITIVE"))
+    await changeStage(side,ab==="DEFIANT"?"atk":"spa",2);
+  if(p.heldItem==="WHITEHERB"&&real<0){
+    p.heldItem=null;
+    B.stages[side]=freshStages();
+    await battleSay(pokemonName(p)+" usó su Hierba Blanca y restauró sus estadísticas.");
+  }
+  return true;
+}
+async function consumeBerry(p,side,msg){
+  const item=p.heldItem;
+  p.heldItem=null;
+  if(G.battle) G.battle.volatile[side].lastBerry=item;
+  await battleSay(msg||(pokemonName(p)+" se comió su "+
+    ((itemData(item)||{}).name||"baya")+"."));
+  if(abilityOf(p)==="CHEEKPOUCH"&&p.hp>0)
+    p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/3));
+  renderBattle();
+}
+async function checkHeldBerry(p,side){
+  if(!p||p.hp<=0||!p.heldItem) return;
+  const item=p.heldItem;
+  const cures={CHERIBERRY:"PAR",CHESTOBERRY:"SLP",PECHABERRY:"PSN",
+    RAWSTBERRY:"BRN",ASPEARBERRY:"FRZ",PERSIMBERRY:"CONF",LUMBERRY:"ALL"};
+  if(cures[item]&&p.status&&(cures[item]==="ALL"||cures[item]===p.status)){
+    p.status=null; p.sleepTurns=0; p.toxicCounter=0;
+    await consumeBerry(p,side,pokemonName(p)+" se curó con su "+
+      ((itemData(item)||{}).name||"baya")+".");
+    return;
+  }
+  const gluttony=abilityOf(p)==="GLUTTONY";
+  const threshold=gluttony?0.5:0.25;
+  if(p.hp<=p.maxHp*threshold){
+    if(item==="SITRUSBERRY"||item==="FIGYBERRY"||item==="WIKIBERRY"||
+       item==="MAGOBERRY"||item==="AGUAVBERRY"||item==="IAPAPABERRY"){
+      const amount=item==="SITRUSBERRY"?Math.floor(p.maxHp/4):
+        Math.floor(p.maxHp/2);
+      p.hp=Math.min(p.maxHp,p.hp+amount);
+      await consumeBerry(p,side);
+      return;
+    }
+    if(item==="ORANBERRY"){
+      p.hp=Math.min(p.maxHp,p.hp+10);
+      await consumeBerry(p,side);
+      return;
+    }
+    const pinch={LIECHIBERRY:"atk",GANLONBERRY:"def",PETAYABERRY:"spa",
+      APICOTBERRY:"spd",SALACBERRY:"spe",LANSATBERRY:null,STARFBERRY:null};
+    if(item in pinch){
+      await consumeBerry(p,side);
+      if(pinch[item]) await changeStage(side,pinch[item],1);
+      else if(item==="STARFBERRY"){
+        const stats=["atk","def","spa","spd","spe"];
+        await changeStage(side,stats[Math.floor(Math.random()*5)],2);
+      }else if(G.battle) G.battle.volatile[side].focusEnergy=true;
+      return;
+    }
+  }
+}
 function moveEffectStatus(md){
   if(!md||!md.effectChance) return null;
   const byName={EMBER:"BRN",FLAMETHROWER:"BRN",FIREBLAST:"BRN",FIREPUNCH:"BRN",
@@ -7637,17 +8736,26 @@ async function applyStatus(p,status,side){
   if(p.hp<=0) return false;
   if(status==="CONF"){
     if(B.volatile[side].confusion) return false;
+    if(abilityOf(p)==="OWNTEMPO") return false;
+    if(B.volatile[side].safeguard>0||B.terrain==="MISTY") return false;
     B.volatile[side].confusion=2+Math.floor(Math.random()*3);
     await battleSay(pokemonName(p)+" se confundió!");
     return true;
   }
   if(p.status) return false;
-  const sp=speciesData(p.internal);
-  const types=sp?[sp.type1,sp.type2]:[];
+  const types=typesOf(p),ab=abilityOf(p);
   if((status==="PSN"||status==="TOX")&&(types.includes("POISON")||types.includes("STEEL"))) return false;
   if(status==="BRN"&&types.includes("FIRE")) return false;
   if(status==="PAR"&&types.includes("ELECTRIC")) return false;
   if(status==="FRZ"&&types.includes("ICE")) return false;
+  if(ab==="IMMUNITY"&&(status==="PSN"||status==="TOX")) return false;
+  if(ab==="LIMBER"&&status==="PAR") return false;
+  if((ab==="INSOMNIA"||ab==="VITALSPIRIT")&&status==="SLP") return false;
+  if(ab==="MAGMAARMOR"&&status==="FRZ") return false;
+  if(ab==="WATERVEIL"&&status==="BRN") return false;
+  if(ab==="LEAFGUARD"&&battleWeather()===5) return false;
+  if(B.volatile[side].safeguard>0) return false;
+  if(B.terrain==="MISTY") return false;
   p.status=status;
   if(status==="SLP") p.sleepTurns=1+Math.floor(Math.random()*3);
   if(status==="TOX") p.toxicCounter=1;
@@ -7659,19 +8767,49 @@ async function applyStatus(p,status,side){
 async function battleAttack(attacker,defender,moveIndex,side){
   const B=G.battle;
   const otherSide=side==="player"?"enemy":"player";
-  const md=moveIndex<0?{internal:"STRUGGLE",name:"Forcejeo",type:"NORMAL",
-    category:"Physical",power:50,accuracy:100,pp:1,priority:0,effectChance:0}:
+  const vol=B.volatile[side],ovol=B.volatile[otherSide];
+  let md=moveIndex<0?{internal:"STRUGGLE",name:"Forcejeo",type:"NORMAL",
+    category:"Physical",power:50,accuracy:100,pp:1,priority:0,effectChance:0,
+    functionCode:"002"}:
     moveData(attacker.moves[moveIndex].internal);
   if(!md) return;
-  if(moveIndex>=0) attacker.moves[moveIndex].pp=Math.max(0,attacker.moves[moveIndex].pp-1);
+  /* Recarga (Hiperrayo y similares) y turno de carga */
+  if(vol.recharge){
+    vol.recharge=false;
+    await battleSay(pokemonName(attacker)+" debe recargar energía…");
+    return;
+  }
+  if(vol.charging&&vol.charging.move===md.internal){
+    vol.charging=null;
+  }else if(["0C2","0C3","0C4","0C5","0C6","0C7","0C8","0C9","0CA","0CB",
+            "0CC","0CD","0CE","14D","14E"].includes(md.functionCode)&&
+           !(md.functionCode==="0C4"&&battleWeather()===5)){
+    if(moveIndex>=0) attacker.moves[moveIndex].pp=
+      Math.max(0,attacker.moves[moveIndex].pp-1);
+    vol.charging={move:md.internal};
+    vol.semiInvulnerable=["0C9","0CA","0CB","0CC","0CD","0CE","14D"]
+      .includes(md.functionCode);
+    await battleSay(pokemonName(attacker)+" usó "+md.name+"!");
+    await battleSay(pokemonName(attacker)+" se está preparando…");
+    if(md.functionCode==="0C8") await changeStage(side,"def",1);
+    return;
+  }
+  if(moveIndex>=0){
+    attacker.moves[moveIndex].pp=Math.max(0,attacker.moves[moveIndex].pp-1);
+    if(abilityOf(defender,attacker)==="PRESSURE"&&md.functionCode!=="002")
+      attacker.moves[moveIndex].pp=Math.max(0,attacker.moves[moveIndex].pp-1);
+  }
+  vol.lastMove=md.internal;
+  if(["CHOICEBAND","CHOICESPECS","CHOICESCARF"].includes(attacker.heldItem))
+    vol.choiceLock=md.internal;
   /* Estados que impiden atacar */
-  if(attacker.status==="SLP"){
+  if(attacker.status==="SLP"&&!["SNORE","SLEEPTALK"].includes(md.internal)){
     attacker.sleepTurns=(attacker.sleepTurns||1)-1;
     if(attacker.sleepTurns>0){ await battleSay(pokemonName(attacker)+" está dormido…"); return; }
     attacker.status=null; await battleSay(pokemonName(attacker)+" se despertó!");
   }
   if(attacker.status==="FRZ"){
-    if(Math.random()<0.2){ attacker.status=null;
+    if(Math.random()<0.2||md.type==="FIRE"){ attacker.status=null;
       await battleSay(pokemonName(attacker)+" se descongeló!"); }
     else { await battleSay(pokemonName(attacker)+" está congelado…"); return; }
   }
@@ -7679,8 +8817,12 @@ async function battleAttack(attacker,defender,moveIndex,side){
     await battleSay(pokemonName(attacker)+" está paralizado y no puede moverse!");
     return;
   }
-  if(B.volatile[side].confusion>0){
-    B.volatile[side].confusion--;
+  if(vol.attract&&Math.random()<0.5){
+    await battleSay(pokemonName(attacker)+" está enamorado y no puede moverse!");
+    return;
+  }
+  if(vol.confusion>0){
+    vol.confusion--;
     await battleSay(pokemonName(attacker)+" está confuso…");
     if(Math.random()<1/3){
       const dmg=Math.max(1,Math.floor(attacker.maxHp/8));
@@ -7689,126 +8831,870 @@ async function battleAttack(attacker,defender,moveIndex,side){
       renderBattle();
       return;
     }
-    if(B.volatile[side].confusion<=0)
+    if(vol.confusion<=0)
       await battleSay(pokemonName(attacker)+" ya no está confuso.");
   }
   await battleSay(pokemonName(attacker)+" usó "+md.name+"!");
   const fx=MOVE_STATUS[md.internal]||{};
+  const code=md.functionCode||"000";
+  const aAb=abilityOf(attacker),dAb=abilityOf(defender,attacker);
+  /* Movimientos que llaman a otro */
+  if(code==="0B6"||code==="0B5"||code==="0B4"||code==="0AE"||code==="0B0"){
+    const pool=[...G.pbs.moves.values()].filter(m=>m.power>0);
+    const called=code==="0AE"&&ovol.lastMove?moveData(ovol.lastMove):
+      pool[Math.floor(Math.random()*pool.length)];
+    if(called&&called.internal!==md.internal){
+      await battleSay("¡Salió "+called.name+"!");
+      const saved=attacker.moves[moveIndex];
+      attacker.moves[moveIndex]={internal:called.internal,pp:5,maxPp:5,ppUp:0};
+      await battleAttack(attacker,defender,moveIndex,side);
+      attacker.moves[moveIndex]=saved;
+      return;
+    }
+  }
+  if(code==="069"){ /* Transformación */
+    attacker._transform={internal:defender.internal,level:defender.level,
+      moves:defender.moves.map(m=>({internal:m.internal,pp:5,maxPp:5,ppUp:0}))};
+    attacker._types=typesOf(defender).slice();
+    attacker._origInternal=attacker.internal;
+    attacker.internal=defender.internal;
+    attacker.moves=attacker._transform.moves;
+    renderBattle();
+    await battleSay(pokemonName(attacker)+" se transformó en "+
+      pokemonName(defender)+"!");
+    return;
+  }
   /* Precisión */
-  if(md.accuracy&&md.accuracy<100&&fx.target!=="self"){
-    const accStage=B.stages[side].acc-B.stages[otherSide].eva;
-    const chance=md.accuracy*stageMult(accStage)/100;
+  const neverMiss=code==="0A5"||ovol.lockOn>0||
+    (md.internal==="THUNDER"&&battleWeather()===1)||
+    (md.internal==="BLIZZARD"&&battleWeather()===3)||
+    (md.internal==="HURRICANE"&&battleWeather()===1);
+  if(md.accuracy&&md.accuracy<100&&fx.target!=="self"&&!neverMiss){
+    let accStage=B.stages[side].acc-(dAb==="UNAWARE"?0:B.stages[otherSide].eva);
+    let chance=md.accuracy*stageMult(accStage)/100;
+    if(aAb==="COMPOUNDEYES") chance*=1.3;
+    if(aAb==="HUSTLE"&&md.category==="Physical") chance*=0.8;
+    if(dAb==="SANDVEIL"&&battleWeather()===4) chance*=0.8;
+    if(dAb==="SNOWCLOAK"&&battleWeather()===3) chance*=0.8;
+    if(dAb==="TANGLEDFEET"&&ovol.confusion>0) chance*=0.5;
+    if(attacker.heldItem==="WIDELENS") chance*=1.1;
+    if(defender.heldItem==="BRIGHTPOWDER"||defender.heldItem==="LAXINCENSE")
+      chance*=0.9;
+    if(ovol.semiInvulnerable&&!["0C9","0CA","0CB","0CC"].includes(code)){
+      await battleSay("¡Pero falló!"); return;
+    }
     if(Math.random()>chance){ await battleSay("¡Pero falló!"); return; }
   }
-  if(B.volatile[otherSide].protect&&fx.target!=="self"&&md.category!=="Status"){
+  vol.semiInvulnerable=false;
+  if(ovol.protect&&fx.target!=="self"&&md.category!=="Status"&&
+     code!=="0AD"&&code!=="147"&&code!=="13B"){
     await battleSay(pokemonName(defender)+" se protegió!");
+    if(ovol.protectKind==="spiky"&&md.category==="Physical"){
+      attacker.hp=Math.max(0,attacker.hp-Math.floor(attacker.maxHp/8));
+      await battleSay(pokemonName(attacker)+" se hirió con las púas.");
+    }
+    if(ovol.protectKind==="baneful"&&md.category==="Physical")
+      await applyStatus(attacker,"PSN",side);
+    if(ovol.protectKind==="kings"&&md.category==="Physical")
+      await changeStage(side,"atk",-1,otherSide);
+    if(ovol.protectKind==="obstruct"&&md.category==="Physical")
+      await changeStage(side,"def",-2,otherSide);
+    renderBattle();
     return;
   }
   if(fx.nothing){ await battleSay("¡Pero no pasó nada!"); return; }
-  if(fx.protect){ B.volatile[side].protect=true;
-    await battleSay(pokemonName(attacker)+" se protegió."); return; }
-  if(fx.haze){ B.stages.player=freshStages(); B.stages.enemy=freshStages();
-    await battleSay("Se eliminaron los cambios de estadísticas."); return; }
-  if(fx.screen){ B.volatile[side]["screen_"+fx.screen]=5;
-    await battleSay("Una barrera protege a "+pokemonName(attacker)+"."); return; }
-  if(fx.heal){
-    if(attacker.hp>=attacker.maxHp&&fx.heal<1){
-      await battleSay("¡Pero no tuvo efecto!"); return; }
-    const amount=Math.floor(attacker.maxHp*fx.heal);
-    attacker.hp=Math.min(attacker.maxHp,attacker.hp+amount);
-    if(fx.status) attacker.status=fx.status,attacker.sleepTurns=2;
-    playSe("Heal"); renderBattle();
-    await battleSay(pokemonName(attacker)+" recuperó salud.");
-    return;
-  }
-  if(fx.leech){
-    const sp=speciesData(defender.internal);
-    if(sp&&(sp.type1==="GRASS"||sp.type2==="GRASS")){
-      await battleSay("No afecta a "+pokemonName(defender)+"…"); return; }
-    B.volatile[otherSide].leech=true;
-    await battleSay(pokemonName(defender)+" fue sembrado!");
-    return;
-  }
+  /* --- Efectos de estado por código de función del PBS --- */
+  const statUp={ "01C":[["atk",1]],"01D":[["def",1]],"01E":[["def",1]],
+    "01F":[["spe",1]],"020":[["spa",1]],"021":[["spd",1]],"022":[["eva",1]],
+    "024":[["atk",1],["def",1]],"025":[["atk",1],["def",1],["acc",1]],
+    "026":[["atk",1],["spe",1]],"027":[["atk",1],["spa",1]],
+    "029":[["atk",1],["acc",1]],"02A":[["def",1],["spd",1]],
+    "02B":[["spa",1],["spd",1],["spe",1]],"02C":[["spa",1],["spd",1]],
+    "02E":[["atk",2]],"02F":[["def",2]],"030":[["spe",2]],"031":[["spe",2]],
+    "032":[["spa",2]],"033":[["spd",2]],"034":[["eva",2]],
+    "035":[["atk",2],["spa",2],["spe",2],["def",-1],["spd",-1]],
+    "036":[["spe",2],["atk",1]],"038":[["def",3]],"039":[["spa",3]],
+    "0D0":[],"137":[["def",1],["spd",1]],"138":[["spd",1]],
+    "13E":[["atk",1],["spa",1]],"13F":[["def",1]],
+    "14E":[["spa",2],["spd",2],["spe",2]],"174":[["spe",1]],
+    "188":[["def",2]],"183":[["atk",1],["def",1],["spa",1],["spd",1],["spe",1]],
+    "179":[["atk",2],["spa",2]],"177":[["atk",1],["def",1],["spa",1],["spd",1],["spe",1]]};
+  const statDown={ "042":[["atk",-1]],"043":[["def",-1]],"044":[["spe",-1]],
+    "045":[["spa",-1]],"046":[["spd",-1]],"047":[["acc",-1]],
+    "048":[["eva",-1]],"04B":[["atk",-2]],"04C":[["def",-2]],
+    "04D":[["spe",-2]],"04E":[["spa",-2]],"04F":[["spd",-2]],
+    "13A":[["atk",-1],["spa",-1]],"139":[["atk",-1]],"13C":[["spa",-1]],
+    "13D":[["spa",-2]],"140":[["atk",-1],["spa",-1],["spe",-1]],
+    "151":[["atk",-1],["spa",-1]],"04A":[["atk",-1],["def",-1]]};
+  const statusByCode={"003":"SLP","005":"PSN","006":"TOX","007":"PAR",
+    "008":"PAR","009":"PAR","00A":"BRN","00B":"BRN","00C":"FRZ",
+    "00D":"FRZ","00E":"FRZ","013":"CONF","014":"CONF","015":"CONF",
+    "040":"CONF","041":"CONF","1B9":"PSN"};
   if(md.category==="Status"||!md.power){
     let did=false;
+    if(statUp[code]){
+      for(const [st,d] of statUp[code])
+        did=await changeStage(side,st,d)||did;
+      if(code==="031") vol.autotomize=(vol.autotomize||0)+1;
+      if(code==="177"){ attacker.hp=Math.max(1,attacker.hp-
+        Math.floor(attacker.maxHp/3)); renderBattle(); }
+      if(code==="183") vol.noRetreat=true;
+      if(code==="021"){ vol.charge=true;
+        await battleSay(pokemonName(attacker)+" empezó a cargar energía."); }
+      return;
+    }
+    if(statDown[code]&&!fx.stat){
+      for(const [st,d] of statDown[code])
+        did=await changeStage(otherSide,st,d,side)||did;
+      if(code==="151") vol.switchOut=true;
+      if(!did) await battleSay("¡Pero no tuvo efecto!");
+      return;
+    }
+    if(fx.protect||["0AA","0AB","0AC","149","14A","14B","14C","15B","184"].includes(code)){
+      vol.protect=true;
+      vol.protectKind=code==="14C"?"spiky":code==="15B"?"baneful":
+        code==="14B"?"kings":code==="184"?"obstruct":null;
+      await battleSay(pokemonName(attacker)+" se protegió.");
+      return;
+    }
+    if(code==="0E8"){ vol.endure=true;
+      await battleSay(pokemonName(attacker)+" se prepara para aguantar.");
+      return; }
+    if(fx.haze||code==="051"||code==="050"){
+      B.stages.player=freshStages(); B.stages.enemy=freshStages();
+      await battleSay("Se eliminaron los cambios de estadísticas.");
+      return;
+    }
+    if(fx.screen||code==="0A2"||code==="0A3"||code==="CF6"){
+      const which=code==="CF6"?"both":(fx.screen||(code==="0A2"?"def":"spd"));
+      const turns=attacker.heldItem==="LIGHTCLAY"?8:5;
+      if(which==="both"||which==="def") vol.screen_def=turns;
+      if(which==="both"||which==="spd") vol.screen_spd=turns;
+      await battleSay("Una barrera protege a "+pokemonName(attacker)+".");
+      return;
+    }
+    if(code==="0FF"||code==="100"||code==="101"||code==="102"){
+      const w={ "0FF":5,"100":1,"101":4,"102":3 }[code];
+      B.weather=w; B.weatherTurns=attacker.heldItem==="HEATROCK"||
+        attacker.heldItem==="DAMPROCK"||attacker.heldItem==="SMOOTHROCK"||
+        attacker.heldItem==="ICYROCK"?8:5;
+      await battleSay({5:"¡El sol aprieta!",1:"¡Empezó a llover!",
+        4:"¡Se levantó una tormenta de arena!",3:"¡Empezó a granizar!"}[w]);
+      return;
+    }
+    if(["103","104","105","153"].includes(code)){
+      if(!B.hazards) B.hazards={player:{},enemy:{}};
+      const hz=B.hazards[otherSide];
+      if(code==="103") hz.spikes=Math.min(3,(hz.spikes||0)+1);
+      if(code==="104") hz.toxicSpikes=Math.min(2,(hz.toxicSpikes||0)+1);
+      if(code==="105") hz.stealthRock=true;
+      if(code==="153") hz.stickyWeb=true;
+      await battleSay("¡Púas esparcidas alrededor de "+pokemonName(defender)+"!");
+      return;
+    }
+    if(["154","155","156","159"].includes(code)){
+      B.terrain={"154":"ELECTRIC","155":"GRASSY","156":"MISTY",
+        "159":"PSYCHIC"}[code];
+      B.terrainTurns=5;
+      await battleSay("¡El campo de batalla cambió!");
+      return;
+    }
+    if(code==="10C"){
+      if(attacker.hp<=Math.floor(attacker.maxHp/4)){
+        await battleSay("¡Pero no tuvo efecto!"); return; }
+      attacker.hp-=Math.floor(attacker.maxHp/4);
+      vol.substitute=Math.floor(attacker.maxHp/4);
+      renderBattle();
+      await battleSay(pokemonName(attacker)+" creó un sustituto.");
+      return;
+    }
+    if(code==="0DC"||fx.leech){
+      if(typesOf(defender).includes("GRASS")||ovol.leech){
+        await battleSay("¡Pero no tuvo efecto!"); return; }
+      ovol.leech=true;
+      await battleSay(pokemonName(defender)+" fue sembrado!");
+      return;
+    }
+    if(code==="0E5"){
+      vol.perish=vol.perish||3; ovol.perish=ovol.perish||3;
+      await battleSay("¡Todos los que oyeron la canción caerán en 3 turnos!");
+      return;
+    }
+    if(code==="0E7"){ vol.destiny=true;
+      await battleSay(pokemonName(attacker)+" intenta llevarse al rival consigo.");
+      return; }
+    if(code==="0E6"){ vol.grudge=true;
+      await battleSay(pokemonName(attacker)+" guarda rencor.");
+      return; }
+    if(code==="0DA"){ vol.aquaRing=true;
+      await battleSay(pokemonName(attacker)+" se rodeó de un velo de agua.");
+      return; }
+    if(code==="0DB"){ vol.ingrain=true;
+      await battleSay(pokemonName(attacker)+" echó raíces.");
+      return; }
+    if(code==="0D7"){ vol.wish=2;
+      await battleSay(pokemonName(attacker)+" pidió un deseo.");
+      return; }
+    if(code==="111"){ ovol.futureSight={turns:2,damage:Math.floor(
+        attacker.maxHp/3)};
+      await battleSay(pokemonName(attacker)+" previó un ataque.");
+      return; }
+    if(code==="112"){
+      vol.stockpile=Math.min(3,(vol.stockpile||0)+1);
+      await changeStage(side,"def",1); await changeStage(side,"spd",1);
+      return;
+    }
+    if(code==="114"){
+      if(!vol.stockpile){ await battleSay("¡Pero no tuvo efecto!"); return; }
+      const healFrac=[0,0.25,0.5,1][vol.stockpile];
+      attacker.hp=Math.min(attacker.maxHp,
+        attacker.hp+Math.floor(attacker.maxHp*healFrac));
+      vol.stockpile=0; renderBattle();
+      await battleSay(pokemonName(attacker)+" recuperó salud.");
+      return;
+    }
+    if(code==="0BC"){ ovol.encore=3;
+      await battleSay(pokemonName(defender)+" recibió un bis.");
+      return; }
+    if(code==="0BA"){ ovol.taunt=3;
+      await battleSay(pokemonName(defender)+" cayó en la provocación.");
+      return; }
+    if(code==="0B9"){ ovol.disable=4;
+      await battleSay("El último movimiento de "+pokemonName(defender)+
+        " fue anulado.");
+      return; }
+    if(code==="0B7"){ ovol.torment=true;
+      await battleSay(pokemonName(defender)+" fue atormentado.");
+      return; }
+    if(code==="0BB"){ ovol.healBlock=5;
+      await battleSay(pokemonName(defender)+" no puede curarse.");
+      return; }
+    if(code==="004"){ ovol.yawn=2;
+      await battleSay(pokemonName(defender)+" empezó a bostezar…");
+      return; }
+    if(code==="016"){
+      if(attacker.gender&&defender.gender&&attacker.gender!==defender.gender&&
+         dAb!=="OBLIVIOUS"){
+        ovol.attract=true;
+        await battleSay(pokemonName(defender)+" se enamoró!");
+      }else await battleSay("¡Pero no tuvo efecto!");
+      return;
+    }
+    if(code==="10D"){ /* Maldición */
+      if(typesOf(attacker).includes("GHOST")){
+        attacker.hp=Math.max(0,attacker.hp-Math.floor(attacker.maxHp/2));
+        ovol.curse=true; renderBattle();
+        await battleSay(pokemonName(attacker)+" maldijo a "+
+          pokemonName(defender)+"!");
+      }else{
+        await changeStage(side,"atk",1);
+        await changeStage(side,"def",1);
+        await changeStage(side,"spe",-1);
+      }
+      return;
+    }
+    if(code==="10F"){
+      if(defender.status==="SLP"){ ovol.nightmare=true;
+        await battleSay(pokemonName(defender)+" tiene pesadillas.");
+      }else await battleSay("¡Pero no tuvo efecto!");
+      return;
+    }
+    if(code==="018"){
+      attacker.status=null; renderBattle();
+      await battleSay(pokemonName(attacker)+" se curó de su estado.");
+      return;
+    }
+    if(code==="019"){
+      for(const p of (side==="player"?G.ess.party:[defender])) p.status=null;
+      renderBattle();
+      await battleSay("¡El equipo se curó de sus estados!");
+      return;
+    }
+    if(code==="01A"){ vol.safeguard=5;
+      await battleSay("Un velo protege al equipo de "+pokemonName(attacker)+".");
+      return; }
+    if(code==="056"){ vol.mist=5;
+      await battleSay(pokemonName(attacker)+" se rodeó de niebla.");
+      return; }
+    if(code==="023"){ vol.focusEnergy=true;
+      await battleSay(pokemonName(attacker)+" se está concentrando.");
+      return; }
+    if(code==="0A6"){ vol.lockOn=2;
+      await battleSay(pokemonName(attacker)+" fijó el blanco.");
+      return; }
+    if(code==="0A7"||code==="0A8"){ ovol.foresight=true;
+      await battleSay(pokemonName(defender)+" fue identificado.");
+      return; }
+    if(code==="05B"){ vol.tailwind=4;
+      await battleSay("¡Un viento afín sopla tras "+pokemonName(attacker)+"!");
+      return; }
+    if(code==="11F"){ B.trickRoom=B.trickRoom?0:5;
+      await battleSay(B.trickRoom?"¡Las dimensiones se retorcieron!":
+        "Las dimensiones volvieron a la normalidad.");
+      return; }
+    if(code==="118"){ B.gravity=5;
+      await battleSay("¡La gravedad aumentó!");
+      return; }
+    if(code==="119"){ vol.magnetRise=5;
+      await battleSay(pokemonName(attacker)+" levita con electromagnetismo.");
+      return; }
+    if(code==="11A"){ ovol.telekinesis=3;
+      await battleSay(pokemonName(defender)+" flota en el aire.");
+      return; }
+    if(code==="052"||code==="053"||code==="054"||code==="055"){
+      if(code==="055") B.stages[side]={...B.stages[otherSide]};
+      else if(code==="052"){
+        for(const st of ["atk","spa"]){
+          const t=B.stages[side][st];
+          B.stages[side][st]=B.stages[otherSide][st];
+          B.stages[otherSide][st]=t;
+        }
+      }else if(code==="053"){
+        for(const st of ["def","spd"]){
+          const t=B.stages[side][st];
+          B.stages[side][st]=B.stages[otherSide][st];
+          B.stages[otherSide][st]=t;
+        }
+      }else{
+        const t=B.stages[side]; B.stages[side]=B.stages[otherSide];
+        B.stages[otherSide]=t;
+      }
+      await battleSay("¡Los cambios de estadísticas se intercambiaron!");
+      return;
+    }
+    if(code==="05A"){
+      const avg=Math.floor((attacker.hp+defender.hp)/2);
+      attacker.hp=Math.min(attacker.maxHp,avg);
+      defender.hp=Math.min(defender.maxHp,avg);
+      renderBattle();
+      await battleSay("¡Compartieron el dolor!");
+      return;
+    }
+    if(code==="03A"){
+      if(attacker.hp<=Math.floor(attacker.maxHp/2)){
+        await battleSay("¡Pero no tuvo efecto!"); return; }
+      attacker.hp-=Math.floor(attacker.maxHp/2);
+      B.stages[side].atk=6; renderBattle();
+      await battleSay(pokemonName(attacker)+" sacrificó PS y maximizó su Ataque!");
+      return;
+    }
+    if(code==="037"){
+      const stats=["atk","def","spa","spd","spe","acc","eva"];
+      await changeStage(side,stats[Math.floor(Math.random()*stats.length)],2);
+      return;
+    }
+    if(code==="0EB"||code==="0EA"){
+      if(code==="0EA"&&side==="player"){ vol.switchOut=true;
+        await battleSay(pokemonName(attacker)+" se teletransportó.");
+      }else if(side==="enemy"||B.kind==="wild"){
+        await battleSay(pokemonName(defender)+" fue expulsado del combate!");
+        vol.forceEnd=3;
+      }else await battleSay("¡Pero no tuvo efecto!");
+      return;
+    }
+    if(code==="0ED"){ vol.switchOut=true; vol.batonPass=true;
+      await battleSay(pokemonName(attacker)+" pasa el relevo.");
+      return; }
+    if(code==="0EF"){ ovol.trapped=true;
+      await battleSay(pokemonName(defender)+" ya no puede escapar.");
+      return; }
+    if(code==="0F8"){ ovol.embargo=5;
+      await battleSay(pokemonName(defender)+" no puede usar objetos.");
+      return; }
+    if(code==="0F9"){ B.magicRoom=5;
+      await battleSay("¡Los objetos dejaron de funcionar!");
+      return; }
+    if(code==="124"){ B.wonderRoom=5;
+      await battleSay("¡Defensa y Defensa Especial se intercambiaron!");
+      return; }
+    if(code==="0B8"){ ovol.imprison=true;
+      await battleSay(pokemonName(defender)+" fue sellado.");
+      return; }
+    if(code==="061"){
+      defender._types=["WATER"];
+      await battleSay(pokemonName(defender)+" se convirtió en tipo Agua.");
+      return;
+    }
+    if(code==="05E"){
+      const first=attacker.moves[0]&&moveData(attacker.moves[0].internal);
+      if(first){ attacker._types=[first.type];
+        await battleSay(pokemonName(attacker)+" cambió a tipo "+first.type+".");
+      }
+      return;
+    }
+    if(code==="063"||code==="064"||code==="068"){
+      defender.ability=code==="063"?"SIMPLE":code==="064"?"INSOMNIA":"";
+      await battleSay("La habilidad de "+pokemonName(defender)+" cambió.");
+      return;
+    }
+    if(code==="065"){
+      attacker.ability=abilityOf(defender);
+      await battleSay(pokemonName(attacker)+" copió la habilidad rival.");
+      return;
+    }
+    if(code==="067"){
+      const t=attacker.ability; attacker.ability=defender.ability;
+      defender.ability=t;
+      await battleSay("¡Intercambiaron habilidades!");
+      return;
+    }
+    if(code==="0E3"||code==="0E4"||code==="0E2"){
+      if(code==="0E2"){
+        await changeStage(otherSide,"atk",-2,side);
+        await changeStage(otherSide,"spa",-2,side);
+      }
+      attacker.hp=0; renderBattle();
+      await battleSay(pokemonName(attacker)+" se sacrificó por su equipo.");
+      return;
+    }
+    if(fx.heal||["0D5","0D6","0D8","0D9","CF5","182"].includes(code)){
+      if(ovol.healBlock>0){ await battleSay("¡Pero no tuvo efecto!"); return; }
+      let frac=fx.heal||0.5;
+      if(code==="0D8"){
+        frac=battleWeather()===5?2/3:
+          (battleWeather()===1||battleWeather()===4||battleWeather()===3)?0.25:0.5;
+      }
+      if(code==="CF5"&&battleWeather()===4) frac=2/3;
+      if(code==="182") frac=0.25;
+      if(attacker.hp>=attacker.maxHp&&frac<1){
+        await battleSay("¡Pero no tuvo efecto!"); return; }
+      attacker.hp=Math.min(attacker.maxHp,
+        attacker.hp+Math.floor(attacker.maxHp*frac));
+      if(code==="0D9"||fx.status){
+        attacker.status="SLP"; attacker.sleepTurns=2;
+      }
+      playSe("Heal"); renderBattle();
+      await battleSay(pokemonName(attacker)+" recuperó salud.");
+      return;
+    }
     const targetP=fx.target==="self"?attacker:defender;
     const targetSide=fx.target==="self"?side:otherSide;
-    if(fx.stat){
-      const before=B.stages[targetSide][fx.stat];
-      B.stages[targetSide][fx.stat]=clamp(before+fx.delta,-6,6);
-      if(B.stages[targetSide][fx.stat]!==before){
-        did=true;
-        const statNames={atk:"Ataque",def:"Defensa",spa:"Ataque Especial",
-          spd:"Defensa Especial",spe:"Velocidad",acc:"Precisión",eva:"Evasión"};
-        await battleSay("El "+statNames[fx.stat]+" de "+pokemonName(targetP)+
-          (fx.delta>0?" subió!":" bajó!"));
-      }
-    }
-    if(fx.stat2){
-      const before=B.stages[targetSide][fx.stat2];
-      B.stages[targetSide][fx.stat2]=clamp(before+fx.delta2,-6,6);
-      if(B.stages[targetSide][fx.stat2]!==before) did=true;
-    }
+    if(fx.stat) did=await changeStage(targetSide,fx.stat,fx.delta,
+      fx.target==="self"?null:side)||did;
+    if(fx.stat2) did=await changeStage(targetSide,fx.stat2,fx.delta2,
+      fx.target==="self"?null:side)||did;
     if(fx.status) did=await applyStatus(targetP,fx.status,targetSide)||did;
     if(fx.confusion) did=await applyStatus(defender,"CONF",otherSide)||did;
+    if(statusByCode[code]&&!fx.status)
+      did=await applyStatus(defender,statusByCode[code],otherSide)||did;
+    if(code==="040") did=await changeStage(otherSide,"spa",1,side)||did;
+    if(code==="041") did=await changeStage(otherSide,"atk",2,side)||did;
     if(!did) await battleSay("¡Pero no tuvo efecto!");
     return;
   }
-  /* Daño */
-  const eff=typeEffectiveness(md.type,defender);
+  /* --- Daño --- */
+  let eff=typeEffectiveness(md.type,defender);
+  if(code==="135"&&typesOf(defender).includes("WATER")) eff*=2;
+  if(ovol.foresight&&eff===0) eff=1;
+  if(dAb==="LEVITATE"&&md.type==="GROUND"&&!ovol.smackdown&&!B.gravity) eff=0;
+  if(dAb==="FLASHFIRE"&&md.type==="FIRE"){
+    ovol.flashFire=true;
+    await battleSay(pokemonName(defender)+" absorbió el fuego y se potenció!");
+    return;
+  }
+  if((dAb==="WATERABSORB"||dAb==="DRYSKIN")&&md.type==="WATER"){
+    defender.hp=Math.min(defender.maxHp,
+      defender.hp+Math.floor(defender.maxHp/4));
+    renderBattle();
+    await battleSay(pokemonName(defender)+" absorbió el agua y recuperó salud.");
+    return;
+  }
+  if((dAb==="VOLTABSORB"||dAb==="LIGHTNINGROD"||dAb==="MOTORDRIVE")&&
+     md.type==="ELECTRIC"){
+    if(dAb==="VOLTABSORB")
+      defender.hp=Math.min(defender.maxHp,
+        defender.hp+Math.floor(defender.maxHp/4));
+    renderBattle();
+    await battleSay(pokemonName(defender)+" absorbió la electricidad.");
+    if(dAb==="LIGHTNINGROD") await changeStage(otherSide,"spa",1);
+    if(dAb==="MOTORDRIVE") await changeStage(otherSide,"spe",1);
+    return;
+  }
+  if(dAb==="SAPSIPPER"&&md.type==="GRASS"){
+    await battleSay(pokemonName(defender)+" absorbió el ataque Planta.");
+    await changeStage(otherSide,"atk",1);
+    return;
+  }
+  if(dAb==="SOUNDPROOF"&&/b/.test(md.flags||"")){
+    await battleSay(pokemonName(defender)+" es inmune a los sonidos.");
+    return;
+  }
+  if(dAb==="BULLETPROOF"&&/f/.test(md.flags||"")){
+    await battleSay(pokemonName(defender)+" bloqueó el proyectil.");
+    return;
+  }
+  if(dAb==="WONDERGUARD"&&eff<=1){
+    await battleSay(pokemonName(defender)+" lo esquivó con Superguarda.");
+    return;
+  }
   if(eff===0){ await battleSay("No afecta a "+pokemonName(defender)+"…"); return; }
-  const physical=md.category==="Physical";
+  const physical=md.category==="Physical"||code==="175";
   let power=md.power;
-  if(fx.powerByHappiness==="low") power=Math.max(1,Math.floor((255-attacker.happiness)/2.5));
-  if(fx.powerByHappiness==="high") power=Math.max(1,Math.floor(attacker.happiness/2.5));
-  const atkStat=physical?"atk":"spa",defStat=physical?"def":"spd";
-  let atk=effectiveStat(attacker,atkStat,B.stages[side]);
-  let def=effectiveStat(defender,defStat,B.stages[otherSide]);
-  if(physical&&attacker.status==="BRN") atk=Math.floor(atk/2);
-  if(B.volatile[otherSide]["screen_"+defStat]>0) def=Math.floor(def*1.5);
-  const spA=speciesData(attacker.internal);
-  const stab=spA&&(spA.type1===md.type||spA.type2===md.type)?1.5:1;
-  const crit=Math.random()<1/16;
+  if(fx.powerByHappiness==="low"||code==="08A")
+    power=Math.max(1,Math.floor((255-(attacker.happiness||70))/2.5));
+  if(fx.powerByHappiness==="high"||code==="089")
+    power=Math.max(1,Math.floor((attacker.happiness||70)/2.5));
+  if(code==="08B") power=Math.max(1,Math.floor(150*attacker.hp/attacker.maxHp));
+  if(code==="08C") power=Math.max(1,Math.floor(120*defender.hp/defender.maxHp));
+  if(code==="098") power=attacker.hp<=attacker.maxHp/4?200:
+    attacker.hp<=attacker.maxHp/2?100:50;
+  if(code==="08E") power=20+20*Object.values(B.stages[side])
+    .reduce((a,v)=>a+Math.max(0,v),0);
+  if(code==="08F") power=60+20*Object.values(B.stages[otherSide])
+    .reduce((a,v)=>a+Math.max(0,v),0);
+  if(code==="097") power=[200,80,60,50,40][Math.min(4,
+    attacker.moves[moveIndex]?attacker.moves[moveIndex].pp:0)]||40;
+  if(code==="09A"||code==="09B"){
+    const w=(speciesData(defender.internal)||{}).weight||10;
+    power=w<10?20:w<25?40:w<50?60:w<100?80:w<200?100:120;
+  }
+  if(code==="08D"||code==="099"){
+    const aSpe=effectiveStat(attacker,"spe",B.stages[side]);
+    const dSpe=effectiveStat(defender,"spe",B.stages[otherSide]);
+    power=code==="08D"?clamp(Math.floor(25*dSpe/Math.max(1,aSpe))+1,1,150):
+      clamp(Math.floor(25*aSpe/Math.max(1,dSpe))+1,1,150);
+  }
+  if(code==="07B"&&defender.status==="PSN") power*=2;
+  if(code==="07C"&&defender.status==="PAR"){ power*=2; defender.status=null; }
+  if(code==="07D"&&defender.status==="SLP"){ power*=2; defender.status=null; }
+  if(code==="07E"&&attacker.status) power*=2;
+  if(code==="07F"&&defender.status) power*=2;
+  if(code==="080"&&defender.hp<=defender.maxHp/2) power*=2;
+  if(code==="086"&&!attacker.heldItem) power*=2;
+  if(code==="087"&&battleWeather()) power*=2;
+  if(code==="0F0"&&defender.heldItem) power=Math.floor(power*1.5);
+  if(code==="091"){ vol.furyCutter=Math.min(4,(vol.furyCutter||0)+1);
+    power=40*Math.pow(2,vol.furyCutter-1); }
+  if(code==="0D3"){ vol.rollout=Math.min(5,(vol.rollout||0)+1);
+    power=30*Math.pow(2,vol.rollout-1); }
+  if(code==="176"&&vol.movedFirst) power*=2;
+  if(aAb==="TECHNICIAN"&&power<=60) power=Math.floor(power*1.5);
+  if(aAb==="IRONFIST"&&/punch/i.test(md.internal)) power=Math.floor(power*1.2);
+  if(aAb==="STRONGJAW"&&/fang|bite|crunch/i.test(md.internal))
+    power=Math.floor(power*1.5);
+  if(aAb==="MEGALAUNCHER"&&/pulse/i.test(md.internal))
+    power=Math.floor(power*1.5);
+  if(aAb==="TOUGHCLAWS"&&physical) power=Math.floor(power*1.3);
+  if(aAb==="SHEERFORCE"&&md.effectChance) power=Math.floor(power*1.3);
+  if(aAb==="ANALYTIC"&&!vol.movedFirst) power=Math.floor(power*1.3);
+  if(aAb==="RIVALRY") power=Math.floor(power*
+    (attacker.gender&&attacker.gender===defender.gender?1.25:0.75));
+  if(vol.flashFire&&md.type==="FIRE") power=Math.floor(power*1.5);
+  if(vol.charge&&md.type==="ELECTRIC"){ power*=2; vol.charge=false; }
+  if(code==="021") vol.charge=true;
+  const atkStat=physical?"atk":"spa";
+  let defStat=physical?"def":"spd";
+  if(code==="122") defStat="def";
+  if(B.wonderRoom>0) defStat=defStat==="def"?"spd":"def";
+  let atk=effectiveStat(attacker,code==="121"?"atk":atkStat,
+    code==="121"?B.stages[otherSide]:B.stages[side]);
+  let def=effectiveStat(defender,defStat,
+    dAb==="UNAWARE"?freshStages():B.stages[otherSide]);
+  if(aAb==="HUGEPOWER"||aAb==="PUREPOWER") atk*=2;
+  if(aAb==="HUSTLE"&&physical) atk=Math.floor(atk*1.5);
+  if(aAb==="GUTS"&&attacker.status&&physical) atk=Math.floor(atk*1.5);
+  if(aAb==="FLAREBOOST"&&attacker.status==="BRN"&&!physical)
+    atk=Math.floor(atk*1.5);
+  if(aAb==="TOXICBOOST"&&attacker.status&&physical)
+    atk=Math.floor(atk*1.5);
+  if(aAb==="DEFEATIST"&&attacker.hp<=attacker.maxHp/2) atk=Math.floor(atk/2);
+  if(aAb==="SLOWSTART"&&(B.turn||0)<5) atk=Math.floor(atk/2);
+  if(dAb==="MARVELSCALE"&&defender.status&&defStat==="def")
+    def=Math.floor(def*1.5);
+  if(dAb==="FURCOAT"&&physical) def*=2;
+  if(dAb==="GRASSPELT"&&B.terrain==="GRASSY"&&defStat==="def")
+    def=Math.floor(def*1.5);
+  if(defender.heldItem==="EVIOLITE"&&
+     (speciesData(defender.internal)||{evolutions:[]}).evolutions.length)
+    def=Math.floor(def*1.5);
+  if(defender.heldItem==="ASSAULTVEST"&&defStat==="spd")
+    def=Math.floor(def*1.5);
+  if(physical&&attacker.status==="BRN"&&aAb!=="GUTS") atk=Math.floor(atk/2);
+  if(ovol["screen_"+defStat]>0&&aAb!=="INFILTRATOR")
+    def=Math.floor(def*1.5);
+  if(battleWeather()===4&&typesOf(defender).includes("ROCK")&&
+     defStat==="spd") def=Math.floor(def*1.5);
+  if(battleWeather()===3&&typesOf(defender).includes("ICE")&&
+     defStat==="def") def=Math.floor(def*1.5);
+  const stab=typesOf(attacker).includes(md.type)?
+    (aAb==="ADAPTABILITY"?2:1.5):1;
+  let critChance=vol.focusEnergy?0.25:1/16;
+  if(/highcrit|crit/i.test(md.internal)||code==="0A0") critChance=0.25;
+  if(attacker.heldItem==="RAZORCLAW"||attacker.heldItem==="SCOPECLENS")
+    critChance*=2;
+  if(aAb==="SUPERLUCK") critChance*=2;
+  const crit=Math.random()<critChance&&
+    dAb!=="BATTLEARMOR"&&dAb!=="SHELLARMOR";
   let weatherMult=1;
-  if(G.weather.type===1){ if(md.type==="WATER") weatherMult=1.5; if(md.type==="FIRE") weatherMult=0.5; }
-  if(G.weather.type===5){ if(md.type==="FIRE") weatherMult=1.5; if(md.type==="WATER") weatherMult=0.5; }
-  const hits=/DOUBLE|TWINEEDLE|BONEMERANG/.test(md.internal)?2:
-    /FURYSWIPES|FURYATTACK|PINMISSILE|SPIKECANNON|BARRAGE|COMETPUNCH|DOUBLESLAP/.test(md.internal)?
-    2+Math.floor(Math.random()*4):1;
+  const w=battleWeather();
+  if(w===1){ if(md.type==="WATER") weatherMult=1.5;
+    if(md.type==="FIRE") weatherMult=0.5; }
+  if(w===5){ if(md.type==="FIRE") weatherMult=1.5;
+    if(md.type==="WATER") weatherMult=0.5; }
+  if(B.terrain==="ELECTRIC"&&md.type==="ELECTRIC") weatherMult*=1.5;
+  if(B.terrain==="GRASSY"&&md.type==="GRASS") weatherMult*=1.5;
+  if(B.terrain==="PSYCHIC"&&md.type==="PSYCHIC") weatherMult*=1.5;
+  if(B.terrain==="MISTY"&&md.type==="DRAGON") weatherMult*=0.5;
+  let itemMult=1;
+  const typeBoosters={CHARCOAL:"FIRE",MYSTICWATER:"WATER",MIRACLESEED:"GRASS",
+    MAGNET:"ELECTRIC",NEVERMELTICE:"ICE",BLACKBELT:"FIGHTING",
+    POISONBARB:"POISON",SOFTSAND:"GROUND",SHARPBEAK:"FLYING",
+    TWISTEDSPOON:"PSYCHIC",SILVERPOWDER:"BUG",HARDSTONE:"ROCK",
+    SPELLTAG:"GHOST",DRAGONFANG:"DRAGON",BLACKGLASSES:"DARK",
+    METALCOAT:"STEEL",SILKSCARF:"NORMAL",FAIRYFEATHER:"FAIRY"};
+  if(typeBoosters[attacker.heldItem]===md.type) itemMult*=1.2;
+  if(attacker.heldItem==="LIFEORB") itemMult*=1.3;
+  if(attacker.heldItem==="EXPERTBELT"&&eff>1) itemMult*=1.2;
+  if(attacker.heldItem==="MUSCLEBAND"&&physical) itemMult*=1.1;
+  if(attacker.heldItem==="WISEGLASSES"&&!physical) itemMult*=1.1;
+  if(attacker.heldItem==="CHOICEBAND"&&physical) atk=Math.floor(atk*1.5);
+  if(attacker.heldItem==="CHOICESPECS"&&!physical) atk=Math.floor(atk*1.5);
+  if(dAb==="THICKFAT"&&(md.type==="FIRE"||md.type==="ICE")) itemMult*=0.5;
+  if(dAb==="HEATPROOF"&&md.type==="FIRE") itemMult*=0.5;
+  if(dAb==="DRYSKIN"&&md.type==="FIRE") itemMult*=1.25;
+  if((dAb==="FILTER"||dAb==="SOLIDROCK"||dAb==="PRISMARMOR")&&eff>1)
+    itemMult*=0.75;
+  if(dAb==="MULTISCALE"&&defender.hp>=defender.maxHp) itemMult*=0.5;
+  if(aAb==="TINTEDLENS"&&eff<1) itemMult*=2;
+  if(aAb==="SNIPER"&&crit) itemMult*=1.5;
+  const hits=code==="0BD"||code==="0BE"||code==="191"?2:
+    code==="0BF"?3:
+    code==="0C0"||code==="0C1"?(Math.random()<0.35?2:Math.random()<0.65?3:
+      Math.random()<0.85?4:5):1;
   let total=0;
+  const defenderWasFull=defender.hp>=defender.maxHp;
   for(let h=0;h<hits&&defender.hp>0;h++){
-    const base=Math.floor(Math.floor(Math.floor(2*attacker.level/5+2)*power*atk/def)/50)+2;
-    const dmg=Math.max(1,Math.floor(base*stab*eff*weatherMult*(crit?1.5:1)*
-      (0.85+Math.random()*0.15)));
+    let dmg;
+    if(code==="070"){ /* KO de un golpe */
+      dmg=defender.hp;
+    }else if(code==="06A") dmg=20;
+    else if(code==="06B") dmg=40;
+    else if(code==="06C") dmg=Math.max(1,Math.floor(defender.hp/2));
+    else if(code==="06D") dmg=attacker.level;
+    else if(code==="06E") dmg=Math.max(0,defender.hp-attacker.hp);
+    else if(code==="06F") dmg=Math.max(1,Math.floor(attacker.level*
+      (0.5+Math.random())));
+    else if(code==="071"||code==="072"||code==="073"){
+      dmg=Math.max(1,Math.floor((ovol.lastDamageTaken||10)*
+        (code==="073"?1.5:2)));
+    }else{
+      const base=Math.floor(Math.floor(Math.floor(2*attacker.level/5+2)*
+        power*atk/def)/50)+2;
+      dmg=Math.max(1,Math.floor(base*stab*eff*weatherMult*itemMult*
+        (crit?1.5:1)*(0.85+Math.random()*0.15)));
+    }
+    if(code==="0E9") dmg=Math.min(dmg,Math.max(0,defender.hp-1));
+    if(ovol.substitute>0&&aAb!=="INFILTRATOR"&&
+       !/b/.test(md.flags||"")){
+      ovol.substitute-=dmg;
+      if(ovol.substitute<=0){ ovol.substitute=0;
+        await battleSay("¡El sustituto de "+pokemonName(defender)+" se rompió!");
+      }
+      total+=dmg; renderBattle();
+      continue;
+    }
+    if(dAb==="STURDY"&&defenderWasFull&&dmg>=defender.hp){
+      dmg=defender.hp-1;
+      await battleSay(pokemonName(defender)+" aguantó con Robustez!");
+    }
+    if(defender.heldItem==="FOCUSSASH"&&defenderWasFull&&dmg>=defender.hp){
+      dmg=defender.hp-1; defender.heldItem=null;
+      await battleSay(pokemonName(defender)+" aguantó con su Banda Focus!");
+    }else if(defender.heldItem==="FOCUSBAND"&&dmg>=defender.hp&&
+             Math.random()<0.1){
+      dmg=defender.hp-1;
+      await battleSay(pokemonName(defender)+" aguantó con su Cinta Focus!");
+    }
+    if(ovol.endure&&dmg>=defender.hp) dmg=defender.hp-1;
     defender.hp=Math.max(0,defender.hp-dmg);
     total+=dmg;
     renderBattle();
     if(hits>1) await sleep(260);
   }
+  ovol.lastDamageTaken=total;
+  ovol.lastAttackerSide=side;
   playSe(eff>1?"Super effective":eff<1?"Not very effective":"Hit");
   if(crit) await battleSay("¡Golpe crítico!");
   if(hits>1) await battleSay("¡Golpeó "+hits+" veces!");
   if(eff>1) await battleSay("¡Es muy eficaz!");
   else if(eff<1) await battleSay("No es muy eficaz…");
+  if(attacker.heldItem==="LIFEORB"&&total>0&&aAb!=="MAGICGUARD"){
+    attacker.hp=Math.max(0,attacker.hp-Math.floor(attacker.maxHp/10));
+    renderBattle();
+  }
+  if(defender.heldItem==="ROCKYHELMET"&&physical&&total>0){
+    attacker.hp=Math.max(0,attacker.hp-Math.floor(attacker.maxHp/6));
+    await battleSay(pokemonName(attacker)+" se hirió con el Casco Dentado.");
+    renderBattle();
+  }
+  if(defender.heldItem==="WEAKNESSPOLICY"&&eff>1&&defender.hp>0){
+    defender.heldItem=null;
+    await changeStage(otherSide,"atk",2);
+    await changeStage(otherSide,"spa",2);
+  }
   /* Drenaje / retroceso */
-  if(/ABSORB|MEGADRAIN|GIGADRAIN|DRAINPUNCH|HORNLEECH|LEECHLIFE/.test(md.internal)){
-    const drain=Math.floor(total/2);
-    attacker.hp=Math.min(attacker.maxHp,attacker.hp+drain);
+  if(code==="0DD"||code==="14F"){
+    const drain=Math.floor(total*(code==="14F"?0.75:0.5));
+    if(ovol.healBlock>0||dAb==="LIQUIDOOZE"){
+      attacker.hp=Math.max(0,attacker.hp-drain);
+      await battleSay(pokemonName(attacker)+" absorbió algo dañino…");
+    }else{
+      attacker.hp=Math.min(attacker.maxHp,attacker.hp+drain);
+      await battleSay(pokemonName(attacker)+" absorbió salud.");
+    }
     renderBattle();
-    await battleSay(pokemonName(attacker)+" absorbió salud.");
   }
-  if(/TAKEDOWN|DOUBLEEDGE|SUBMISSION|VOLTTACKLE|FLAREBLITZ|BRAVEBIRD|WOODHAMMER|WILDCHARGE/.test(md.internal)||
-     md.internal==="STRUGGLE"){
-    const recoil=Math.max(1,Math.floor(total/4));
-    attacker.hp=Math.max(0,attacker.hp-recoil);
-    renderBattle();
-    await battleSay(pokemonName(attacker)+" se hirió con el retroceso.");
+  if(code==="0DE"){
+    if(defender.status==="SLP"){
+      attacker.hp=Math.min(attacker.maxHp,
+        attacker.hp+Math.floor(total/2));
+      await battleSay(pokemonName(attacker)+" absorbió el sueño.");
+      renderBattle();
+    }
   }
-  const st=moveEffectStatus(md);
-  if(st&&defender.hp>0&&Math.random()*100<(md.effectChance||0))
-    await applyStatus(defender,st,otherSide);
-  if(/FLINCH|HEADBUTT|BITE|STOMP|ROCKSLIDE|AIRSLASH|IRONHEAD|ZENHEADBUTT|FAKEOUT/.test(md.internal)&&
-     Math.random()<0.3) B.volatile[otherSide].flinch=true;
+  const recoilFrac=code==="0FA"?0.25:code==="0FB"?1/3:code==="0FC"?0.5:
+    code==="0FD"||code==="0FE"?1/3:code==="1CF"?0.5:0;
+  if(recoilFrac||md.internal==="STRUGGLE"){
+    const recoil=Math.max(1,Math.floor(total*(recoilFrac||0.25)));
+    if(aAb!=="ROCKHEAD"&&aAb!=="MAGICGUARD"){
+      attacker.hp=Math.max(0,attacker.hp-recoil);
+      renderBattle();
+      await battleSay(pokemonName(attacker)+" se hirió con el retroceso.");
+    }
+  }
+  if(code==="0E0"||code==="1CF"){
+    attacker.hp=0; renderBattle();
+    await battleSay(pokemonName(attacker)+" se debilitó con la explosión!");
+  }
+  if(code==="0E1"){
+    defender.hp=Math.min(defender.hp,attacker.hp);
+    attacker.hp=0; renderBattle();
+  }
+  /* Efectos secundarios por código */
+  if(defender.hp>0){
+    let chance=md.effectChance||0;
+    if(aAb==="SERENEGRACE") chance*=2;
+    if(aAb==="SHEERFORCE") chance=0;
+    if(statusByCode[code]&&chance&&Math.random()*100<chance)
+      await applyStatus(defender,statusByCode[code],otherSide);
+    else{
+      const st=moveEffectStatus(md);
+      if(st&&chance&&Math.random()*100<chance)
+        await applyStatus(defender,st,otherSide);
+    }
+    if(code==="017"&&Math.random()<0.2)
+      await applyStatus(defender,["BRN","PAR","FRZ"][Math.floor(Math.random()*3)],
+        otherSide);
+    if((code==="00F"||code==="010"||code==="011"||code==="012")&&
+       Math.random()*100<(md.effectChance||30)&&dAb!=="INNERFOCUS"&&
+       dAb!=="SHIELDDUST")
+      ovol.flinch=true;
+    if(statUp[code]&&md.category!=="Status"&&
+       Math.random()*100<(md.effectChance||100))
+      for(const [st,d] of statUp[code]) await changeStage(side,st,d);
+    if(statDown[code]&&md.category!=="Status"&&
+       Math.random()*100<(md.effectChance||100))
+      for(const [st,d] of statDown[code])
+        await changeStage(otherSide,st,d,side);
+    if(code==="03B"){ await changeStage(side,"atk",-1);
+      await changeStage(side,"def",-1); }
+    if(code==="03C"){ await changeStage(side,"def",-1);
+      await changeStage(side,"spd",-1); }
+    if(code==="03D"){ await changeStage(side,"def",-1);
+      await changeStage(side,"spd",-1); await changeStage(side,"spe",-1); }
+    if(code==="03E") await changeStage(side,"spe",-1);
+    if(code==="03F") await changeStage(side,"spa",-2);
+    if(code==="CF1") await changeStage(side,"def",-1);
+    if(code==="150"&&defender.hp<=0) await changeStage(side,"atk",3);
+    if(code==="0CF"||code==="0D0"){
+      ovol.trappedTurns=4+Math.floor(Math.random()*2);
+      await battleSay(pokemonName(defender)+" quedó atrapado!");
+    }
+    if(code==="0D2"){
+      vol.rampage=(vol.rampage||0)+1;
+      if(vol.rampage>=2+Math.floor(Math.random()*2)){
+        vol.rampage=0;
+        await applyStatus(attacker,"CONF",side);
+      }
+    }
+    if(code==="0F0"&&defender.heldItem){
+      await battleSay(pokemonName(defender)+" perdió su "+
+        ((itemData(defender.heldItem)||{}).name||"objeto")+"!");
+      defender.heldItem=null;
+    }
+    if((code==="0F1")&&!attacker.heldItem&&defender.heldItem){
+      attacker.heldItem=defender.heldItem; defender.heldItem=null;
+      await battleSay(pokemonName(attacker)+" robó el objeto rival!");
+    }
+    if(code==="0F2"){
+      const t=attacker.heldItem; attacker.heldItem=defender.heldItem;
+      defender.heldItem=t;
+      await battleSay("¡Intercambiaron objetos!");
+    }
+    if(code==="0F4"&&/BERRY$/.test(defender.heldItem||"")){
+      defender.heldItem=null;
+      attacker.hp=Math.min(attacker.maxHp,
+        attacker.hp+Math.floor(attacker.maxHp/4));
+      await battleSay(pokemonName(attacker)+" se comió la baya rival.");
+      renderBattle();
+    }
+    if(code==="0F5"&&/BERRY$/.test(defender.heldItem||"")){
+      defender.heldItem=null;
+      await battleSay("¡La baya de "+pokemonName(defender)+" se quemó!");
+    }
+    if(code==="10A"){
+      ovol.screen_def=0; ovol.screen_spd=0;
+    }
+    if(code==="110"){
+      if(B.hazards) B.hazards[side]={};
+      vol.leech=false; vol.trappedTurns=0;
+      await changeStage(side,"spe",1);
+    }
+    if(code==="049"){
+      if(B.hazards) B.hazards[otherSide]={};
+      ovol.screen_def=0; ovol.screen_spd=0;
+    }
+    if(code==="0EC"&&B.kind==="wild") vol.forceEnd=3;
+    if(code==="0EE"||code==="151") vol.switchOut=true;
+    if(code==="109"){
+      const coins=attacker.level*5;
+      if(G.ess) G.ess.coinsWon=(G.ess.coinsWon||0)+coins;
+      await battleSay("¡Monedas esparcidas por todas partes!");
+    }
+    if(code==="0C2") vol.recharge=true;
+    /* Contacto: habilidades y objetos del defensor */
+    if(physical&&total>0){
+      if(dAb==="STATIC"&&Math.random()<0.3)
+        await applyStatus(attacker,"PAR",side);
+      if(dAb==="FLAMEBODY"&&Math.random()<0.3)
+        await applyStatus(attacker,"BRN",side);
+      if(dAb==="POISONPOINT"&&Math.random()<0.3)
+        await applyStatus(attacker,"PSN",side);
+      if(dAb==="CUTECHARM"&&Math.random()<0.3&&attacker.gender&&
+         defender.gender&&attacker.gender!==defender.gender)
+        vol.attract=true;
+      if(dAb==="ROUGHKIN"||dAb==="IRONBARBS"){
+        attacker.hp=Math.max(0,attacker.hp-Math.floor(attacker.maxHp/8));
+        await battleSay(pokemonName(attacker)+" se hirió con la piel áspera.");
+        renderBattle();
+      }
+      if(dAb==="AFTERMATH"&&defender.hp<=0){
+        attacker.hp=Math.max(0,attacker.hp-Math.floor(attacker.maxHp/4));
+        await battleSay(pokemonName(attacker)+" sufrió la explosión final.");
+        renderBattle();
+      }
+      if(dAb==="MUMMY") attacker.ability="MUMMY";
+    }
+    if(dAb==="COLORCHANGE"&&total>0) defender._types=[md.type];
+    if(dAb==="WEAKARMOR"&&physical&&total>0){
+      await changeStage(otherSide,"def",-1,side);
+      await changeStage(otherSide,"spe",2);
+    }
+    if(dAb==="CURSEDBODY"&&Math.random()<0.3) vol.disable=4;
+    if(dAb==="GALEWINGS"||aAb==="PRANKSTER"){}
+    await checkHeldBerry(defender,otherSide);
+    await checkHeldBerry(attacker,side);
+  }
 }
 function enemyChooseMove(){
   const B=G.battle,p=B.enemy;
@@ -7825,38 +9711,171 @@ function enemyChooseMove(){
   return best.i;
 }
 async function battleEndTurnEffects(){
-  const B=G.battle;
+  const B=G.battle; if(!B) return;
+  const w=battleWeather();
   for(const side of ["player","enemy"]){
     const p=side==="player"?B.player:B.enemy;
+    const other=side==="player"?B.enemy:B.player;
+    const vol=B.volatile[side];
     if(!p||p.hp<=0) continue;
+    const ab=abilityOf(p,other),types=typesOf(p);
+    if(vol.yawn>0){
+      vol.yawn--;
+      if(vol.yawn===0) await applyStatus(p,"SLP",side);
+    }
     if(p.status==="PSN"||p.status==="BRN"){
-      const dmg=Math.max(1,Math.floor(p.maxHp/8));
-      p.hp=Math.max(0,p.hp-dmg); renderBattle();
-      await battleSay(pokemonName(p)+(p.status==="PSN"?" sufre el veneno.":" sufre la quemadura."));
+      if(ab==="POISONHEAL"&&p.status==="PSN"){
+        p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/8));
+        renderBattle();
+      }else if(ab!=="MAGICGUARD"){
+        const dmg=Math.max(1,Math.floor(p.maxHp/(p.status==="BRN"?16:8)));
+        p.hp=Math.max(0,p.hp-dmg); renderBattle();
+        await battleSay(pokemonName(p)+(p.status==="PSN"?" sufre el veneno.":" sufre la quemadura."));
+      }
     }else if(p.status==="TOX"){
       p.toxicCounter=(p.toxicCounter||1);
-      const dmg=Math.max(1,Math.floor(p.maxHp*p.toxicCounter/16));
+      if(ab==="POISONHEAL"){
+        p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/8));
+      }else if(ab!=="MAGICGUARD"){
+        const dmg=Math.max(1,Math.floor(p.maxHp*p.toxicCounter/16));
+        p.hp=Math.max(0,p.hp-dmg);
+        await battleSay(pokemonName(p)+" sufre el veneno grave.");
+      }
       p.toxicCounter++;
-      p.hp=Math.max(0,p.hp-dmg); renderBattle();
-      await battleSay(pokemonName(p)+" sufre el veneno grave.");
+      renderBattle();
     }
-    if(B.volatile[side].leech&&p.hp>0){
+    if(p.status==="SLP"&&vol.nightmare&&p.hp>0){
+      p.hp=Math.max(0,p.hp-Math.floor(p.maxHp/4));
+      renderBattle();
+      await battleSay(pokemonName(p)+" sufre pesadillas.");
+    }
+    if(vol.curse&&p.hp>0&&ab!=="MAGICGUARD"){
+      p.hp=Math.max(0,p.hp-Math.floor(p.maxHp/4));
+      renderBattle();
+      await battleSay(pokemonName(p)+" sufre la maldición.");
+    }
+    if(vol.leech&&p.hp>0){
       const dmg=Math.max(1,Math.floor(p.maxHp/8));
       p.hp=Math.max(0,p.hp-dmg);
-      const other=side==="player"?B.enemy:B.player;
-      if(other&&other.hp>0) other.hp=Math.min(other.maxHp,other.hp+dmg);
+      if(other&&other.hp>0&&abilityOf(other)!=="LIQUIDOOZE")
+        other.hp=Math.min(other.maxHp,other.hp+dmg);
       renderBattle();
       await battleSay("Las semillas drenan a "+pokemonName(p)+".");
     }
-    if(p.heldItem==="LEFTOVERS"&&p.hp>0&&p.hp<p.maxHp){
-      p.hp=Math.min(p.maxHp,p.hp+Math.max(1,Math.floor(p.maxHp/16)));
-      renderBattle();
+    if(vol.trappedTurns>0&&p.hp>0){
+      vol.trappedTurns--;
+      const dmg=Math.max(1,Math.floor(p.maxHp/8));
+      p.hp=Math.max(0,p.hp-dmg); renderBattle();
+      await battleSay(pokemonName(p)+" sufre por estar atrapado.");
     }
-    for(const k of Object.keys(B.volatile[side]))
-      if(k.startsWith("screen_")&&B.volatile[side][k]>0) B.volatile[side][k]--;
-    B.volatile[side].protect=false;
-    B.volatile[side].flinch=false;
+    if(w===4&&p.hp>0&&ab!=="MAGICGUARD"&&
+       !types.some(t=>["ROCK","GROUND","STEEL"].includes(t))&&
+       !["SANDVEIL","SANDRUSH","SANDFORCE","OVERCOAT"].includes(ab)&&
+       p.heldItem!=="SAFETYGOGGLES"){
+      p.hp=Math.max(0,p.hp-Math.floor(p.maxHp/16));
+      renderBattle();
+      await battleSay("La tormenta de arena hiere a "+pokemonName(p)+".");
+    }
+    if(w===3&&p.hp>0&&ab!=="MAGICGUARD"&&!types.includes("ICE")&&
+       !["ICEBODY","SNOWCLOAK","OVERCOAT"].includes(ab)&&
+       p.heldItem!=="SAFETYGOGGLES"){
+      p.hp=Math.max(0,p.hp-Math.floor(p.maxHp/16));
+      renderBattle();
+      await battleSay("El granizo hiere a "+pokemonName(p)+".");
+    }
+    if(p.hp>0){
+      if(ab==="RAINDISH"&&w===1)
+        p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/16));
+      if(ab==="ICEBODY"&&w===3)
+        p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/16));
+      if(ab==="DRYSKIN"&&w===1)
+        p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/8));
+      if(ab==="DRYSKIN"&&w===5)
+        p.hp=Math.max(0,p.hp-Math.floor(p.maxHp/8));
+      if(ab==="SOLARPOWER"&&w===5)
+        p.hp=Math.max(0,p.hp-Math.floor(p.maxHp/8));
+      if(ab==="HYDRATION"&&w===1&&p.status) p.status=null;
+      if(ab==="SHEDSKIN"&&p.status&&Math.random()<0.3){
+        p.status=null;
+        await battleSay(pokemonName(p)+" mudó su piel y se curó.");
+      }
+      if(ab==="SPEEDBOOST") await changeStage(side,"spe",1);
+      if(ab==="MOODY"){
+        const stats=["atk","def","spa","spd","spe","acc","eva"];
+        await changeStage(side,stats[Math.floor(Math.random()*7)],2);
+        await changeStage(side,stats[Math.floor(Math.random()*7)],-1);
+      }
+      if(ab==="HARVEST"&&!p.heldItem&&vol.lastBerry&&Math.random()<0.5)
+        p.heldItem=vol.lastBerry;
+      if(ab==="PICKUP"&&!p.heldItem&&Math.random()<0.1&&
+         !(G.ess.nuzlocke&&G.ess.nuzlocke.rules.recogida)){
+        const items=["POTION","SUPERPOTION","FULLHEAL","REVIVE","RARECANDY",
+          "NUGGET","HEARTSCALE"];
+        const item=items[Math.floor(Math.random()*items.length)];
+        if(itemData(item)){
+          bagAdd(item,1);
+          await battleSay(pokemonName(p)+" recogió un "+
+            itemData(item).name+"!");
+        }
+      }
+      if(vol.aquaRing||vol.ingrain)
+        p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/16));
+      if(B.terrain==="GRASSY")
+        p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/16));
+      if(p.heldItem==="LEFTOVERS"&&p.hp<p.maxHp)
+        p.hp=Math.min(p.maxHp,p.hp+Math.max(1,Math.floor(p.maxHp/16)));
+      if(p.heldItem==="BLACKSLUDGE"){
+        if(types.includes("POISON"))
+          p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/16));
+        else p.hp=Math.max(0,p.hp-Math.floor(p.maxHp/8));
+      }
+      if(vol.wish>0){
+        vol.wish--;
+        if(vol.wish===0){
+          p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/2));
+          await battleSay("¡El deseo de "+pokemonName(p)+" se hizo realidad!");
+        }
+      }
+      if(vol.futureSight){
+        vol.futureSight.turns--;
+        if(vol.futureSight.turns<=0){
+          p.hp=Math.max(0,p.hp-vol.futureSight.damage);
+          vol.futureSight=null;
+          await battleSay("¡"+pokemonName(p)+" recibió el ataque previsto!");
+        }
+      }
+      if(vol.perish>0){
+        vol.perish--;
+        await battleSay(pokemonName(p)+": cuenta atrás "+vol.perish+"…");
+        if(vol.perish===0) p.hp=0;
+      }
+      renderBattle();
+      await checkHeldBerry(p,side);
+    }
+    for(const k of Object.keys(vol))
+      if((k.startsWith("screen_")||["safeguard","mist","tailwind",
+          "encore","taunt","disable","healBlock","embargo","lockOn",
+          "magnetRise","telekinesis"].includes(k))&&vol[k]>0) vol[k]--;
+    vol.protect=false;
+    vol.flinch=false;
+    vol.endure=false;
+    vol.movedFirst=false;
   }
+  if(B.weatherTurns>0){
+    B.weatherTurns--;
+    if(B.weatherTurns===0&&B.weather!=null){
+      B.weather=null;
+      await battleSay("El clima volvió a la normalidad.");
+    }
+  }
+  if(B.terrainTurns>0){
+    B.terrainTurns--;
+    if(B.terrainTurns===0) B.terrain=null;
+  }
+  if(B.trickRoom>0) B.trickRoom--;
+  if(B.gravity>0) B.gravity--;
+  if(B.magicRoom>0) B.magicRoom--;
+  if(B.wonderRoom>0) B.wonderRoom--;
 }
 async function gainExperience(defeated){
   const B=G.battle;
@@ -7894,6 +9913,32 @@ function spGrowth(p){
 }
 async function checkBattleFaints(){
   const B=G.battle;
+  /* Destino / Rencor del debilitado */
+  for(const side of ["player","enemy"]){
+    const p=side==="player"?B.player:B.enemy;
+    const otherSide=side==="player"?"enemy":"player";
+    const other=side==="player"?B.enemy:B.player;
+    if(p&&p.hp<=0&&other&&other.hp>0){
+      if(B.volatile[side].destiny){
+        B.volatile[side].destiny=false;
+        other.hp=0;
+        await battleSay("¡"+pokemonName(other)+" cayó por el destino de "+
+          pokemonName(p)+"!");
+      }
+      if(B.volatile[side].grudge&&B.volatile[otherSide].lastMove){
+        const mv=other.moves.find(m=>m.internal===
+          B.volatile[otherSide].lastMove);
+        if(mv) mv.pp=0;
+        B.volatile[side].grudge=false;
+      }
+    }
+  }
+  if(B.enemy.hp<=0&&B.player.hp>0){
+    const ab=abilityOf(B.player);
+    if(ab==="MOXIE") await changeStage("player","atk",1);
+    if(ab==="BEASTBOOST"||ab==="SOULHEART")
+      await changeStage("player","spa",1);
+  }
   if(B.enemy.hp<=0){
     await battleSay("¡"+pokemonName(B.enemy)+" se debilitó!");
     playCry(B.enemy);
@@ -7907,6 +9952,7 @@ async function checkBattleFaints(){
       await battleSay((B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
         pokemonName(B.enemy)+"!");
       playCry(B.enemy);
+      await battleSwitchIn("enemy");
       return "continue";
     }
     if(B.kind==="trainer"){
@@ -7922,6 +9968,18 @@ async function checkBattleFaints(){
   if(B.player.hp<=0){
     await battleSay("¡"+pokemonName(B.player)+" se debilitó!");
     playCry(B.player);
+    if(G.ess&&G.ess.nuzlocke&&G.ess.nuzlocke.rules.permadeath&&!B.player.dead){
+      B.player.dead=true;
+      await battleSay(pokemonName(B.player)+" ha muerto…");
+      if(G.ess.nuzlocke.rules.vidas){
+        G.ess.nuzlocke.lives=Math.max(0,(G.ess.nuzlocke.lives||10)-1);
+        await battleSay("Te quedan "+G.ess.nuzlocke.lives+" vidas.");
+        if(G.ess.nuzlocke.lives<=0){
+          await battleSay("Te has quedado sin vidas, tu Nuzlocke ha acabado aquí.");
+          G.ess.nuzlocke=null;
+        }
+      }
+    }
     refreshFollower();
     if(!ableParty().length){ await endBattle(2); return "ended"; }
     B.busy=false; B.view="forceSwitch"; B.sel=0;
@@ -7936,15 +9994,36 @@ async function battleTurn(playerAction){
   B.busy=true; B.view="msg"; B.turn++;
   renderBattle();
   const enemyMove=enemyChooseMove();
-  const playerPriority=playerAction.priority||0;
+  let playerPriority=playerAction.priority||0;
   const enemyMd=enemyMove>=0?moveData(B.enemy.moves[enemyMove].internal):null;
-  const enemyPriority=enemyMd?enemyMd.priority||0:0;
-  const playerSpeed=effectiveStat(B.player,"spe",B.stages.player);
-  const enemySpeed=effectiveStat(B.enemy,"spe",B.stages.enemy);
-  const playerFirst=playerPriority!==enemyPriority?playerPriority>enemyPriority:
+  let enemyPriority=enemyMd?enemyMd.priority||0:0;
+  const playerMd=playerAction.type==="move"&&playerAction.index>=0?
+    moveData(B.player.moves[playerAction.index].internal):null;
+  if(playerMd&&abilityOf(B.player)==="PRANKSTER"&&
+     playerMd.category==="Status") playerPriority++;
+  if(enemyMd&&abilityOf(B.enemy)==="PRANKSTER"&&
+     enemyMd.category==="Status") enemyPriority++;
+  if(playerMd&&abilityOf(B.player)==="GALEWINGS"&&
+     playerMd.type==="FLYING"&&B.player.hp===B.player.maxHp)
+    playerPriority++;
+  if(enemyMd&&abilityOf(B.enemy)==="GALEWINGS"&&
+     enemyMd.type==="FLYING"&&B.enemy.hp===B.enemy.maxHp)
+    enemyPriority++;
+  let playerSpeed=effectiveStat(B.player,"spe",B.stages.player);
+  let enemySpeed=effectiveStat(B.enemy,"spe",B.stages.enemy);
+  if(B.player.heldItem==="QUICKCLAW"&&Math.random()<0.2) playerSpeed*=10;
+  if(B.enemy.heldItem==="QUICKCLAW"&&Math.random()<0.2) enemySpeed*=10;
+  let playerFirst=playerPriority!==enemyPriority?playerPriority>enemyPriority:
     playerSpeed!==enemySpeed?playerSpeed>enemySpeed:Math.random()<0.5;
+  if(playerPriority===enemyPriority&&B.trickRoom>0) playerFirst=!playerFirst;
+  B.volatile.player.movedFirst=playerFirst;
+  B.volatile.enemy.movedFirst=!playerFirst;
   const doPlayer=async()=>{
     if(B.player.hp<=0||!G.battle) return;
+    if(playerAction.type==="move"&&B.volatile.player.flinch){
+      await battleSay(pokemonName(B.player)+" retrocedió y no pudo atacar!");
+      B.volatile.player.flinch=false; return;
+    }
     if(playerAction.type==="move")
       await battleAttack(B.player,B.enemy,playerAction.index,"player");
     else if(playerAction.type==="item") await playerAction.run();
@@ -7972,6 +10051,25 @@ async function battleTurn(playerAction){
   if(playerFirst){ await doPlayer(); if(G.battle&&B.enemy.hp>0) await doEnemy(); }
   else { await doEnemy(); if(G.battle&&B.player.hp>0) await doPlayer(); }
   if(!G.battle) return;
+  if(B.volatile.player.forceEnd||B.volatile.enemy.forceEnd){
+    await endBattle(B.kind==="wild"?3:0);
+    return;
+  }
+  if(B.volatile.player.switchOut&&B.player.hp>0&&
+     ableParty().some(p=>p!==B.player)){
+    const baton=B.volatile.player.batonPass;
+    const stages=baton?{...B.stages.player}:null;
+    const keepVol=baton?{leech:B.volatile.player.leech,
+      substitute:B.volatile.player.substitute}:null;
+    B.volatile.player.switchOut=false; B.volatile.player.batonPass=false;
+    B.busy=false; B.view="switch"; B.sel=0;
+    B.msg="Elige el Pokémon que entra.";
+    B.afterSwitch=()=>{ if(stages){ B.stages.player=stages;
+      Object.assign(B.volatile.player,keepVol); } };
+    renderBattle();
+    return;
+  }
+  B.volatile.player.switchOut=false;
   await battleEndTurnEffects();
   const result=await checkBattleFaints();
   if(result==="continue"&&G.battle){
@@ -7986,6 +10084,10 @@ function battleUseMove(index){
 async function battleSwitch(i){
   const B=G.battle;
   await battleTurn({type:"switch",priority:6,run:async()=>{
+    if(abilityOf(B.player)==="REGENERATOR"&&B.player.hp>0)
+      B.player.hp=Math.min(B.player.maxHp,
+        B.player.hp+Math.floor(B.player.maxHp/3));
+    if(abilityOf(B.player)==="NATURALCURE") B.player.status=null;
     await battleSay("¡Vuelve, "+pokemonName(B.player)+"!");
     B.player=G.ess.party[i];
     B.participants.add(i);
@@ -7993,6 +10095,7 @@ async function battleSwitch(i){
     renderBattle();
     await battleSay("¡Adelante, "+pokemonName(B.player)+"!");
     playCry(B.player);
+    await battleSwitchIn("player");
   }});
 }
 async function battleForceSwitch(i){
@@ -8004,6 +10107,8 @@ async function battleForceSwitch(i){
   renderBattle();
   await battleSay("¡Adelante, "+pokemonName(B.player)+"!");
   playCry(B.player);
+  await battleSwitchIn("player");
+  if(B.afterSwitch){ const f=B.afterSwitch; B.afterSwitch=null; f(); }
   B.busy=false; B.view="main"; B.sel=0; battlePrompt();
 }
 async function battleUseItem(internal){
@@ -8014,6 +10119,21 @@ async function battleUseItem(internal){
       B.msg="¡No puedes capturar el Pokémon de un entrenador!";
       B.view="main"; renderBattle(); return;
     }
+    /* Nuzlocke: solo el primer Pokémon de cada zona (y sin
+       repetidos si esa regla está activa). La bola se desvía. */
+    if(G.ess&&G.ess.nuzlocke){
+      const nz=G.ess.nuzlocke,cur=nz.maps[G.mapId];
+      if(nz.rules.captura&&cur!=null&&cur!==B.enemy.species){
+        B.msg=cur===-1?"¡Ya has capturado un Pokémon en esta zona!":
+          cur===-2?"¡Ya has derrotado un Pokémon en esta zona!":
+          "¡Tienes que capturar un Pokémon distinto en esta zona!";
+        B.view="main"; renderBattle(); return;
+      }
+      if(nz.rules.repetidos&&G.ess.caught.has(B.enemy.species)){
+        B.msg="¡Ya has capturado a este Pokémon anteriormente!";
+        B.view="main"; renderBattle(); return;
+      }
+    }
     B.busy=true; B.view="msg";
     bagRemove(internal,1);
     await battleSay((G.playerName||"")+" lanzó una "+it.name+"!");
@@ -8021,11 +10141,20 @@ async function battleUseItem(internal){
     if(caught){
       G.ess.caught.add(B.enemy.species);
       B.enemy.ball=internal;
+      if(G.ess.bugContest) G.ess.bugContest.caught=B.enemy;
+      if(G.ess.nuzlocke&&G.ess.nuzlocke.rules.captura)
+        G.ess.nuzlocke.maps[G.mapId]=-1;
       const toParty=G.ess.party.length<6;
       addPokemonToParty(B.enemy);
       await battleSay("¡Ya está! ¡"+pokemonName(B.enemy)+" fue capturado!");
       await battleSay(toParty?pokemonName(B.enemy)+" se unió al equipo.":
         pokemonName(B.enemy)+" fue enviado al PC.");
+      if(G.ess.nuzlocke&&G.ess.nuzlocke.rules.motes){
+        const nick=await showNameInput("",true);
+        if(nick) B.enemy.name=nick;
+      }
+      /* GAINEXPFORCAPTURE=true en los ajustes del juego. */
+      await gainExperience(B.enemy);
       await endBattle(4);
       return;
     }
@@ -9260,7 +11389,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,battleAccept,battleMoveSel,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
+window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,battleAccept,battleMoveSel,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
 </body>
 </html>
