@@ -317,6 +317,10 @@ button{min-height:40px;cursor:pointer}
 .battleAnimCanvas.back{z-index:1}
 .battleAnimCanvas.front{z-index:6}
 .battleMon{z-index:3}
+.battleShadow{position:absolute;z-index:2;image-rendering:pixelated;opacity:.55;pointer-events:none}
+.battleShadow.enemy{right:11%;top:40%;width:34%}
+.battleShadow.slotE0{right:29%;top:35%;width:20%}
+.battleShadow.slotE1{right:7%;top:41%;width:20%}
 .battleBox{z-index:4}
 @keyframes hailMove{from{background-position:0 0}to{background-position:-14px 64px}}
 .battleBox .hpbar>span{transition:width .55s ease}
@@ -1221,6 +1225,10 @@ function freshEssState(){
     party:[], bag:new Map(), money:3000,coins:0, badges:new Array(16).fill(false),
     pokedex:false, pokegear:false, runningShoes:false, bicycle:false,
     surfing:false, diving:false, seen:new Set(), caught:new Set(),
+    /* Pokédex como el original (ALWAYSSHOWALLFORMS=false):
+       formSeen[id]=[[formas macho],[formas hembra]] y
+       formLastSeen[id]=[género,forma] que enseñan lista e INFO. */
+    formSeen:{}, formLastSeen:{}, pokedexMode:0, pokedexIndex:0,
     healingSpot:null, quests:[], achievements:[], phone:[],
     follower:{active:false,visible:false,x:0,y:0,px:0,py:0,direction:2,
       moving:false,moveFromX:0,moveFromY:0,moveToX:0,moveToY:0,moveT:0,moveDur:.25,
@@ -2200,7 +2208,8 @@ async function loadPbs(vfs){
       compatibility:String(f.Compatibility||"").split(",").map(x=>x.trim()).filter(Boolean),
       wildItems:{common:f.WildItemCommon||"",uncommon:f.WildItemUncommon||"",
         rare:f.WildItemRare||""},
-      formNames:String(f.FormNames||"").split(",").map(x=>x.trim()).filter(Boolean),
+      formNames:(()=>{ const a=String(f.FormNames||"").split(",")
+        .map(x=>x.trim()); return a.some(Boolean)?a:[]; })(),
       hatchSteps:+f.StepsToHatch||+f.HatchSteps||5355};
     while(sp.baseStats.length<6) sp.baseStats.push(50);
     /* Alias usados por menú/batalla */
@@ -2566,9 +2575,80 @@ function healPokemon(p){
   for(const mv of p.moves) mv.pp=mv.maxPp;
 }
 function healAllPokemon(){ for(const p of G.ess.party) healPokemon(p); refreshFollower(); }
+
+/* ---- Registro de formas vistas (pbSeenForm del original) ---- */
+function ensureFormSeen(){
+  if(!G.ess) return;
+  if(!G.ess.formSeen||typeof G.ess.formSeen!=="object") G.ess.formSeen={};
+  if(!G.ess.formLastSeen||typeof G.ess.formLastSeen!=="object")
+    G.ess.formLastSeen={};
+}
+function registerSeenForm(p){
+  if(!G.ess||!p) return;
+  ensureFormSeen();
+  const sp=speciesData(p.internal||p.species);
+  const id=sp?sp.id:p.species;
+  if(!id||id<=0) return;
+  const gender=p.gender==="F"?1:0;
+  /* Sin FormNames en el PBS la forma registrada es siempre la 0,
+     como pbSeenForm; con FormNames se registra la forma real
+     (megaevolución, Alola, etc.). */
+  const form=sp&&sp.formNames&&sp.formNames.length?(p.form||0):0;
+  const rec=G.ess.formSeen[id]||(G.ess.formSeen[id]=[[],[]]);
+  if(!Array.isArray(rec[0])) rec[0]=[];
+  if(!Array.isArray(rec[1])) rec[1]=[];
+  if(!rec[gender].includes(form)) rec[gender].push(form);
+  /* formlastseen solo se fija la primera vez que se ve la especie;
+     luego lo cambia la página FORMAS al elegir otra forma. */
+  if(!G.ess.formLastSeen[id]) G.ess.formLastSeen[id]=[gender,form];
+}
+function registerSeenPokemon(p){
+  if(!G.ess||!p||p.egg) return;
+  const sp=speciesData(p.internal||p.species);
+  G.ess.seen.add(sp?sp.id:p.species);
+  registerSeenForm(p);
+}
+function registerOwnedPokemon(p){
+  if(!G.ess||!p) return;
+  const sp=speciesData(p.internal||p.species);
+  const id=sp?sp.id:p.species;
+  G.ess.seen.add(id); G.ess.caught.add(id);
+  if(!p.egg) registerSeenForm(p);
+}
+function dexFormSeen(id,gender,form){
+  ensureFormSeen();
+  const rec=G.ess&&G.ess.formSeen[id];
+  return !!(rec&&Array.isArray(rec[gender])&&rec[gender].includes(form));
+}
+function dexLastSeen(id){
+  ensureFormSeen();
+  const v=G.ess&&G.ess.formLastSeen[id];
+  return Array.isArray(v)?[v[0]===1?1:0,v[1]||0]:[0,0];
+}
+/* Partidas anteriores a este registro: se siembra desde el equipo,
+   las cajas y la guardería con su género/forma reales; para las
+   especies vistas sin registro se asume la forma 0 en ambos
+   géneros, para que FORMAS no quede vacía en partidas viejas.
+   Las especies vistas a partir de ahora se registran exactas. */
+function seedFormSeenFromState(){
+  if(!G.ess) return;
+  ensureFormSeen();
+  const owned=[];
+  for(const p of G.ess.party||[]) if(p&&!p.egg) owned.push(p);
+  for(const box of G.ess.pcBoxes||[])
+    for(const p of box||[]) if(p&&!p.egg) owned.push(p);
+  if(G.ess.daycare) for(const p of G.ess.daycare.slots||[])
+    if(p&&!p.egg) owned.push(p);
+  for(const p of owned) registerSeenForm(p);
+  for(const id of [...(G.ess.seen||[]),...(G.ess.caught||[])]){
+    if(G.ess.formSeen[id]) continue;
+    G.ess.formSeen[id]=[[0],[0]];
+    if(!G.ess.formLastSeen[id]) G.ess.formLastSeen[id]=[0,0];
+  }
+}
 function addPokemonToParty(p,opts){
   opts=opts||{};
-  G.ess.seen.add(p.species); G.ess.caught.add(p.species);
+  registerOwnedPokemon(p);
   if(G.ess.party.length<6){ G.ess.party.push(p); refreshFollower(); return "party"; }
   let box=G.ess.pcBoxes.find(b=>b.some(x=>!x));
   if(!box){ box=Array(30).fill(null); G.ess.pcBoxes.push(box); }
@@ -4913,7 +4993,6 @@ async function doAddToParty(src){
   const level=/^\d+$/.test(call.args[1]||"")?+call.args[1]:5;
   const p=makePokemon(sp.internal,level);
   addPokemonToParty(p);
-  G.ess.seen.add(sp.id); G.ess.caught.add(sp.id);
   await showMessage("¡"+(G.playerName||"")+" ha obtenido un "+sp.name+"!");
   refreshFollower(); updateHud();
   return true;
@@ -6443,7 +6522,7 @@ async function runScriptCommand(src,interp,eventId){
     const received=G.scriptVars.__tradePokemon;
     if(G.ess&&received&&G.ess.party[idx]){
       G.ess.party[idx]=received;
-      G.ess.seen.add(received.species); G.ess.caught.add(received.species);
+      registerOwnedPokemon(received);
       G.scriptVars.__tradePokemon=null;
       refreshFollower(); updateHud();
     }
@@ -6876,7 +6955,7 @@ async function runScriptCommand(src,interp,eventId){
         speciesData("PIDGEY");
       const received=makePokemon(sp.internal,given.level);
       G.ess.party[idx]=received;
-      G.ess.seen.add(sp.id); G.ess.caught.add(sp.id);
+      registerOwnedPokemon(received);
       playSe("Item get");
       await showMessage("¡Intercambio prodigioso!\nEntregaste a "+
         pokemonName(given)+" y recibiste a "+sp.name+" (Nv."+given.level+")!");
@@ -7637,7 +7716,7 @@ function onPlayerStepped(){
     p.eggSteps=Math.max(0,(p.eggSteps||0)-(warm?2:1));
     if(p.eggSteps===0){
       p.egg=false; p.hp=p.maxHp;
-      G.ess.seen.add(p.species); G.ess.caught.add(p.species);
+      registerOwnedPokemon(p);
       playSe("Item get");
       showMessage("¡El huevo ha eclosionado!\n¡Ha nacido "+pokemonName(p)+"!");
       refreshFollower();
@@ -8321,6 +8400,7 @@ async function applySnapshot(s){
        sin salida): descartarlo; al entrar en el mapa se recalcula. */
     if(G.ess.healingSpot&&!healingSpotValid(G.ess.healingSpot))
       G.ess.healingSpot=null;
+    if(G.pbs) seedFormSeenFromState();
   }
   closeMenu(); G.screen="game";
   $("titleMenu").classList.remove("show"); $("titleHint").classList.remove("show");
@@ -8401,6 +8481,17 @@ function picUrl(path){
   if(img&&img.src&&!img._placeholder) return img.src;
   if(!img) repaintMenuWhenLoaded(path);
   return "";
+}
+/* ¿Existe ese gráfico en el proyecto? Como pbResolveBitmap: mira
+   el índice de archivos sin cargarlo, para cadenas de reserva
+   (huella por forma, sprite hembra de una forma…). */
+function graphicPathExists(path){
+  if(!G.vfs) return false;
+  const entry=G.vfs.findByBasename(path,IMG_EXTS);
+  if(!entry) return false;
+  const folder=path.split("/").slice(0,-1).join("/").toLowerCase();
+  return entry.path.toLowerCase().includes(folder+"/")||
+    entry.path.toLowerCase().startsWith(folder);
 }
 function menuItemsHtml(st){
   let html="<div class='menuList' role='menu'>";
@@ -9459,39 +9550,82 @@ function dexAllSpecies(){
   if(!G.pbs) return [];
   return [...G.pbs.speciesById.values()].sort((a,b)=>a.id-b.id);
 }
-function dexListFor(order,filter){
-  let list=dexAllSpecies();
-  if(filter){
-    if(filter.type) list=list.filter(sp=>
-      sp.type1===filter.type||sp.type2===filter.type);
-    if(filter.name) list=list.filter(sp=>
-      filter.name.some(g=>sp.name.toUpperCase().startsWith(g)));
-    if(filter.color) list=list.filter(sp=>sp.color===filter.color);
-    if(filter.shape) list=list.filter(sp=>sp.shape===filter.shape);
-  }
-  const seen=id=>G.ess.seen.has(id)||G.ess.caught.has(id);
+const DEX_COLORS=[["Red","Rojo"],["Blue","Azul"],["Yellow","Amarillo"],
+  ["Green","Verde"],["Black","Negro"],["Brown","Marrón"],
+  ["Purple","Morado"],["Gray","Gris"],["White","Blanco"],["Pink","Rosa"]];
+const DEX_NAME_GROUPS=[null,["A","B","C"],["D","E","F"],["G","H","I"],
+  ["J","K","L"],["M","N","Ñ","O"],["P","Q","R"],["S","T","U"],
+  ["V","W","X"],["Y","Z"]];
+const DEX_ORDERS=["Modo numérico","Modo alfabético","Modo más pesado",
+  "Modo más ligero","Modo más alto","Modo más bajo"];
+function dexSortList(list,order){
   if(order===1) list.sort((a,b)=>a.name.localeCompare(b.name,"es")||a.id-b.id);
   else if(order===2) list.sort((a,b)=>b.weight-a.weight||a.id-b.id);
   else if(order===3) list.sort((a,b)=>a.weight-b.weight||a.id-b.id);
   else if(order===4) list.sort((a,b)=>b.height-a.height||a.id-b.id);
   else if(order===5) list.sort((a,b)=>a.height-b.height||a.id-b.id);
-  else{
-    /* Modo numérico: recorta los no vistos de ambos extremos, como
-       pbRefreshDexList; en medio salen como «NNN ----------». */
+  else list.sort((a,b)=>a.id-b.id);
+  return list;
+}
+/* Lista normal / Ordenamiento, como pbGetDexList+pbRefreshDexList:
+   numérico enseña huecos «----------» entre vistos (recortando los
+   extremos no vistos), alfabético solo vistos y peso/altura solo
+   propios. */
+function dexListFor(order){
+  let list=dexAllSpecies();
+  if(order===1) list=list.filter(sp=>dexSeen(sp.id));
+  else if(order>=2) list=list.filter(sp=>G.ess.caught.has(sp.id));
+  if(order===0){
     let a=0,b=list.length-1;
-    while(a<=b&&!seen(list[a].id)) a++;
-    while(b>=a&&!seen(list[b].id)) b--;
+    while(a<=b&&!dexSeen(list[a].id)) a++;
+    while(b>=a&&!dexSeen(list[b].id)) b--;
     list=list.slice(a,b+1);
   }
-  return list.map(sp=>sp.id);
+  return dexSortList(list,order).map(sp=>sp.id);
+}
+/* Búsqueda completa, como pbSearchDexList: Nombre y Color solo
+   entre vistos; Tipo 1/Tipo 2 solo entre propios (con los dos
+   tipos deben coincidir ambos, en cualquier orden; un Pokémon de
+   un solo tipo cuenta como si lo tuviera dos veces, como el
+   dexdata compilado); al final se quitan los no vistos y se ordena
+   según el modo elegido, con la misma elegibilidad que la lista. */
+function dexSearchList(params){
+  const order=params.order||0;
+  let list=dexAllSpecies();
+  if(order===1) list=list.filter(sp=>dexSeen(sp.id));
+  else if(order>=2) list=list.filter(sp=>G.ess.caught.has(sp.id));
+  if(params.name){
+    const group=DEX_NAME_GROUPS[params.name]||[];
+    list=list.filter(sp=>dexSeen(sp.id)&&
+      group.includes(sp.name.charAt(0).toUpperCase()));
+  }
+  if(params.color)
+    list=list.filter(sp=>dexSeen(sp.id)&&sp.color===params.color);
+  if(params.type1||params.type2){
+    list=list.filter(sp=>{
+      if(!G.ess.caught.has(sp.id)) return false;
+      const t1=sp.type1,t2=sp.type2||sp.type1;
+      if(params.type1&&params.type2)
+        return (params.type1===t1&&params.type2===t2)||
+          (params.type1===t2&&params.type2===t1);
+      const want=params.type1||params.type2;
+      return t1===want||t2===want;
+    });
+  }
+  list=list.filter(sp=>dexSeen(sp.id));
+  return dexSortList(list,order).map(sp=>sp.id);
 }
 function openPokedex(selId){
-  const list=dexListFor(0,null);
-  let sel=clamp(G._dexSel||0,0,Math.max(0,list.length-1));
+  seedFormSeenFromState();
+  const order=clamp(G.ess.pokedexMode||0,0,5);
+  const list=dexListFor(order);
+  let sel=clamp(G.ess.pokedexIndex!=null?G.ess.pokedexIndex:(G._dexSel||0),
+    0,Math.max(0,list.length-1));
   if(selId!=null){ const i=list.indexOf(selId); if(i>=0) sel=i; }
+  const last=list[sel]!=null?dexLastSeen(list[sel]):[0,0];
   setMenu("pokedex",[],"Pokédex",()=>openEssMenuRoot(),"",
     {kind:"dex",dex:{mode:"list",list,sel,top:0,page:1,advPage:1,
-      order:0,searchResults:false,formGender:0,form:0,
+      order,searchResults:false,formGender:last[0],form:last[1],
       formChoosing:false,formSel:0}});
   dexEnsureVisible(G.menuState);
 }
@@ -9522,8 +9656,9 @@ function dexHtml(st){
   const selSp=selId!=null?speciesData(selId):null;
   if(selSp&&dexSeen(selId)){
     html+=scrT(esc(selSp.name),118,36,2,SCR_GREY,SCR_GREYSH);
-    html+=scrSprite({internal:selSp.internal,species:selId,form:0,
-      gender:"",shiny:false},false,116,164);
+    const last=dexLastSeen(selId);
+    html+=scrSprite({internal:selSp.internal,species:selId,form:last[1],
+      gender:last[0]===1?"F":"M",shiny:false},false,116,164);
   }
   let seen=0,owned=0;
   for(const id of d.list){
@@ -9598,8 +9733,9 @@ function dexEntryHtml(st){
 function dexInfoHtml(st,sp){
   const owned=G.ess.caught.has(sp.id);
   let html=scrBg("Graphics/Pictures/pokedexEntry");
-  html+=scrSprite({internal:sp.internal,species:sp.id,form:0,
-    gender:"",shiny:false},false,104,134);
+  const last=dexLastSeen(sp.id);
+  html+=scrSprite({internal:sp.internal,species:sp.id,form:last[1],
+    gender:last[0]===1?"F":"M",shiny:false},false,104,134);
   if(owned)
     html+=scrImg("Graphics/Pictures/pokedexOwned",212,42,28,28);
   html+=scrT(String(sp.id).padStart(3,"0")+"  "+esc(sp.name),244,40,0,
@@ -9611,8 +9747,16 @@ function dexInfoHtml(st,sp){
     html+=typeChipHtml(types[0],296,118,true);
     if(types[1]&&types[1]!==types[0])
       html+=typeChipHtml(types[1],396,118,true);
-    const fp=picUrl("Graphics/Icons/Footprints/footprint"+
-      String(sp.id).padStart(3,"0"));
+    /* Huella de la forma vista (pbPokemonFootprintFile): primero
+       por forma y, si no hay, la de la especie. */
+    const fpBase="Graphics/Icons/Footprints/footprint";
+    const fpCandidates=[fpBase+sp.internal+"_"+last[1],
+      fpBase+String(sp.id).padStart(3,"0")+"_"+last[1],
+      fpBase+sp.internal,
+      fpBase+String(sp.id).padStart(3,"0")];
+    const fpPath=fpCandidates.find(c=>graphicPathExists(c))||
+      fpCandidates[fpCandidates.length-1];
+    const fp=picUrl(fpPath);
     if(fp) html+="<img class='scrImg' alt='' src='"+fp+
       "' style='left:"+PX(226)+";top:"+PY(136)+"'>";
     html+="<div class='scrTxt wrap' style='left:"+PX(42)+";top:"+PY(240)+
@@ -9660,29 +9804,63 @@ function dexAreaHtml(st,sp){
   html+=scrT("Nido de "+esc(sp.name),496,354,1,SCR_WHITE,"#000");
   return html;
 }
+/* Formas que enseña FORMAS: solo las vistas (formseen), como
+   pbGetAvailable con ALWAYSSHOWALLFORMS=false. Si la especie tiene
+   sprite hembra para esa forma se separan Macho/Hembra; si no, una
+   sola entrada con el nombre de la forma. Sin nombre de forma para
+   la 0 salen Macho/Hembra/Sin género según lo visto. */
+function dexFemaleSpriteExists(sp,form){
+  const base=String(sp.id).padStart(3,"0");
+  const suffix=form?"f_"+form:"f";
+  return graphicPathExists("Graphics/Battlers/"+sp.internal+suffix)||
+    graphicPathExists("Graphics/Battlers/"+base+suffix);
+}
 function dexFormsAvailable(sp){
-  const out=[];
+  if(typeof sp==="number") sp=dexAllSpecies().find(x=>x.id===sp);
+  if(!sp) return [];
+  seedFormSeenFromState();
   const names=sp.formNames&&sp.formNames.length?sp.formNames:[""];
   const rate=sp.genderRate||"";
-  const canM=!/(AlwaysFemale|Genderless)/i.test(rate);
-  const canF=!/(AlwaysMale|Genderless)/i.test(rate);
-  names.forEach((name,form)=>{
-    if(name){
-      if(canM&&canF){
-        out.push({label:name+" Macho",gender:0,form});
-        out.push({label:name+" Hembra",gender:1,form});
-      }else out.push({label:name,gender:canF?1:0,form});
-    }else{
-      if(canM&&canF){
-        out.push({label:"Macho",gender:0,form});
-        out.push({label:"Hembra",gender:1,form});
-      }else if(canF) out.push({label:"Hembra",gender:1,form});
-      else if(canM) out.push({label:"Macho",gender:0,form});
-      else out.push({label:names.length>1?"Forma única":"Sin género",
-        gender:0,form});
+  const alwaysMale=/AlwaysMale/i.test(rate);
+  const alwaysFemale=/AlwaysFemale/i.test(rate);
+  const genderless=/Genderless/i.test(rate);
+  const out=[];
+  const pushNamed=(name,form)=>{
+    for(let gender=0;gender<2;gender++){
+      if(!dexFormSeen(sp.id,gender,form)) continue;
+      if(dexFemaleSpriteExists(sp,form))
+        out.push({label:name+(gender?" Hembra":" Macho"),gender,form});
+      else{
+        out.push({label:name,gender:alwaysFemale?1:0,form});
+        break;
+      }
     }
-  });
+  };
+  if(names[0]) pushNamed(names[0],0);
+  else{
+    if(dexFormSeen(sp.id,0,0)&&!alwaysFemale&&!genderless)
+      out.push({label:"Macho",gender:0,form:0});
+    if(dexFormSeen(sp.id,1,0)&&!alwaysMale&&!genderless)
+      out.push({label:"Hembra",gender:1,form:0});
+    if(dexFormSeen(sp.id,0,0)&&genderless)
+      out.push({label:names.length>1?"Forma única":"Sin género",
+        gender:0,form:0});
+  }
+  for(let form=1;form<names.length;form++)
+    if(names[form]) pushNamed(names[form],form);
   return out;
+}
+function dexSyncFormFromLastSeen(st){
+  const d=st.dex,id=d.list[d.sel];
+  if(id==null) return;
+  const last=dexLastSeen(id);
+  d.formGender=last[0]; d.form=last[1];
+}
+function dexSaveFormLastSeen(st){
+  const d=st.dex,id=d.list[d.sel];
+  if(id==null) return;
+  ensureFormSeen();
+  G.ess.formLastSeen[id]=[d.formGender===1?1:0,d.form||0];
 }
 function dexFormsHtml(st,sp){
   const d=st.dex;
@@ -9839,12 +10017,19 @@ function dexAction(st,act){
   }
   if(act.startsWith("tab")&&d.mode==="entry"){
     const page=+act.slice(3);
-    if(page!==d.page){ d.page=page; d.advPage=1; d.formChoosing=false;
+    if(page!==d.page){
+      if(d.page===3) dexSaveFormLastSeen(st);
+      d.page=page; d.advPage=1; d.formChoosing=false;
+      if(page===3) dexSyncFormFromLastSeen(st);
       playSe("Choose"); renderMenu(); }
     return;
   }
   if(act.startsWith("form")&&d.formChoosing){
-    d.formSel=+act.slice(4); dexAccept(st); return;
+    d.formSel=+act.slice(4);
+    const sp=speciesData(d.list[d.sel]);
+    const cur=dexFormsAvailable(sp)[d.formSel];
+    if(cur){ d.formGender=cur.gender; d.form=cur.form; }
+    dexAccept(st); return;
   }
 }
 function dexMoveKey(st,delta){
@@ -9852,6 +10037,7 @@ function dexMoveKey(st,delta){
   if(d.formChoosing){
     const sp=speciesData(d.list[d.sel]);
     const n=dexFormsAvailable(sp).length;
+    if(!n) return;
     d.formSel=(d.formSel+delta+n)%n;
     const cur=dexFormsAvailable(sp)[d.formSel];
     d.formGender=cur.gender; d.form=cur.form;
@@ -9862,6 +10048,7 @@ function dexMoveKey(st,delta){
     if(!d.list.length) return;
     d.sel=clamp(d.sel+delta,0,d.list.length-1);
     G._dexSel=d.sel;
+    if(!d.searchResults) G.ess.pokedexIndex=d.sel;
     dexEnsureVisible(st);
     playSe("Choose"); renderMenu();
     return;
@@ -9874,7 +10061,10 @@ function dexMoveKey(st,delta){
     if(i<0||i>=d.list.length) return;
     if(dexSeen(d.list[i])) break;
   }
-  d.sel=i; G._dexSel=i; d.advPage=1; d.formGender=0; d.form=0;
+  if(d.page===3) dexSaveFormLastSeen(st);
+  d.sel=i; G._dexSel=i; d.advPage=1;
+  if(!d.searchResults) G.ess.pokedexIndex=i;
+  dexSyncFormFromLastSeen(st);
   dexEnsureVisible(st);
   playSe("Choose"); renderMenu();
   const sp=speciesData(d.list[i]);
@@ -9888,19 +10078,24 @@ function dexSideKey(st,dir){
   const max=advOn?4:3;
   const page=clamp(d.page+dir,1,max);
   if(page!==d.page){
+    if(d.page===3) dexSaveFormLastSeen(st);
     d.page=page; d.advPage=1;
+    if(page===3) dexSyncFormFromLastSeen(st);
     playSe("Choose"); renderMenu();
   }
 }
 function dexAccept(st){
   const d=st.dex;
   if(d.formChoosing){
-    d.formChoosing=false; playSe("Decision"); renderMenu(); return;
+    d.formChoosing=false; d._formOld=null;
+    dexSaveFormLastSeen(st);
+    playSe("Decision"); renderMenu(); return;
   }
   if(d.mode==="list"){
     const id=d.list[d.sel];
     if(id==null||!dexSeen(id)) return;
-    d.mode="entry"; d.page=1; d.advPage=1; d.formGender=0; d.form=0;
+    d.mode="entry"; d.page=1; d.advPage=1;
+    dexSyncFormFromLastSeen(st);
     playSe("Decision"); renderMenu();
     const sp=speciesData(id);
     if(sp) playCry({internal:sp.internal,species:id});
@@ -9909,8 +10104,12 @@ function dexAccept(st){
   if(d.page===3){
     const sp=speciesData(d.list[d.sel]);
     const avail=dexFormsAvailable(sp);
+    if(!avail.length) return;
     d.formSel=Math.max(0,avail.findIndex(a=>
       a.gender===d.formGender&&a.form===d.form));
+    const cur=avail[d.formSel];
+    d.formGender=cur.gender; d.form=cur.form;
+    d._formOld={gender:d.formGender,form:d.form,sel:d.formSel};
     d.formChoosing=true; playSe("Decision"); renderMenu();
   }else if(d.page===4){
     const sp=speciesData(d.list[d.sel]);
@@ -9923,68 +10122,113 @@ function dexAccept(st){
 function dexBack(st){
   const d=st.dex;
   if(d.formChoosing){
+    /* B en el selector restaura la forma anterior, como
+       pbChooseForm; no se queda la previsualizada. */
+    if(d._formOld){
+      d.formGender=d._formOld.gender; d.form=d._formOld.form;
+      d.formSel=d._formOld.sel; d._formOld=null;
+    }
     d.formChoosing=false; playSe("Cancel"); renderMenu(); return;
   }
   if(d.mode==="entry"){
+    if(d.page===3) dexSaveFormLastSeen(st);
     d.mode="list"; dexEnsureVisible(st);
     playSe("Cancel"); renderMenu(); return;
   }
   if(d.searchResults){
-    d.searchResults=false; d.order=0;
-    d.list=dexListFor(0,null);
-    d.sel=clamp(G._dexSel||0,0,Math.max(0,d.list.length-1));
+    /* pbCloseSearch: vuelve al modo numérico. */
+    d.searchResults=false; d.order=0; G.ess.pokedexMode=0;
+    d.list=dexListFor(0);
+    d.sel=clamp(G.ess.pokedexIndex||0,0,Math.max(0,d.list.length-1));
     d.top=0; dexEnsureVisible(st);
     playSe("Cancel"); renderMenu(); return;
   }
   playSe("Cancel");
   openEssMenuRoot();
 }
-function dexOpenSearch(st){
-  const orders=["Numérico","Alfabético","Más pesado","Más ligero",
-    "Más alto","Más bajo"];
-  const groups=[null,["A","B","C"],["D","E","F"],["G","H","I"],
-    ["J","K","L"],["M","N","Ñ","O"],["P","Q","R"],["S","T","U"],
-    ["V","W","X","Y","Z"]];
-  const groupNames=["Todos","ABC","DEF","GHI","JKL","MNÑO","PQR","STU",
-    "VWXYZ"];
-  const cur=st.dex._search||{order:0,type:null,name:0};
-  st.dex._search=cur;
-  const show=()=>{
-    const items=[
-      {label:"Orden: "+orders[cur.order],action:()=>{
-        cur.order=(cur.order+1)%orders.length; show(); }},
-      {label:"Tipo: "+(cur.type?typeName(cur.type):"Todos"),
-        action:()=>{
-          const types=[...G.pbs.types.values()]
-            .filter(t=>!t.pseudoType).sort((a,b)=>a.id-b.id);
-          const tItems=[{label:"Todos",action:()=>{cur.type=null;show();}}]
-            .concat(types.map(t=>({label:t.name,action:()=>{
-              cur.type=t.internal; show(); }})));
-          tItems.push({label:"Volver",action:show});
-          setMenu("dexsearchtype",tItems,"Buscar por tipo",show);
-        }},
-      {label:"Nombre: "+groupNames[cur.name],action:()=>{
-        cur.name=(cur.name+1)%groups.length; show(); }},
-      {label:"Buscar",action:()=>{
-        const d=st.dex;
-        d.order=cur.order;
-        d.list=dexListFor(cur.order,
-          {type:cur.type,name:groups[cur.name]});
-        d.searchResults=true; d.sel=0; d.top=0; d.mode="list";
-        setMenu("pokedex",[],"Pokédex",()=>openEssMenuRoot(),"",
-          {kind:"dex",dex:d});
-      }},
-      {label:"Cancelar",action:()=>{
-        setMenu("pokedex",[],"Pokédex",()=>openEssMenuRoot(),"",
-          {kind:"dex",dex:st.dex});
-      }},
-    ];
-    setMenu("dexsearch",items,"Modo de Búsqueda",()=>{
-      setMenu("pokedex",[],"Pokédex",()=>openEssMenuRoot(),"",
-        {kind:"dex",dex:st.dex});
-    });
+function dexOpenSearch(st,msg){
+  const d=st.dex;
+  const cur=d._search||{name:0,color:0,type1:null,type2:null,
+    order:0,sortOrder:G.ess.pokedexMode||0};
+  d._search=cur;
+  const backToDex=()=>setMenu("pokedex",[],"Pokédex",
+    ()=>openEssMenuRoot(),"",{kind:"dex",dex:d});
+  const choose=(title,options,current,apply)=>{
+    const items=options.map((label,i)=>({
+      label:(i===current?"✓ ":"")+label,
+      action:()=>{ apply(i); dexOpenSearch(st); }}));
+    items.push({label:"Volver",action:()=>dexOpenSearch(st)});
+    setMenu("dexsearchpick",items,title,()=>dexOpenSearch(st));
   };
-  show();
+  const typeOptions=()=>{
+    const types=[...G.pbs.types.values()]
+      .filter(t=>!t.pseudoType).sort((x,y)=>x.id-y.id);
+    return {labels:["Ninguno"].concat(types.map(t=>t.name)),
+      values:[null].concat(types.map(t=>t.internal))};
+  };
+  const nameLabel=cur.name?DEX_NAME_GROUPS[cur.name].join(""):"Sin especificar";
+  const colorLabel=cur.color?DEX_COLORS[cur.color-1][1]:"Sin especificar";
+  const items=[
+    {label:"Búsqueda",disabled:true,
+      sub:"Búsqueda según los parámetros seleccionados."},
+    {label:"Nombre: "+nameLabel,
+      sub:"Listar por primer letra del nombre. Solamente los vistos.",
+      action:()=>choose("Nombre",
+        ["Sin especificar"].concat(DEX_NAME_GROUPS.slice(1)
+          .map(g=>g.join(""))),cur.name,i=>{ cur.name=i; })},
+    {label:"Color: "+colorLabel,
+      sub:"Listar por color del cuerpo. Solamente los vistos.",
+      action:()=>choose("Color",
+        ["Sin especificar"].concat(DEX_COLORS.map(c=>c[1])),
+        cur.color,i=>{ cur.color=i; })},
+    {label:"Tipo 1: "+(cur.type1?typeName(cur.type1):"Ninguno"),
+      sub:"Listar por tipo. Solamente atrapados.",
+      action:()=>{ const t=typeOptions();
+        choose("Tipo 1",t.labels,t.values.indexOf(cur.type1),
+          i=>{ cur.type1=t.values[i]; }); }},
+    {label:"Tipo 2: "+(cur.type2?typeName(cur.type2):"Ninguno"),
+      sub:"Listar por tipo. Solamente atrapados.",
+      action:()=>{ const t=typeOptions();
+        choose("Tipo 2",t.labels,t.values.indexOf(cur.type2),
+          i=>{ cur.type2=t.values[i]; }); }},
+    {label:"Orden: "+DEX_ORDERS[cur.order],
+      sub:"Seleccionar el modo de listado.",
+      action:()=>choose("Orden",DEX_ORDERS,cur.order,
+        i=>{ cur.order=i; })},
+    {label:"Iniciar Búsqueda",sub:"Ejecutar búsqueda.",action:()=>{
+      const list=dexSearchList({name:cur.name,
+        color:cur.color?DEX_COLORS[cur.color-1][0]:null,
+        type1:cur.type1,type2:cur.type2,order:cur.order});
+      if(!list.length){
+        dexOpenSearch(st,"No se encontraron coincidencias.");
+        return;
+      }
+      /* pbSearchDexList deja el modo de la Pokédex en el orden
+         elegido; al salir de los resultados vuelve a numérico. */
+      G.ess.pokedexMode=cur.order;
+      d.order=cur.order; d.list=list; d.searchResults=true;
+      d.sel=0; d.top=0; d.mode="list"; d.page=1;
+      dexSyncFormFromLastSeen(st);
+      backToDex();
+    }},
+    {label:"Ordenamiento",disabled:true,
+      sub:"Opciones de listado de la Pokédex."},
+    {label:"Orden: "+DEX_ORDERS[cur.sortOrder],
+      sub:"Seleccionar el modo de listado.",
+      action:()=>choose("Orden",DEX_ORDERS,cur.sortOrder,
+        i=>{ cur.sortOrder=i; })},
+    {label:"Iniciar Ordenamiento",sub:"Ejecutar ordenamiento.",
+      action:()=>{
+        G.ess.pokedexMode=cur.sortOrder;
+        G.ess.pokedexIndex=0;
+        d.order=cur.sortOrder; d.list=dexListFor(cur.sortOrder);
+        d.searchResults=false; d.sel=0; d.top=0; d.mode="list";
+        dexSyncFormFromLastSeen(st);
+        backToDex();
+      }},
+    {label:"Cancelar",action:backToDex},
+  ];
+  setMenu("dexsearch",items,"Modo de Búsqueda",backToDex,msg||"");
 }
 function partyItemHtml(p){
   const sp=speciesData(p.internal||p.species);
@@ -10169,7 +10413,7 @@ function evolvePokemon(p,toInternal){
   p.internal=sp.internal; p.species=sp.id;
   const st=pokemonStats(p); p.maxHp=st.hp; p.hp=Math.min(p.maxHp,p.hp+Math.max(0,st.hp-(p._oldMaxHp||st.hp)));
   delete p._oldMaxHp;
-  if(G.ess){ G.ess.seen.add(sp.id); G.ess.caught.add(sp.id); }
+  if(G.ess) registerOwnedPokemon(p);
   refreshFollower();
   return from+" evolucionó a "+sp.name+"!";
 }
@@ -11529,6 +11773,11 @@ function megaFormFor(p,kind){
 }
 function applyMega(p,mega){
   p._mega=mega;
+  /* form= en el original registra la forma vista (mega, primigenia
+     y Ultra Burst incluidas), sea de quien sea. */
+  if(mega&&mega.form!=null)
+    registerSeenForm({species:p.species,internal:p.internal,
+      gender:p.gender,form:mega.form});
   const oldMax=p.maxHp;
   p.maxHp=pokemonStats(p).hp;
   p.hp=Math.min(p.maxHp,p.hp+(p.maxHp-oldMax));
@@ -11575,6 +11824,7 @@ async function setBattleForm(p,form,quiet){
   if(p._formRestore==null) p._formRestore=p.form||0;
   const oldMax=p.maxHp;
   p.form=form;
+  registerSeenForm(p);
   p.maxHp=pokemonStats(p).hp;
   p.hp=p.hp>0?clamp(p.hp+(p.maxHp-oldMax),1,p.maxHp):0;
   renderBattle();
@@ -11686,6 +11936,7 @@ async function battleSwitchIn(side){
   const otherSide=side==="player"?"enemy":"player";
   const foe=otherSide==="player"?B.player:B.enemy;
   if(!p||p.hp<=0) return;
+  registerSeenPokemon(p);
   /* Destello de variocolor al entrar, como pbSendOut. */
   if(p.shiny) await playCommonAnimation("Shiny",p,side);
   /* Reversión primigenia: automática al entrar, en ambos lados. */
@@ -11917,10 +12168,13 @@ function runBattle(cfg){
     for(const p of [...G.ess.party,...cfg.enemyParty]) p._faintHandled=false;
     G.battle=B;
     if(B.enemy){
-      G.ess.seen.add(B.enemy.species);
+      registerSeenPokemon(B.enemy);
       if(B.kind==="wild"&&G.switches[31]) B.enemy.shiny=true;
     }
-    if(B.double) for(const e of B.slots.enemy) if(e) G.ess.seen.add(e.species);
+    if(B.double){
+      for(const e of B.slots.enemy) if(e) registerSeenPokemon(e);
+      for(const q of B.slots.player) if(q) registerSeenPokemon(q);
+    }else if(B.player) registerSeenPokemon(B.player);
     const bgmName=B.trainerType&&B.trainerType.bgm?B.trainerType.bgm:
       (B.kind==="trainer"?"Battle trainer":"Battle wild");
     if(G.vfs&&G.vfs.getAny("Audio/BGM/"+bgmName,AUD_EXTS))
@@ -11978,6 +12232,22 @@ function battlePrompt(){
       pokemonName(B.slots.player[B.choiceSlot]||B.player)+"?":
     "¿Qué debe hacer "+pokemonName(B.player)+"?";
   renderBattle();
+  /* Bloqueado en Alboroto/Enfado/etc.: no hay elección, repite. */
+  if(!B.double&&!B.safari&&!B.busy&&B.view==="main"&&B.player.hp>0){
+    const locked=lockedMoveOf(B.player,B.volatile.player);
+    if(locked){
+      B.busy=true; B.view="msg";
+      const md=moveData(locked.internal);
+      B.msg=pokemonName(B.player)+" sigue con "+(md?md.name:locked.internal)+"…";
+      renderBattle();
+      setTimeout(()=>{
+        if(G.battle!==B) return;
+        B.busy=false;
+        battleTurn({type:"move",index:locked.index});
+      },650);
+      return;
+    }
+  }
   /* Palacio Batalla: el Pokémon elige solo su movimiento. */
   if(B.autoPlayer&&!B.busy&&B.player.hp>0){
     B.busy=true; B.view="msg";
@@ -12018,7 +12288,14 @@ function battleButtons(){
     {label:"Roca",action:()=>safariAction("rock")},
     {label:"Huir",action:()=>battleTryRun()},
   ];
-  if(B.view==="main") return [
+  if(B.view==="main"){
+    const locked=lockedMoveOf(B.player,B.volatile.player);
+    if(locked){
+      const md=moveData(locked.internal);
+      return [{label:"Luchar ("+(md?md.name:locked.internal)+")",
+        action:()=>battleUseMove(locked.index)}];
+    }
+    return [
     {label:"Luchar",action:()=>{ B.view="moves"; B.sel=0; renderBattle(); }},
     {label:B.arena?"Bolsa (no)":"Bolsa",disabled:!!B.arena,
       action:()=>{ B.view="bag"; B.sel=0; renderBattle(); }},
@@ -12026,12 +12303,15 @@ function battleButtons(){
       action:()=>{ B.view="party"; B.sel=0; renderBattle(); }},
     {label:B.canRun?"Huir":"Huir (no)",disabled:!B.canRun,
       action:()=>battleTryRun()},
-  ];
+    ];
+  }
   if(B.view==="moves"){
     const vol=B.volatile.player;
     const btns=B.player.moves.map((m,i)=>{
       const md=moveData(m.internal);
       let disabled=m.pp<=0;
+      const locked=lockedMoveOf(B.player,vol);
+      if(locked) disabled=m.internal!==locked.internal;
       if(vol.choiceLock&&m.internal!==vol.choiceLock) disabled=true;
       if(vol.encore>0&&vol.encoreMove&&m.internal!==vol.encoreMove)
         disabled=true;
@@ -12602,6 +12882,21 @@ async function playCommonAnimation(name,mon,side,targetMon,targetSide){
 }
 const WEATHER_COMMON={1:"Rain",3:"Hail",4:"Sandstorm",5:"Sunny",
   9:"HeavyRain",10:"HarshSun",11:"StrongWinds"};
+/* Sombra de batalla del original: solo el lado rival y solo si
+   la especie flota (metrics[2]>0, BattlerAltitude del PBS), con
+   el gráfico Graphics/Pictures/battleShadow del propio juego. */
+function battleShadowHtml(p,cls){
+  if(!p||p.hp<=0) return "";
+  const sp=speciesData(p.internal);
+  if(!sp||!(sp.battlerAltitude>0)) return "";
+  const img=cachedImage("Graphics/Pictures/battleShadow");
+  if(!img||!img.src||img._placeholder){
+    loadImageThen("Graphics/Pictures/battleShadow",
+      repaintBattleIfOpen);
+    return "";
+  }
+  return "<img class='battleShadow "+cls+"' alt='' src='"+img.src+"'>";
+}
 function renderBattle(){
   const B=G.battle,el=$("battleOverlay");
   if(!B){ el.classList.remove("show"); el.innerHTML=""; return; }
@@ -12636,7 +12931,9 @@ function renderBattle(){
       const img=battlerSpriteUrl(p,side==="player");
       const cls=(side==="enemy"?"slotE":"slotP")+i;
       const anim=(B._animMon===p)?battleAnimClass(side):"";
-      return panel(p,side,cls)+(img?"<img class='battleMon "+cls+anim+
+      return panel(p,side,cls)+
+        (side==="enemy"?battleShadowHtml(p,cls):"")+
+        (img?"<img class='battleMon "+cls+anim+
         "' data-side='"+side+"' data-slot='"+i+
         "' alt='"+esc(pokemonName(p))+"' src='"+img+"'>":"");
     };
@@ -12650,6 +12947,7 @@ function renderBattle(){
     fieldHtml="<canvas class='battleAnimCanvas back'></canvas>"+
     battleWeatherHtml()+
     panel(B.enemy,"enemy")+
+    battleShadowHtml(B.enemy,"enemy")+
     (eImg?"<img class='battleMon enemy"+battleAnimClass("enemy")+"' data-side='enemy' data-slot='0' alt='"+esc(pokemonName(B.enemy))+"' src='"+eImg+"'>":"")+
     (pImg?"<img class='battleMon player"+battleAnimClass("player")+"' data-side='player' data-slot='0' alt='"+esc(pokemonName(B.player))+"' src='"+pImg+"'>":"")+
     battleFxHtml()+
@@ -12849,8 +13147,22 @@ function abilityOf(p,foe){
   return own;
 }
 /* Sombratrampa / Trampa Arena / Imán impiden huir y cambiar. */
+function volatileOf(p){
+  const B=G.battle; if(!B||!p) return {};
+  if(B.double&&B.slotState&&B.slotState.has(p))
+    return B.slotState.get(p).volatile;
+  if(p===B.player) return B.volatile.player;
+  if(p===B.enemy) return B.volatile.enemy;
+  if(B.slotState&&B.slotState.has(p)) return B.slotState.get(p).volatile;
+  return {};
+}
 function isTrapped(p,foes){
-  if(!p||typesOf(p).includes("GHOST")) return false;
+  if(!p) return false;
+  const vol=volatileOf(p);
+  if(p.heldItem!=="SHEDSHELL"&&
+     (vol.trappedTurns>0||vol.trapped||vol.noRetreat||vol.ingrain))
+    return true;
+  if(typesOf(p).includes("GHOST")) return false;
   if(p.heldItem==="SMOKEBALL"||p.heldItem==="SHEDSHELL") return false;
   return (foes||[]).some(f=>{
     if(!f||f.hp<=0||f===p) return false;
@@ -12875,6 +13187,36 @@ function movePriority(p,md){
      "MEGADRAIN","LEECHLIFE","HORNLEECH","DRAININGKISS","PARABOLICCHARGE",
      "BITTERMALICE"].includes(md.internal)) pr+=3;
   return pr;
+}
+/* Movimientos que bloquean la elección (pbCanShowCommands=false):
+   Alboroto/Enfado/Danza Pétalo/Golpe (0D1/0D2), Desenrollar/Bola
+   Hielo (0D3), Venganza (0D4), carga de dos turnos y recarga de
+   Hiperrayo (0C2). vol.lockedMove={internal,code,remaining,uses,
+   startedTurn,target}; las repeticiones no gastan PP. */
+const TWO_TURN_CODES=["0C3","0C4","0C5","0C6","0C7","0C8","0C9",
+  "0CA","0CB","0CC","0CD","0CE","14D","14E","C04"];
+function lockedMoveOf(p,vol){
+  if(!p||!vol) return null;
+  if(vol.lockedMove){
+    const idx=p.moves.findIndex(m=>m.internal===vol.lockedMove.internal);
+    if(idx>=0) return {internal:vol.lockedMove.internal,index:idx,
+      code:vol.lockedMove.code};
+  }
+  if(vol.charging){
+    const idx=p.moves.findIndex(m=>m.internal===vol.charging.move);
+    if(idx>=0) return {internal:vol.charging.move,index:idx,code:"charge"};
+  }
+  if(vol.recharge){
+    const idx=Math.max(0,p.moves.findIndex(m=>m.internal===vol.lastMove));
+    return {internal:vol.lastMove,index:idx,code:"recharge"};
+  }
+  return null;
+}
+function cancelLockedMove(vol){
+  if(!vol) return;
+  vol.lockedMove=null; vol.uproar=0; vol.rampage=0; vol.rollout=0;
+  vol.bide=0; vol.bideDamage=0; vol.bideTarget=null;
+  vol.charging=null; vol.semiInvulnerable=false;
 }
 function battleWeather(){
   const B=G.battle;
@@ -13139,12 +13481,8 @@ async function applyStatus(p,status,side){
   if(ab==="WATERVEIL"&&status==="BRN") return false;
   if(ab==="WATERBUBBLE"&&status==="BRN") return false;
   if(ab==="COMATOSE") return false;
-  if(status==="SLP"&&activeBattlers().some(q=>{
-      const st=G.battle.slotState&&G.battle.slotState.has(q)?
-        slotStateOf(q).volatile:
-        (q===B.player?B.volatile.player:B.volatile.enemy);
-      return st&&st.uproar>0;
-    })) return false;
+  if(status==="SLP"&&ab!=="SOUNDPROOF"&&activeBattlers().some(q=>
+      volatileOf(q).uproar>0)) return false;
   if(ab==="PASTELVEIL"&&(status==="PSN"||status==="TOX")) return false;
   if(ab==="SWEETVEIL"&&status==="SLP") return false;
   if(ab==="FLOWERVEIL"&&types.includes("GRASS")) return false;
@@ -13388,16 +13726,69 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     functionCode:"002"}:
     moveData(attacker.moves[moveIndex].internal);
   if(!md) return;
+  vol.movedThisTurn=true;
+  /* Estados que impiden atacar */
+  if(attacker.status==="SLP"&&!["SNORE","SLEEPTALK"].includes(md.internal)){
+    /* Alboroto activo despierta al empezar el turno (salvo
+       Insonorización), como pbTryUseMove. */
+    const uproarActive=abilityOf(attacker)!=="SOUNDPROOF"&&
+      activeBattlers().some(q=>q!==attacker&&q.hp>0&&
+        volatileOf(q).uproar>0);
+    if(uproarActive){
+      attacker.status=null;
+      await battleSay("¡"+pokemonName(attacker)+
+        " se despertó por el Alboroto!");
+    }else{
+      attacker.sleepTurns=(attacker.sleepTurns||1)-1;
+      if(attacker.sleepTurns>0){
+        cancelLockedMove(vol);
+        await battleSay(pokemonName(attacker)+" está dormido…");
+        return;
+      }
+      attacker.status=null;
+      await battleSay(pokemonName(attacker)+" se despertó!");
+    }
+  }
+  if(attacker.status==="FRZ"){
+    if(Math.random()<0.2||md.type==="FIRE"){ attacker.status=null;
+      await battleSay(pokemonName(attacker)+" se descongeló!"); }
+    else { cancelLockedMove(vol); await battleSay(pokemonName(attacker)+" está congelado…"); return; }
+  }
+  if(attacker.status==="PAR"&&Math.random()<0.25){
+    cancelLockedMove(vol);
+    await battleSay(pokemonName(attacker)+" está paralizado y no puede moverse!");
+    return;
+  }
+  if(vol.attract&&Math.random()<0.5){
+    cancelLockedMove(vol);
+    await battleSay(pokemonName(attacker)+" está enamorado y no puede moverse!");
+    return;
+  }
+  if(vol.confusion>0){
+    vol.confusion--;
+    await battleSay(pokemonName(attacker)+" está confuso…");
+    if(Math.random()<1/3){
+      const dmg=Math.max(1,Math.floor(attacker.maxHp/8));
+      attacker.hp=Math.max(0,attacker.hp-dmg);
+      cancelLockedMove(vol);
+      await battleSay("¡Se hirió a sí mismo en su confusión!");
+      renderBattle();
+      return;
+    }
+    if(vol.confusion<=0)
+      await battleSay(pokemonName(attacker)+" ya no está confuso.");
+  }
   /* Recarga (Hiperrayo y similares) y turno de carga */
   if(vol.recharge){
     vol.recharge=false;
     await battleSay(pokemonName(attacker)+" debe recargar energía…");
     return;
   }
-  if(vol.charging&&vol.charging.move===md.internal){
+  const chargingRepeat=!!(vol.charging&&vol.charging.move===md.internal);
+  if(chargingRepeat){
     vol.charging=null;
-  }else if(["0C2","0C3","0C4","0C5","0C6","0C7","0C8","0C9","0CA","0CB",
-            "0CC","0CD","0CE","14D","14E","C04"].includes(md.functionCode)&&
+    vol.semiInvulnerable=false;
+  }else if(TWO_TURN_CODES.includes(md.functionCode)&&
            !(md.functionCode==="0C4"&&battleWeather()===5)&&
            attacker.heldItem!=="POWERHERB"){
     if(moveIndex>=0) attacker.moves[moveIndex].pp=
@@ -13410,23 +13801,23 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     await battleSay(pokemonName(attacker)+" se está preparando…");
     if(md.functionCode==="0C8") await changeStage(side,"def",1);
     return;
-  }else if(["0C2","0C3","0C4","0C5","0C6","0C7","0C8","0C9","0CA",
-            "0CB","0CC","0CD","0CE","14D","14E"]
-           .includes(md.functionCode)&&
+  }else if(TWO_TURN_CODES.includes(md.functionCode)&&
            attacker.heldItem==="POWERHERB"&&
            !(md.functionCode==="0C4"&&battleWeather()===5)){
     /* Hierba Única: el movimiento de carga se usa al momento. */
     attacker.heldItem=null;
     vol._powerHerbMsg=true;
   }
-  if(moveIndex>=0&&!(opts&&opts.noPp)){
+  const lockedRepeat=!!(vol.lockedMove&&
+    vol.lockedMove.internal===md.internal&&
+    vol.lockedMove.startedTurn<B.turn);
+  if(moveIndex>=0&&!(opts&&opts.noPp)&&!lockedRepeat&&!chargingRepeat){
     attacker.moves[moveIndex].pp=Math.max(0,attacker.moves[moveIndex].pp-1);
     if(abilityOf(defender,attacker)==="PRESSURE"&&md.functionCode!=="002")
       attacker.moves[moveIndex].pp=Math.max(0,attacker.moves[moveIndex].pp-1);
   }
   vol.lastMove=md.internal;
   vol.lastMoveType=md.type;
-  vol.movedThisTurn=true;
   if(!["0AA","0AB","0AC","149","14A","14B","14C","15B","184","0E8"]
       .includes(md.functionCode)) vol.protectStreak=0;
   if((md.functionCode==="012"||md.functionCode==="15A")&&
@@ -13455,38 +13846,6 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   }
   if(["CHOICEBAND","CHOICESPECS","CHOICESCARF"].includes(attacker.heldItem))
     vol.choiceLock=md.internal;
-  /* Estados que impiden atacar */
-  if(attacker.status==="SLP"&&!["SNORE","SLEEPTALK"].includes(md.internal)){
-    attacker.sleepTurns=(attacker.sleepTurns||1)-1;
-    if(attacker.sleepTurns>0){ await battleSay(pokemonName(attacker)+" está dormido…"); return; }
-    attacker.status=null; await battleSay(pokemonName(attacker)+" se despertó!");
-  }
-  if(attacker.status==="FRZ"){
-    if(Math.random()<0.2||md.type==="FIRE"){ attacker.status=null;
-      await battleSay(pokemonName(attacker)+" se descongeló!"); }
-    else { await battleSay(pokemonName(attacker)+" está congelado…"); return; }
-  }
-  if(attacker.status==="PAR"&&Math.random()<0.25){
-    await battleSay(pokemonName(attacker)+" está paralizado y no puede moverse!");
-    return;
-  }
-  if(vol.attract&&Math.random()<0.5){
-    await battleSay(pokemonName(attacker)+" está enamorado y no puede moverse!");
-    return;
-  }
-  if(vol.confusion>0){
-    vol.confusion--;
-    await battleSay(pokemonName(attacker)+" está confuso…");
-    if(Math.random()<1/3){
-      const dmg=Math.max(1,Math.floor(attacker.maxHp/8));
-      attacker.hp=Math.max(0,attacker.hp-dmg);
-      await battleSay("¡Se hirió a sí mismo en su confusión!");
-      renderBattle();
-      return;
-    }
-    if(vol.confusion<=0)
-      await battleSay(pokemonName(attacker)+" ya no está confuso.");
-  }
   const fx0=MOVE_STATUS[md.internal]||{};
   /* Animación original del movimiento si el juego la trae; si no,
      la simplificada por tipo durante el mensaje. La original se
@@ -13654,6 +14013,40 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   }
   vol.usedMoves=vol.usedMoves||new Set();
   vol.usedMoves.add(md.internal);
+  if(code==="0D4"){
+    if(origAnim) await playMoveAnimation(md,attacker,defender,side);
+    if(!vol.lockedMove){
+      vol.lockedMove={internal:md.internal,code,remaining:2,uses:1,
+        startedTurn:B.turn,target:defender};
+      vol.bide=2; vol.bideDamage=0; vol.bideTarget=null;
+      await battleSay("¡"+pokemonName(attacker)+" está juntando energía!");
+    }else if(vol.bide===2){
+      vol.bide=1; vol.lockedMove.remaining=1; vol.lockedMove.uses++;
+      await battleSay("¡"+pokemonName(attacker)+" está juntando energía!");
+    }else{
+      const dmg=(vol.bideDamage||0)*2;
+      const target=(vol.bideTarget&&vol.bideTarget.hp>0)?
+        vol.bideTarget:defender;
+      vol.lockedMove=null; vol.bide=0; vol.bideDamage=0;
+      vol.bideTarget=null;
+      await battleSay("¡"+pokemonName(attacker)+" liberó energía!");
+      if(dmg<=0||target.hp<=0){
+        await battleSay("¡Pero falló!");
+      }else{
+        if(B.double) bindPair(attacker,target,side);
+        const tvol=volatileOf(target);
+        let dealt=dmg;
+        if(tvol.endure&&dealt>=target.hp) dealt=target.hp-1;
+        target.hp=Math.max(0,target.hp-dealt);
+        setBattleAnim({kind:"hit",
+          side:side==="player"?"enemy":"player",type:"NORMAL"});
+        renderBattle();
+        await battleSay(pokemonName(target)+" perdió "+dealt+" PS.");
+        if(B.double) bindPair(attacker,defender,side);
+      }
+    }
+    return;
+  }
   /* Precisión */
   const neverMiss=code==="0A5"||ovol.lockOn>0||
     aAb==="NOGUARD"||dAb==="NOGUARD"||
@@ -13793,6 +14186,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       if(code==="177"){ attacker.hp=Math.max(1,attacker.hp-
         Math.floor(attacker.maxHp/3)); renderBattle(); }
       if(code==="183") vol.noRetreat=true;
+      if(code==="01E") vol.defenseCurl=true;
       if(code==="021"){ vol.charge=true;
         await battleSay(pokemonName(attacker)+" empezó a cargar energía."); }
       return;
@@ -14265,15 +14659,20 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
         }
       return;
     }
-    if(code==="CF0"){ /* Mandato: el aliado repite su movimiento */
-      const ally=allyOf(attacker);
-      if(!ally||!slotStateOf(ally).volatile.lastMove){
-        await battleSay("¡Pero no tuvo efecto!"); return; }
-      const idx=ally.moves.findIndex(m=>
-        m.internal===slotStateOf(ally).volatile.lastMove);
-      const foe=doubleAlive(otherSide)[0]||defender;
-      if(B.double) bindPair(ally,foe,side);
-      await battleAttack(ally,foe,idx,side,{noPp:true});
+    if(code==="CF0"){ /* Mandato: el objetivo repite su último
+       movimiento si es copiable (bandera e), como PokeBattle_Move_CF0 */
+      const dvol=volatileOf(defender);
+      const last=dvol.lastMove?moveData(dvol.lastMove):null;
+      if(defender.hp<=0||!last||!/e/.test(last.flags||"")){
+        await battleSay("¡El Mandato falló!"); return; }
+      const idx=defender.moves.findIndex(m=>m.internal===last.internal);
+      const defSide=sameSideBattlers(attacker,defender)?side:otherSide;
+      const foeSide=defSide==="player"?"enemy":"player";
+      const foe=(B.double?doubleAlive(foeSide)[0]:
+        (defSide==="player"?B.enemy:B.player))||defender;
+      const target=(last.target==="10"||last.target==="20")?defender:foe;
+      if(B.double) bindPair(defender,target,defSide);
+      await battleAttack(defender,target,idx,defSide,{noPp:true});
       if(B.double) bindPair(attacker,defender,side);
       return;
     }
@@ -14379,15 +14778,25 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       }else await battleSay("¡Pero no tuvo efecto!");
       return;
     }
-    if(code==="11D"){ /* Cede Paso */
-      const ally=allyOf(attacker);
-      if(ally) slotStateOf(ally).volatile.afterYou=true;
-      await battleSay(pokemonName(attacker)+" cede el paso a su aliado.");
-      return;
-    }
-    if(code==="11E"){ /* Último Lugar */
-      ovol.quash=true;
-      await battleSay(pokemonName(defender)+" se moverá el último.");
+    if(code==="11D"||code==="11E"){
+      /* Cede Paso / Último Lugar (11D/11E): fallan si el objetivo
+         ya se movió, no eligió movimiento o ya tiene el efecto. */
+      const dvol=volatileOf(defender);
+      const planned=B._plannedMove?B._plannedMove.get(defender):undefined;
+      const noChoice=B._plannedMove&&B._plannedMove.size>0&&!planned;
+      if(defender.hp<=0||dvol.movedThisTurn||noChoice||
+         (code==="11D"&&dvol.afterYou)||(code==="11E"&&dvol.quash)){
+        await battleSay("¡Pero falló!"); return;
+      }
+      if(code==="11D"){
+        dvol.afterYou=true; dvol.quash=false;
+        await battleSay("¡"+pokemonName(defender)+
+          " decidió aprovechar la oportunidad que le dió "+
+          pokemonName(attacker)+"!");
+      }else{
+        dvol.quash=true; dvol.afterYou=false;
+        await battleSay("¡"+pokemonName(defender)+" retrasó su turno!");
+      }
       return;
     }
     if(code==="120"){ /* Cambio Banda */
@@ -14424,9 +14833,15 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       await battleSay(pokemonName(target)+" recuperó salud.");
       return;
     }
-    if(code==="CF19"&&allyOf(attacker)===defender){
-      /* Bola de Polen sobre el aliado cura en vez de dañar; el
-         motor de dobles ya apunta al aliado si se elige. */
+    if(code==="CF19"&&sameSideBattlers(attacker,defender)){
+      /* Bola de Polen sobre un aliado cura el 50% en vez de dañar. */
+      if(defender.hp>=defender.maxHp){
+        await battleSay("¡Pero no tuvo efecto!"); return; }
+      defender.hp=Math.min(defender.maxHp,
+        defender.hp+Math.floor(defender.maxHp/2));
+      playSe("Heal"); renderBattle();
+      await battleSay(pokemonName(defender)+" recuperó salud.");
+      return;
     }
     if(fx.heal||["0D5","0D6","0D8","0D9","CF5","182"].includes(code)){
       if(ovol.healBlock>0){ await battleSay("¡Pero no tuvo efecto!"); return; }
@@ -14461,6 +14876,15 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     if(code==="040") did=await changeStage(otherSide,"spa",1,side)||did;
     if(code==="041") did=await changeStage(otherSide,"atk",2,side)||did;
     if(!did) await battleSay("¡Pero no tuvo efecto!");
+    return;
+  }
+  if(code==="CF19"&&sameSideBattlers(attacker,defender)){
+    if(defender.hp>=defender.maxHp){
+      await battleSay("¡Pero no tuvo efecto!"); return; }
+    defender.hp=Math.min(defender.maxHp,
+      defender.hp+Math.floor(defender.maxHp/2));
+    playSe("Heal"); renderBattle();
+    await battleSay(pokemonName(defender)+" recuperó salud.");
     return;
   }
   /* --- Daño --- */
@@ -14539,6 +14963,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   }
   if(eff===0){
     if(B.arena) arenaNote(attacker,"skill",-1);
+    if(code==="0D2"||code==="0D3") cancelLockedMove(vol);
     await battleSay("No afecta a "+pokemonName(defender)+"…"); return; }
   /* Arena: Habilidad suma si es supereficaz y resta si es poco
      eficaz. */
@@ -14585,8 +15010,12 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   if(code==="0F0"&&defender.heldItem) power=Math.floor(power*1.5);
   if(code==="091"){ vol.furyCutter=Math.min(4,(vol.furyCutter||0)+1);
     power=40*Math.pow(2,vol.furyCutter-1); }
-  if(code==="0D3"){ vol.rollout=Math.min(5,(vol.rollout||0)+1);
-    power=30*Math.pow(2,vol.rollout-1); }
+  if(code==="0D3"){
+    const uses=(vol.lockedMove&&vol.lockedMove.internal===md.internal)?
+      Math.min(5,vol.lockedMove.uses+1):1;
+    vol.rollout=uses;
+    power=30*Math.pow(2,uses-1+(vol.defenseCurl?1:0));
+  }
   if(code==="176"&&vol.movedFirst) power*=2;
   if(code==="113"){
     if(!vol.stockpile){ await battleSay("¡Pero no tuvo efecto!");
@@ -14600,8 +15029,8 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     await battleSay("¡Pero no tuvo efecto!");
     return;
   }
-  /* Desquite / Alud / Venganza: doble si le golpearon este turno. */
-  if(["081","0D4"].includes(code)&&vol.lastDamageTurn===B.turn)
+  /* Desquite / Alud: doble si le golpearon este turno. */
+  if(code==="081"&&vol.lastDamageTurn===B.turn)
     power*=2;
   /* Buena Baza: doble si el objetivo ya se movió. */
   if(code==="082"&&ovol.movedThisTurn) power*=2;
@@ -15047,6 +15476,10 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     renderBattle();
     await sleep(hits>1?300:460);
   }
+  if(ovol.bide>0&&total>0&&!hitSubstitute){
+    ovol.bideDamage=(ovol.bideDamage||0)+Math.min(total,defender.maxHp);
+    ovol.bideTarget=attacker;
+  }
   ovol.lastDamageTaken=total;
   ovol.lastDamageCat=md.category;
   ovol.lastDamageTurn=B.turn;
@@ -15145,6 +15578,53 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   }
   /* Objetos que se activan al recibir un golpe del tipo o la
      categoría adecuados (no contra el sustituto). */
+    if(code==="0D1"&&total>0){
+      if(!vol.lockedMove){
+        vol.lockedMove={internal:md.internal,code,remaining:2,uses:1,
+          startedTurn:B.turn,target:defender};
+        vol.uproar=3;
+        await battleSay("¡"+pokemonName(attacker)+" montó un Alboroto!");
+        for(const q of activeBattlers())
+          if(q.hp>0&&q.status==="SLP"&&abilityOf(q)!=="SOUNDPROOF"){
+            q.status=null;
+            await battleSay("¡"+pokemonName(q)+
+              " se despertó por el Alboroto!");
+          }
+      }else{
+        vol.lockedMove.uses++;
+        vol.lockedMove.target=defender;
+      }
+    }
+    if(code==="0D2"&&total>0){
+      if(!vol.lockedMove){
+        const totalUses=2+Math.floor(Math.random()*2);
+        vol.lockedMove={internal:md.internal,code,
+          remaining:totalUses-1,uses:1,startedTurn:B.turn,
+          target:defender};
+        vol.rampage=totalUses;
+      }else{
+        vol.lockedMove.uses++;
+        vol.lockedMove.remaining--;
+        vol.lockedMove.target=defender;
+        if(vol.lockedMove.remaining<=0){
+          vol.lockedMove=null; vol.rampage=0;
+          await applyStatus(attacker,"CONF",side);
+        }
+      }
+    }
+    if(code==="0D3"&&total>0){
+      if(!vol.lockedMove){
+        vol.lockedMove={internal:md.internal,code,remaining:4,uses:1,
+          startedTurn:B.turn,target:defender};
+      }else{
+        vol.lockedMove.uses++;
+        vol.lockedMove.remaining--;
+        vol.lockedMove.target=defender;
+        if(vol.lockedMove.remaining<=0){
+          vol.lockedMove=null; vol.rollout=0;
+        }
+      }
+    }
   if(total>0&&defender.hp>0&&!hitSubstitute){
     const onHit={ABSORBBULB:["WATER","spa"],CELLBATTERY:["ELECTRIC","atk"],
       SNOWBALL:["ICE","atk"],LUMINOUSMOSS:["WATER","spd"]};
@@ -15393,12 +15873,6 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     }
     /* Furia: Ataque +1 al recibir daño (se marca para el golpe). */
     if(code==="093") vol.rage=true;
-    if(code==="0D1"){
-      vol.uproar=3;
-      for(const p of activeBattlers())
-        if(p.status==="SLP"){ p.status=null;
-          await battleSay(pokemonName(p)+" se despertó con el alboroto!"); }
-    }
     if(code==="074"){
       const ally=allyOf(defender);
       if(ally&&ally.hp>0){
@@ -15421,15 +15895,14 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     }
     if(code==="150"&&defender.hp<=0) await changeStage(side,"atk",3);
     if(code==="0CF"||code==="0D0"){
-      ovol.trappedTurns=attacker.heldItem==="GRIPCLAW"?7:
-        4+Math.floor(Math.random()*2);
-      await battleSay(pokemonName(defender)+" quedó atrapado!");
-    }
-    if(code==="0D2"){
-      vol.rampage=(vol.rampage||0)+1;
-      if(vol.rampage>=2+Math.floor(Math.random()*2)){
-        vol.rampage=0;
-        await applyStatus(attacker,"CONF",side);
+      if(!(ovol.trappedTurns>0)){
+        ovol.trappedTurns=attacker.heldItem==="GRIPCLAW"?6:
+          5+Math.floor(Math.random()*2);
+        ovol.trapMove=md.name;
+        ovol.trapBy=attacker;
+        ovol.trapItem=attacker.heldItem;
+        await battleSay("¡"+pokemonName(defender)+" quedó atrapado por "+
+          md.name+"!");
       }
     }
     if(code==="0F0"&&defender.heldItem&&dAb!=="STICKYHOLD"&&
@@ -15481,7 +15954,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       if(G.ess) G.ess.coinsWon=(G.ess.coinsWon||0)+coins;
       await battleSay("¡Monedas esparcidas por todas partes!");
     }
-    if(code==="0C2") vol.recharge=true;
+    if(code==="0C2"&&total>0) vol.recharge=true;
     /* Contacto: habilidades y objetos del defensor (bandera a,
        no «físico»: Terremoto no toca y Hierba Lazo sí). */
     if(contact&&total>0&&attacker.heldItem!=="PROTECTIVEPADS"){
@@ -15599,6 +16072,8 @@ function estimateDamageRaw(attacker,defender,md){
 function enemyChooseMove(){
   const B=G.battle,p=B.enemy,foe=B.player;
   const volE=B.volatile.enemy,volP=B.volatile.player;
+  const locked=lockedMoveOf(p,volE);
+  if(locked) return locked.index;
   const usable=p.moves.map((m,i)=>({m,i})).filter(x=>x.m.pp>0&&
     !(volE.encore>0&&volE.encoreMove&&x.m.internal!==volE.encoreMove)&&
     !(volE.disable>0&&x.m.internal===volE.disableMove)&&
@@ -15682,6 +16157,9 @@ function enemyChooseMove(){
           "159":"PSYCHIC"}[code];
         score=B.terrain===want?1:34;
       }
+      if(code==="11D"||code==="11E")
+        score=B.double?44:2;
+      if(code==="CF0") score=B.double?40:2;
       if(volE.taunt>0) score=0.01;
       /* Bromista contra Siniestro no funciona. */
       if(abilityOf(p)==="PRANKSTER"&&typesOf(foe).includes("DARK")&&
@@ -15785,11 +16263,19 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
     }
     if(vol.trappedTurns>0&&p.hp>0){
       vol.trappedTurns--;
-      /* Banda Atadura del atrapador: 1/6 en vez de 1/8. */
-      const dmg=Math.max(1,Math.floor(p.maxHp/
-        (other&&other.heldItem==="BINDINGBAND"?6:8)));
-      p.hp=Math.max(0,p.hp-dmg); renderBattle();
-      await battleSay(pokemonName(p)+" sufre por estar atrapado.");
+      if(vol.trappedTurns<=0){
+        await battleSay("¡"+pokemonName(p)+" se liberó de "+
+          (vol.trapMove||"la trampa")+"!");
+        vol.trapMove=null; vol.trapBy=null; vol.trapItem=null;
+      }else{
+        /* Mecánicas antiguas: 1/16, o 1/8 con Banda Atadura del
+           atrapador. */
+        const dmg=Math.max(1,Math.floor(p.maxHp/
+          (vol.trapItem==="BINDINGBAND"?8:16)));
+        p.hp=Math.max(0,p.hp-dmg); renderBattle();
+        await battleSay(pokemonName(p)+" sufre por "+
+          (vol.trapMove||"estar atrapado")+".");
+      }
     }
     if(w===4&&p.hp>0&&ab!=="MAGICGUARD"&&
        !types.some(t=>["ROCK","GROUND","STEEL"].includes(t))&&
@@ -15912,6 +16398,24 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
           "encore","taunt","disable","healBlock","embargo","lockOn",
           "magnetRise","telekinesis","throatChop","luckyChant"]
           .includes(k))&&vol[k]>0) vol[k]--;
+    if(vol.uproar>0&&p.hp>0){
+      for(const q of activeBattlers()){
+        if(q.hp>0&&q.status==="SLP"&&abilityOf(q)!=="SOUNDPROOF"){
+          q.status=null;
+          await battleSay("¡"+pokemonName(q)+
+            " se despertó por el Alboroto!");
+        }
+      }
+      vol.uproar--;
+      if(vol.uproar<=0){
+        if(vol.lockedMove&&vol.lockedMove.code==="0D1")
+          vol.lockedMove=null;
+        await battleSay(pokemonName(p)+" se tranquilizó.");
+      }else
+        await battleSay("¡"+pokemonName(p)+" está montando un Alboroto!");
+    }
+    vol.afterYou=false;
+    vol.quash=false;
     vol.redirect=false;
     vol.electrify=false;
     vol.powder=false;
@@ -16081,7 +16585,7 @@ async function checkBattleFaints(){
     if(B.enemyIndex<B.enemyParty.length){
       B.enemy=B.enemyParty[B.enemyIndex];
       B.stages.enemy=freshStages(); B.volatile.enemy={};
-      G.ess.seen.add(B.enemy.species);
+      registerSeenPokemon(B.enemy);
       setBattleAnim({kind:"enter",side:"enemy"});
       renderBattle();
       await battleSay((B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
@@ -16169,6 +16673,8 @@ function doubleAlive(side){
   return B.slots[side].filter(p=>p&&p.hp>0);
 }
 function moveTargetKind(md){
+  if(md&&["11D","11E","CF0","CF19"].includes(md.functionCode))
+    return "any";
   /* Códigos de objetivo del PBS de Essentials. */
   const t=String(md&&md.target||"00");
   if(["04","08"].includes(t)) return "spread";   /* todos los rivales / todos menos el usuario */
@@ -16181,6 +16687,16 @@ function doubleChooseNext(){
   for(let i=0;i<2;i++){
     const p=B.slots.player[i];
     if(p&&p.hp>0&&!B.pendingActions[i]){
+      const vol=slotStateOf(p).volatile;
+      const locked=lockedMoveOf(p,vol);
+      if(locked){
+        const foe=doubleAlive("enemy")[0]||null;
+        const prev=(vol.lockedMove&&vol.lockedMove.target)||
+          vol.bideTarget||null;
+        B.pendingActions[i]={type:"move",index:locked.index,
+          target:(prev&&prev.hp>0)?prev:foe,mon:p};
+        continue;
+      }
       B.choiceSlot=i; B.view="main"; B.sel=0; battlePrompt();
       return;
     }
@@ -16214,7 +16730,15 @@ function doubleBattleButtons(){
     return btns;
   }
   if(!me) return [];
-  if(B.view==="main") return [
+  if(B.view==="main"){
+    const locked=lockedMoveOf(me,slotStateOf(me).volatile);
+    if(locked){
+      const md=moveData(locked.internal);
+      return [{label:"Luchar ("+(md?md.name:locked.internal)+")",
+        action:()=>doubleSetAction({type:"move",index:locked.index,
+          target:doubleAlive("enemy")[0]||null,mon:me})}];
+    }
+    return [
     {label:"Luchar",action:()=>{ B.view="moves"; B.sel=0; renderBattle(); }},
     {label:B.arena?"Bolsa (no)":"Bolsa",disabled:!!B.arena,
       action:()=>{ B.view="bag"; B.sel=0; renderBattle(); }},
@@ -16222,19 +16746,27 @@ function doubleBattleButtons(){
       action:()=>{ B.view="party"; B.sel=0; renderBattle(); }},
     {label:B.canRun?"Huir":"Huir (no)",disabled:!B.canRun,
       action:()=>doubleTryRun()},
-  ];
+    ];
+  }
   if(B.view==="moves"){
     const vol=slotStateOf(me).volatile;
     const btns=me.moves.map((m,i)=>{
       const md=moveData(m.internal);
       let disabled=m.pp<=0;
+      const locked=lockedMoveOf(me,vol);
+      if(locked) disabled=m.internal!==locked.internal;
       if(vol.choiceLock&&m.internal!==vol.choiceLock) disabled=true;
       if(vol.taunt>0&&md&&md.category==="Status") disabled=true;
       return {label:(md?md.name:m.internal)+"  PP "+m.pp+"/"+m.maxPp,
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",disabled,
         action:()=>{
           const foes=doubleAlive("enemy");
-          if(md&&moveTargetKind(md)==="foe"&&foes.length>1){
+          if(md&&moveTargetKind(md)==="any"){
+            B._pendingMove=i; B.view="target"; B.sel=0;
+            B.msg="¿Sobre quién debe usar "+pokemonName(me)+" "+
+              md.name+"?";
+            renderBattle();
+          }else if(md&&moveTargetKind(md)==="foe"&&foes.length>1){
             B._pendingMove=i; B.view="target"; B.sel=0;
             B.msg="¿A quién debe atacar "+pokemonName(me)+"?";
             renderBattle();
@@ -16260,12 +16792,25 @@ function doubleBattleButtons(){
     return btns;
   }
   if(B.view==="target"){
-    const btns=B.slots.enemy.map((e,i)=>({
+    const pendingMd=me.moves[B._pendingMove]?
+      moveData(me.moves[B._pendingMove].internal):null;
+    const anyTarget=pendingMd&&moveTargetKind(pendingMd)==="any";
+    const btns=[];
+    if(anyTarget){
+      const ally=B.slots.player.find(q=>q&&q!==me);
+      if(ally) btns.push({
+        label:pokemonName(ally)+"  Nv."+ally.level+"  (aliado)",
+        disabled:ally.hp<=0,
+        action:()=>doubleSetAction({type:"move",index:B._pendingMove,
+          target:ally,mon:me}),
+      });
+    }
+    for(const e of B.slots.enemy) btns.push({
       label:pokemonName(e)+"  Nv."+e.level,
       disabled:!e||e.hp<=0,
       action:()=>doubleSetAction({type:"move",index:B._pendingMove,
         target:e,mon:me}),
-    }));
+    });
     btns.push({label:"Volver",action:()=>{ B.view="moves"; B.sel=0; renderBattle(); }});
     return btns;
   }
@@ -16395,7 +16940,7 @@ async function doubleCheckFaints(){
       if(next){
         B.slots.enemy[i]=next; next._faintHandled=false;
         B.slotState.set(next,{stages:freshStages(),volatile:{}});
-        G.ess.seen.add(next.species);
+        registerSeenPokemon(next);
         bindPair(next,doubleAlive("player")[0]||next,"enemy");
         setBattleAnim({kind:"enter",side:"enemy"});
         renderBattle();
@@ -16478,7 +17023,7 @@ async function doubleProcessItemSwitches(){
     B.enemyQueue.push(e);
     B.slots.enemy[i]=next; next._faintHandled=false;
     B.slotState.set(next,{stages:freshStages(),volatile:{}});
-    G.ess.seen.add(next.species);
+    registerSeenPokemon(next);
     bindPair(next,doubleAlive("player")[0]||next,"enemy");
     setBattleAnim({kind:"enter",side:"enemy"});
     renderBattle();
@@ -16538,6 +17083,15 @@ async function doubleTurn(skipPlayerActions){
       }
     }else if(targets.length>1)
       target=targets[Math.floor(Math.random()*targets.length)];
+    if(md&&["11D","CF0"].includes(md.functionCode)){
+      const ally=B.slots.enemy.find(q=>q&&q!==e&&q.hp>0);
+      if(ally) target=ally;
+    }
+    if(md&&md.functionCode==="CF19"){
+      const ally=B.slots.enemy.find(q=>q&&q!==e&&q.hp>0&&
+        q.hp<q.maxHp/2);
+      if(ally) target=ally;
+    }
     actions.push({type:"move",side:"enemy",slot:i,index:moveIndex,
       target,mon:e});
   }
@@ -16549,9 +17103,6 @@ async function doubleTurn(skipPlayerActions){
   };
   const speedOf=a=>{
     if(abilityOf(a.mon)==="STALL") return -1;
-    const av=slotStateOf(a.mon).volatile;
-    if(av.quash){ av.quash=false; return -999; }
-    if(av.afterYou){ av.afterYou=false; return 9999; }
     let sp=effectiveStat(a.mon,"spe",slotStateOf(a.mon).stages);
     if(a.mon.heldItem==="QUICKCLAW"&&Math.random()<0.2) sp*=10;
     return sp;
@@ -16567,8 +17118,19 @@ async function doubleTurn(skipPlayerActions){
     (B.trickRoom>0?x._sp-y._sp:y._sp-x._sp)||Math.random()-0.5);
   B._actionOrder=new Map(actions.map((a,i)=>[a.mon,i]));
   let moveCount=0;
-  for(const a of actions){
+  const pending=actions.slice();
+  while(pending.length){
     if(!G.battle) return;
+    let pick=pending.findIndex(a=>a._pr>=6);
+    if(pick<0) pick=pending.findIndex(a=>a.type==="move"&&
+      a.mon.hp>0&&B.slots[a.side].includes(a.mon)&&
+      slotStateOf(a.mon).volatile.afterYou);
+    if(pick<0) pick=pending.findIndex(a=>!(a.type==="move"&&
+      slotStateOf(a.mon).volatile.quash));
+    if(pick<0) pick=0;
+    const a=pending.splice(pick,1)[0];
+    const avol=slotStateOf(a.mon).volatile;
+    avol.afterYou=false; avol.quash=false;
     if(a.mon.hp<=0) continue;
     if(!B.slots[a.side].includes(a.mon)) continue;
     const foeSide=a.side==="player"?"enemy":"player";
@@ -16610,7 +17172,6 @@ async function doubleTurn(skipPlayerActions){
         ((itemData(a.internal)||{}).name||a.internal)+"!");
       const caught=await tryCapture(a.internal);
       if(caught){
-        G.ess.caught.add(target.species);
         target.ball=a.internal;
         const toParty=G.ess.party.length<6;
         addPokemonToParty(target);
@@ -16627,6 +17188,7 @@ async function doubleTurn(skipPlayerActions){
     /* Movimiento */
     const vol=slotStateOf(a.mon).volatile;
     if(vol.flinch){
+      cancelLockedMove(vol);
       await battleSay(pokemonName(a.mon)+" retrocedió y no pudo atacar!");
       vol.flinch=false; continue;
     }
@@ -16652,14 +17214,17 @@ async function doubleTurn(skipPlayerActions){
       targets=[foes[Math.floor(Math.random()*foes.length)]];
     }else{
       let t=a.target;
-      if(!t||t.hp<=0||!B.slots[foeSide].includes(t))
+      const anyTarget=kind==="any";
+      if(!t||t.hp<=0||t===a.mon||
+         !(B.slots[foeSide].includes(t)||
+           (anyTarget&&B.slots[a.side].includes(t))))
         t=doubleAlive(foeSide)[0];
       /* Redirección: Polvo Ira/Señuelo/Foco y Colector/Pararrayos
          atraen el ataque; Firmeza/Hélice y Disparo Certero la
          ignoran. */
       const ignoresRedirect=["STALWART","PROPELLERTAIL"]
         .includes(abilityOf(a.mon))||(md&&md.functionCode==="180");
-      if(md&&!ignoresRedirect){
+      if(md&&!ignoresRedirect&&B.slots[foeSide].includes(t)){
         const foes=doubleAlive(foeSide);
         const redirector=foes.find(f=>
           slotStateOf(f).volatile.redirect);
@@ -16774,6 +17339,7 @@ async function battleTurn(playerAction){
   const doPlayer=async()=>{
     if(B.player.hp<=0||!G.battle) return;
     if(playerAction.type==="move"&&B.volatile.player.flinch){
+      cancelLockedMove(B.volatile.player);
       await battleSay(pokemonName(B.player)+" retrocedió y no pudo atacar!");
       B.volatile.player.flinch=false; return;
     }
@@ -16785,6 +17351,7 @@ async function battleTurn(playerAction){
   const doEnemy=async()=>{
     if(!G.battle||B.enemy.hp<=0||B.player.hp<=0) return;
     if(B.volatile.enemy.flinch){
+      cancelLockedMove(B.volatile.enemy);
       await battleSay(pokemonName(B.enemy)+" retrocedió y no pudo atacar!");
       B.volatile.enemy.flinch=false; return;
     }
@@ -16800,7 +17367,7 @@ async function battleTurn(playerAction){
         B.enemyIndex=switchIdx;
         B.enemy=B.enemyParty[switchIdx];
         B.stages.enemy=freshStages(); B.volatile.enemy={};
-        if(G.ess) G.ess.seen.add(B.enemy.species);
+        if(G.ess) registerSeenPokemon(B.enemy);
         setBattleAnim({kind:"enter",side:"enemy"});
         renderBattle();
         await battleSay(B.trainerLabel+" envió a "+
@@ -16843,7 +17410,7 @@ async function battleTurn(playerAction){
       B.enemyIndex=others[Math.floor(Math.random()*others.length)];
       B.enemy=B.enemyParty[B.enemyIndex];
       B.stages.enemy=freshStages(); B.volatile.enemy={};
-      if(G.ess) G.ess.seen.add(B.enemy.species);
+      if(G.ess) registerSeenPokemon(B.enemy);
       setBattleAnim({kind:"enter",side:"enemy"});
       renderBattle();
       await battleSay((B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
@@ -16986,7 +17553,6 @@ async function battleUseItem(internal){
     await battleSay((G.playerName||"")+" lanzó una "+it.name+"!");
     const caught=await tryCapture(internal);
     if(caught){
-      G.ess.caught.add(B.enemy.species);
       B.enemy.ball=internal;
       B.enemy.obtainMap=G.mapId;
       B.enemy.obtainLevel=B.enemy.level;
@@ -17104,7 +17670,6 @@ async function safariAction(kind){
     await battleSay((G.playerName||"")+" lanzó una Safari Ball!");
     const caught=await tryCapture("SAFARIBALL");
     if(caught){
-      G.ess.caught.add(B.enemy.species);
       B.enemy.ball="SAFARIBALL";
       const toParty=G.ess.party.length<6;
       addPokemonToParty(B.enemy);
@@ -18276,7 +18841,9 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
+window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
+lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
 </body>
 </html>
