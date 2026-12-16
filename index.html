@@ -12,7 +12,7 @@
 :root{
   --bg:#10141c; --panel:#171d29; --panel2:#1e2636; --line:#2c3850;
   --ink:#e8edf7; --muted:#9fb0c9; --accent:#f2b33d; --accent2:#57c7a3;
-  --danger:#ff7a7a; --radius:14px;
+  --danger:#ff7a7a; --radius:14px; --ff:1;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -38,6 +38,8 @@ button{min-height:40px;cursor:pointer}
 .btn.primary:hover{filter:brightness(1.07)}
 .btn.small{min-height:36px;padding:6px 10px;font-size:.88rem}
 .btn[aria-pressed="true"]{background:var(--accent2);color:#06231a;border-color:var(--accent2)}
+.btn.speedOn{background:var(--accent);color:#1c1503;border-color:var(--accent);font-weight:800}
+.systemBtns button.speedOn{background:var(--accent);color:#1c1503;border-color:var(--accent)}
 .statusline{font-family:"IBM Plex Mono",monospace;font-size:.82rem;color:var(--muted)}
 .statusline b{color:var(--accent)}
 .rombanner{
@@ -253,63 +255,73 @@ button{min-height:40px;cursor:pointer}
 .chainTimer>i{display:block;height:100%;background:var(--accent2)}
 .chainBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
 .chainBtns button{min-width:52px;min-height:52px;border-radius:12px;border:2px solid rgba(210,225,255,.65);background:#16264c;color:#eef4ff;font-weight:800;font-size:1.05rem}
-.battleBg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;image-rendering:pixelated}
-.battleMon{position:absolute;width:42%;max-height:52%;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 8px 5px rgba(0,0,0,.35))}
-.battleMon.enemy{right:7%;top:7%}
-.battleMon.player{left:5%;bottom:27%}
+/* Batalla en coordenadas del original 512×384: campo 512×288,
+   panel inferior 512×96, cajas de datos de 260 px y botones de
+   las hojas gráficas del juego. Todo en %/cqw de la pantalla,
+   nunca en px/rem/vw: con tamaños fijos, en el móvil vertical la
+   caja de PS tapaba los movimientos y el sprite se salía. */
+.battleOverlay{font-family:"Barlow Semi Condensed","IBM Plex Sans",sans-serif}
+.battleBg{position:absolute;left:0;top:0;width:100%;height:75%;
+  background-size:cover;background-position:center bottom;
+  image-rendering:pixelated}
+.battleMon{position:absolute;width:40%;height:47%;object-fit:contain;
+  object-position:center bottom;image-rendering:pixelated;
+  filter:drop-shadow(0 .8cqw .6cqw rgba(0,0,0,.35))}
+.battleMon.enemy{left:55%;top:5%}
+.battleMon.player{left:3%;top:33%}
 /* --- Animaciones de batalla (sistema simplificado por tipo) --- */
-.battleMon{animation:bob 2.6s ease-in-out infinite}
-.battleMon.enemy{animation-delay:-1.3s}
+.battleMon{animation:bob calc(2.6s/var(--ff)) ease-in-out infinite}
+.battleMon.enemy{animation-delay:calc(-1.3s/var(--ff))}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.6%)}}
-.battleMon.lungeP{animation:lungeP .55s ease-in-out}
-.battleMon.lungeE{animation:lungeE .55s ease-in-out}
+.battleMon.lungeP{animation:lungeP calc(.55s/var(--ff)) ease-in-out}
+.battleMon.lungeE{animation:lungeE calc(.55s/var(--ff)) ease-in-out}
 @keyframes lungeP{0%{transform:translate(0,0)}35%{transform:translate(46%,-16%) scale(1.06)}100%{transform:translate(0,0)}}
 @keyframes lungeE{0%{transform:translate(0,0)}35%{transform:translate(-46%,16%) scale(1.06)}100%{transform:translate(0,0)}}
-.battleMon.castP{animation:castP .6s ease-in-out}
-.battleMon.castE{animation:castE .6s ease-in-out}
+.battleMon.castP{animation:castP calc(.6s/var(--ff)) ease-in-out}
+.battleMon.castE{animation:castE calc(.6s/var(--ff)) ease-in-out}
 @keyframes castP{0%,100%{transform:translateY(0)}40%{transform:translateY(-7%) scale(1.05)}}
 @keyframes castE{0%,100%{transform:translateY(0)}40%{transform:translateY(7%) scale(1.05)}}
-.battleMon.hit{animation:hitShake .5s ease-in-out}
+.battleMon.hit{animation:hitShake calc(.5s/var(--ff)) ease-in-out}
 @keyframes hitShake{0%{transform:translateX(0);filter:brightness(2.6) saturate(.2)}18%{transform:translateX(-3.5%)}36%{transform:translateX(3%)}54%{transform:translateX(-2.2%);filter:brightness(1.9)}72%{transform:translateX(1.4%)}100%{transform:translateX(0);filter:none}}
-.battleMon.dodgeP{animation:dodgeP .55s ease-in-out}
-.battleMon.dodgeE{animation:dodgeE .55s ease-in-out}
+.battleMon.dodgeP{animation:dodgeP calc(.55s/var(--ff)) ease-in-out}
+.battleMon.dodgeE{animation:dodgeE calc(.55s/var(--ff)) ease-in-out}
 @keyframes dodgeP{0%,100%{transform:translateX(0)}40%{transform:translateX(-16%)}}
 @keyframes dodgeE{0%,100%{transform:translateX(0)}40%{transform:translateX(16%)}}
-.battleMon.faint{animation:faintFall .8s ease-in forwards}
+.battleMon.faint{animation:faintFall calc(.8s/var(--ff)) ease-in forwards}
 @keyframes faintFall{0%{transform:translateY(0);opacity:1}100%{transform:translateY(46%);opacity:0}}
-.battleMon.enterP{animation:enterP .55s ease-out}
-.battleMon.enterE{animation:enterE .55s ease-out}
+.battleMon.enterP{animation:enterP calc(.55s/var(--ff)) ease-out}
+.battleMon.enterE{animation:enterE calc(.55s/var(--ff)) ease-out}
 @keyframes enterP{0%{transform:translateX(-70%) scale(.6);opacity:0}100%{transform:translateX(0) scale(1);opacity:1}}
 @keyframes enterE{0%{transform:translateX(70%) scale(.6);opacity:0}100%{transform:translateX(0) scale(1);opacity:1}}
-.battleMon.healGlow{animation:healGlow .8s ease-in-out}
+.battleMon.healGlow{animation:healGlow calc(.8s/var(--ff)) ease-in-out}
 @keyframes healGlow{0%,100%{filter:none}45%{filter:brightness(1.7) drop-shadow(0 0 14px #7dff9a)}}
-.battleMon.ballGone{animation:ballGone .5s ease-in forwards}
+.battleMon.ballGone{animation:ballGone calc(.5s/var(--ff)) ease-in forwards}
 @keyframes ballGone{0%{transform:scale(1);opacity:1}100%{transform:scale(.08) translateY(30%);opacity:0}}
 .battleFx{position:absolute;width:0;height:0;z-index:5;pointer-events:none}
 .battleFx i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;
   background:var(--fxc,#fff);box-shadow:0 0 10px var(--fxc,#fff);
-  animation:burst .55s ease-out forwards;opacity:0}
+  animation:burst calc(.55s/var(--ff)) ease-out forwards;opacity:0}
 @keyframes burst{0%{transform:translate(0,0) scale(1.15);opacity:1}
   100%{transform:translate(var(--dx),var(--dy)) scale(.25);opacity:0}}
 .battleFx .ring{position:absolute;left:-46px;top:-46px;width:92px;height:92px;border-radius:50%;
-  border:5px solid var(--fxc,#fff);animation:ringFx .55s ease-out forwards;opacity:0}
+  border:5px solid var(--fxc,#fff);animation:ringFx calc(.55s/var(--ff)) ease-out forwards;opacity:0}
 @keyframes ringFx{0%{transform:scale(.25);opacity:.95}100%{transform:scale(1.5);opacity:0}}
 .battleProj{position:absolute;z-index:6;width:34px;height:34px;margin:-17px;border-radius:50%;
   background:radial-gradient(circle at 35% 35%,#fff,var(--fxc,#fff) 55%,transparent 78%);
-  box-shadow:0 0 22px var(--fxc,#fff);pointer-events:none;animation:projFx .5s ease-in forwards}
+  box-shadow:0 0 22px var(--fxc,#fff);pointer-events:none;animation:projFx calc(.5s/var(--ff)) ease-in forwards}
 @keyframes projFx{0%{transform:translate(0,0) scale(.7);opacity:0}
   18%{opacity:1}100%{transform:translate(var(--tx),var(--ty)) scale(1.5);opacity:1}}
 .battleBall{position:absolute;z-index:7;width:30px;height:30px;margin:-15px;border-radius:50%;
   background:linear-gradient(#e33 0 46%,#222 46% 54%,#f5f5f5 54%);border:2px solid #222;
-  pointer-events:none;animation:ballFx .85s ease-in-out forwards}
+  pointer-events:none;animation:ballFx calc(.85s/var(--ff)) ease-in-out forwards}
 @keyframes ballFx{0%{transform:translate(0,0) rotate(0)}55%{transform:translate(var(--tx),calc(var(--ty) - 90px)) rotate(320deg)}
   100%{transform:translate(var(--tx),var(--ty)) rotate(540deg)}}
 .battleWeather{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
-.battleWeather.rain{background:repeating-linear-gradient(105deg,transparent 0 26px,rgba(170,205,255,.35) 26px 28px,transparent 28px 54px);animation:rainMove .5s linear infinite}
+.battleWeather.rain{background:repeating-linear-gradient(105deg,transparent 0 26px,rgba(170,205,255,.35) 26px 28px,transparent 28px 54px);animation:rainMove calc(.5s/var(--ff)) linear infinite}
 @keyframes rainMove{from{background-position:0 0}to{background-position:-30px 90px}}
 .battleWeather.sun{background:radial-gradient(circle at 82% 8%,rgba(255,214,90,.55),rgba(255,170,40,.12) 45%,transparent 70%)}
-.battleWeather.sand{background:repeating-linear-gradient(95deg,transparent 0 34px,rgba(214,178,110,.4) 34px 37px,transparent 37px 68px);animation:rainMove .35s linear infinite}
-.battleWeather.hail{background:radial-gradient(rgba(255,255,255,.85) 2px,transparent 3px);background-size:52px 64px;animation:hailMove .6s linear infinite}
+.battleWeather.sand{background:repeating-linear-gradient(95deg,transparent 0 34px,rgba(214,178,110,.4) 34px 37px,transparent 37px 68px);animation:rainMove calc(.35s/var(--ff)) linear infinite}
+.battleWeather.hail{background:radial-gradient(rgba(255,255,255,.85) 2px,transparent 3px);background-size:52px 64px;animation:hailMove calc(.6s/var(--ff)) linear infinite}
 /* Capas del reproductor de animaciones originales (celdas PBAnimation):
    la trasera va sobre el fondo y bajo los sprites; la delantera, sobre
    ellos. Los sprites llevan z-index propio para quedar entre ambas. */
@@ -323,7 +335,7 @@ button{min-height:40px;cursor:pointer}
 .battleShadow.slotE1{right:7%;top:41%;width:20%}
 .battleBox{z-index:4}
 @keyframes hailMove{from{background-position:0 0}to{background-position:-14px 64px}}
-.battleBox .hpbar>span{transition:width .55s ease}
+.battleBox .hpbar>span{transition:width calc(.55s/var(--ff)) ease}
 @media (prefers-reduced-motion:reduce){
   .battleMon,.battleFx i,.battleProj,.battleBall,.battleWeather{animation:none!important}
 }
@@ -370,36 +382,116 @@ button{min-height:40px;cursor:pointer}
 .triadCard .nums b{text-shadow:0 1px 2px #000}
 
 .battleBox{
-  position:absolute;min-width:38%;max-width:52%;background:rgba(248,248,240,.96);color:#182238;
-  border:3px solid #26314a;border-radius:12px;padding:8px 12px;font-weight:700;
-  box-shadow:0 6px 18px rgba(0,0,0,.35);font-size:clamp(.82rem,2.2vw,1rem);
+  position:absolute;width:50.8%;aspect-ratio:260/62;z-index:4;
+  background:rgba(248,248,240,.96);background-size:100% 100%;
+  image-rendering:pixelated;color:#404040;font-weight:600;
+  font-size:4.9cqw;line-height:1.05;
+  border:.6cqw solid #26314a;border-radius:2cqw;
 }
-.battleBox.enemy{left:4%;top:5%} .battleBox.player{right:4%;bottom:31%}
-.battleBox.slotE0{left:3%;top:4%} .battleBox.slotE1{left:3%;top:19%}
-.battleBox.slotP0{right:3%;bottom:44%} .battleBox.slotP1{right:3%;bottom:29%}
-.battleBox.slotE0,.battleBox.slotE1,.battleBox.slotP0,.battleBox.slotP1{min-width:30%;max-width:40%;padding:5px 9px;font-size:clamp(.72rem,1.9vw,.9rem)}
-.battleMon.slotE0{right:24%;top:6%;width:30%} .battleMon.slotE1{right:2%;top:12%;width:30%}
-.battleMon.slotP0{left:2%;bottom:26%;width:30%} .battleMon.slotP1{left:24%;bottom:20%;width:30%}
-.battleBox .hpbar{background:#c9d2e2}
+.battleBox.gfx{border:0;border-radius:0;background-color:transparent}
+.battleBox.player{aspect-ratio:260/86}
+.battleBox.enemy{left:1.5%;top:5%}
+.battleBox.player{right:1.5%;top:49%}
+.battleBox.slotE0{left:1.5%;top:3%}
+.battleBox.slotE1{left:1.5%;top:20%}
+.battleBox.slotP0{right:1.5%;top:33%}
+.battleBox.slotP1{right:1.5%;top:52%}
+.battleBox.slotE0,.battleBox.slotE1,.battleBox.slotP0,.battleBox.slotP1{
+  width:44%;font-size:4.9cqw}
+.battleBox.slotP0,.battleBox.slotP1{aspect-ratio:260/62}
+.battleMon.slotE0{left:40%;top:0;width:31%;height:38%}
+.battleMon.slotE1{left:66%;top:7%;width:31%;height:38%}
+.battleMon.slotP0{left:0;top:34%;width:31%;height:40%}
+.battleMon.slotP1{left:25%;top:39%;width:31%;height:36%}
+.battleName{position:absolute;left:10%;top:12%;right:6%;
+  display:flex;align-items:baseline;gap:1.2cqw;white-space:nowrap;
+  overflow:hidden;text-shadow:.35cqw .35cqw 0 #b0b0b0}
+.battleName b{font-weight:700}
+.battleName .lv{margin-left:auto}
+.battleBox .hpbar{position:absolute;left:45.5%;width:34%;height:11%;
+  min-height:.9cqw;margin:0;background:#484848;border-radius:0;
+  box-shadow:inset 0 0 0 .3cqw #f8f8f8}
+.battleBox.enemy .hpbar,.battleBox.slotE0 .hpbar,
+.battleBox.slotE1 .hpbar{top:63%}
+.battleBox.player .hpbar{top:46%}
+.battleBox.slotP0 .hpbar,.battleBox.slotP1 .hpbar{top:63%}
+.battleBox .hpbar>span{border-radius:0;background:#48c048}
+.battleBox .hpbar.mid>span{background:#f8b800}
+.battleBox .hpbar.low>span{background:#f83820}
+.battleHp{position:absolute;right:6%;bottom:4%;white-space:nowrap;
+  font-size:.9em;
+  text-shadow:.35cqw .35cqw 0 #b0b0b0}
+.battleHp em{font-style:normal;color:#c03028;font-weight:700}
 .battlePanel{
-  position:absolute;left:0;right:0;bottom:0;min-height:27%;background:rgba(8,16,38,.96);
-  border-top:3px solid rgba(210,225,255,.85);padding:12px 16px;display:grid;
-  grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
+  position:absolute;left:0;right:0;bottom:0;height:25%;z-index:5;
+  background:#3a3a42;background-size:100% 100%;image-rendering:pixelated;
 }
-.battleMsg{font-size:clamp(.95rem,2.5vw,1.14rem);line-height:1.42;white-space:pre-wrap;text-wrap:balance}
-.battleBtns{display:grid;grid-template-columns:repeat(2,minmax(104px,1fr));gap:7px}
+.battleMsg{position:absolute;color:#404040;font-size:5.6cqw;
+  font-weight:600;line-height:1.12;white-space:pre-wrap;
+  text-shadow:.35cqw .35cqw 0 #b0b0b0;overflow:hidden}
+.battlePanel.view-msg .battleMsg{left:5%;right:5%;top:12%;bottom:8%}
+.battlePanel.view-main .battleMsg{left:4%;width:42%;top:10%;bottom:6%}
+.battlePanel.view-moves .battleMsg{right:2.5%;width:20.5%;top:12%;
+  bottom:6%;font-size:4.2cqw;padding-left:1.6cqw;box-sizing:border-box}
+.battlePanel.view-list .battleMsg{left:4%;right:4%;top:4%;height:26%;
+  font-size:4.8cqw}
+.battlePanel.noGfx{background:rgba(8,16,38,.96);
+  border-top:.6cqw solid rgba(210,225,255,.85)}
+.battlePanel.noGfx .battleMsg{color:#eef4ff;text-shadow:none}
+.battleBtns{position:absolute;display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-rows:1fr;gap:.8cqw}
+.battlePanel.view-main .battleBtns{left:49.2%;right:.6%;top:2%;bottom:2%}
+.battlePanel.view-moves .battleBtns{left:.6%;width:74%;top:2%;bottom:2%}
+.battlePanel.view-list .battleBtns{left:2%;right:2%;top:32%;bottom:3%;
+  overflow-y:auto;scrollbar-width:thin}
 .battleBtns button{
-  background:#16264c;color:var(--ink);border:2px solid rgba(210,225,255,.65);
-  border-radius:9px;padding:9px 11px;font-weight:700;text-align:left;
-}
+  background:#16264c;color:#eef4ff;border:.45cqw solid rgba(210,225,255,.65);
+  border-radius:1.6cqw;padding:.4cqw 1.6cqw;font:inherit;font-weight:600;
+  font-size:4.9cqw;line-height:1.08;text-align:center;min-height:0;
+  overflow:hidden}
 .battleBtns button.sel{border-color:var(--accent);color:var(--accent)}
-.battleBtns button small{display:block;margin-top:2px;color:var(--muted);font-weight:600}
-.battleName span{margin-left:8px}
-.battleHp{margin-top:3px;min-height:1.1em}
-.battleBtns button:disabled{opacity:.42;cursor:default}
-@media (max-width:560px){
-  .battlePanel{grid-template-columns:minmax(0,1fr);min-height:34%}
-  .battleBox.player{bottom:39%} .battleMon.player{bottom:35%}
+.battleBtns button small{display:block;color:var(--muted);font-weight:600;
+  font-size:4.1cqw}
+.battleBtns button:disabled{opacity:.45;cursor:default}
+/* Botones con el gráfico del juego: el texto de comando ya viene
+   dibujado en la hoja (LUCHAR/POKÉMON/MOCHILA/HUIR…), así que el
+   botón solo lleva la imagen y la etiqueta accesible; el de
+   movimiento lleva nombre y PP sobre la placa de su tipo. */
+.battleBtns button.gfxCmd,.battleBtns button.gfxMove{
+  border:0;border-radius:0;background-color:transparent;
+  background-repeat:no-repeat;image-rendering:pixelated;color:#404040}
+.battleBtns button.gfxCmd span{position:absolute;width:1px;height:1px;
+  overflow:hidden;clip:rect(0 0 0 0)}
+.battleBtns button.gfxCmd{position:relative}
+.battleBtns button.gfxMove{text-shadow:.3cqw .3cqw 0 rgba(255,255,255,.65);
+  display:flex;flex-direction:column;align-items:center;justify-content:center}
+.battleBtns button.gfxMove small{color:#585850}
+.battleBtns button.gfxMove .mvMeta{position:absolute;width:1px;height:1px;
+  overflow:hidden;clip:rect(0 0 0 0)}
+.battleBtns button.gfxMove{position:relative;font-size:4.7cqw;
+  white-space:nowrap}
+.battleBtns button.gfxMove.long{font-size:4cqw}
+.battleBase{position:absolute;image-rendering:pixelated;pointer-events:none}
+.battleBase.enemy{left:50%;top:26%;width:50%}
+.battleBase.player{left:0;top:63%;width:62%}
+.battleBox.player .battleHp{top:60%;bottom:auto}
+.battleBtns button.gfxMove.sel{color:#181818}
+.battleBtns button.gfxMove:disabled{opacity:.55;filter:grayscale(.7)}
+/* Transición de encuentro: destello gris y máscara del juego. */
+.battleTransition{position:absolute;inset:0;z-index:30;pointer-events:none;
+  display:none}
+.battleTransition.show{display:block}
+.battleTransition canvas{position:absolute;inset:0;width:100%;height:100%;
+  image-rendering:pixelated}
+.battleTransition .flash{position:absolute;inset:0;background:#888;opacity:0}
+/* En batalla los botones ya son táctiles: SELECT/START sobran y
+   tapaban el panel; cruceta y A/B quedan atenuados en apaisado. */
+.screenWrap.in-battle:fullscreen .systemBtns,
+.screenWrap.in-battle.pseudo-fs .systemBtns{display:none}
+@media (orientation:landscape){
+  .screenWrap.in-battle:fullscreen .touch,
+  .screenWrap.in-battle.pseudo-fs .touch{opacity:.45}
 }
 .hud{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chip{
@@ -480,7 +572,7 @@ kbd{
   border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:.82em;color:var(--ink);
 }
 input[type=file]{display:none}
-.fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .28s;z-index:25}
+.fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity calc(.28s/var(--ff));z-index:25}
 .loadhelp{
   display:none;border:1px solid var(--accent);border-radius:var(--radius);
   background:var(--panel);padding:14px 16px;margin-top:12px;
@@ -618,6 +710,7 @@ body.fs-lock{overflow:hidden}
     <div class="statusline" id="statusLine">Sin proyecto cargado · carga tu juego en «Más opciones», debajo de la pantalla, o arrástralo a ella</div>
     <div class="iconbtns">
       <button class="btn icon" id="btnMute" type="button" aria-pressed="false" aria-label="Sonido activado; pulsa para silenciar" title="Sonido">🔊</button>
+      <button class="btn icon" id="btnSpeed" type="button" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2" title="Velocidad del juego (tecla T)">⏩ ×1</button>
       <button class="btn icon" id="btnRestart" type="button" aria-label="Reiniciar: volver a la pantalla de título" title="Reiniciar">↺</button>
       <button class="btn icon fsbtn" id="btnFullscreen" type="button" aria-label="Pantalla completa" title="Pantalla completa">⛶ Pantalla completa</button>
     </div>
@@ -655,12 +748,14 @@ body.fs-lock{overflow:hidden}
         </div></div>
         <div class="menuOverlay" id="menuOverlay"><div class="menuCard" id="menuCard"></div></div>
         <div class="battleOverlay" id="battleOverlay" aria-label="Batalla"></div>
+        <div class="battleTransition" id="battleTransition" aria-hidden="true"><canvas width="512" height="384"></canvas><div class="flash"></div></div>
         <div class="chainOverlay" id="chainOverlay" aria-label="Secuencia de comandos"></div>
         <div class="miniOverlay" id="miniOverlay" aria-label="Minijuego"></div>
         <div class="fade" id="fade"></div>
         <div class="dropHint">Suelta aquí la carpeta, el ZIP, el Game.rgssad o el Game.exe<br>de tu proyecto RPG Maker XP</div>
       </div>
       <div class="fsBar" id="fsBar">
+        <button type="button" id="btnSpeedFs" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2">⏩ ×1</button>
         <label>Controles <input type="range" id="touchOpacity" min="15" max="100" value="55" aria-label="Opacidad de los controles táctiles"></label>
         <button type="button" id="btnExitFs">✕ Salir</button>
       </div>
@@ -672,6 +767,7 @@ body.fs-lock{overflow:hidden}
           <button type="button" class="down" data-dir="2" aria-label="Abajo">▼</button>
         </div>
         <div class="systemBtns" aria-label="Botones Select y Start">
+          <button type="button" id="touchSpeed" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2">⏩ ×1</button>
           <button type="button" id="touchSelect" aria-label="Select: atajo a objetos">SELECT</button>
           <button type="button" id="touchStart" aria-label="Start: menú">START</button>
         </div>
@@ -817,7 +913,34 @@ body.fs-lock{overflow:hidden}
 const $ = id => document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+/* Fast-forward como el botón de velocidad del juego de escritorio:
+   ×1/×2/×3. Escala el dt del bucle, las esperas (sleep), el texto,
+   las animaciones de batalla/mapa y los temporizadores del juego.
+   La música NO se acelera (sigue a su tempo, sin cambiar de tono)
+   y los diálogos siguen avanzando solo cuando el jugador pulsa. */
+let speedMul=1;
+let vClock=performance.now();
+const vNow=()=>vClock;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms/speedMul));
+function syncSpeedUi(){
+  const next=speedMul>=3?1:speedMul+1;
+  for(const id of ["btnSpeed","btnSpeedFs","touchSpeed"]){
+    const b=document.getElementById(id); if(!b) continue;
+    b.textContent="⏩ ×"+speedMul;
+    b.classList.toggle("speedOn",speedMul>1);
+    b.setAttribute("aria-pressed",speedMul>1?"true":"false");
+    b.setAttribute("aria-label","Velocidad del juego ×"+speedMul+
+      "; pulsa para pasar a ×"+next);
+  }
+  document.documentElement.style.setProperty("--ff",String(speedMul));
+}
+function setSpeedMul(v){
+  speedMul=[1,2,3].includes(v)?v:1;
+  if(G.ess&&G.ess.options) G.ess.options.speedMul=speedMul;
+  syncSpeedUi();
+  return speedMul;
+}
+function cycleSpeed(){ return setSpeedMul(speedMul>=3?1:speedMul+1); }
 const DIRV={2:[0,1],4:[-1,0],6:[1,0],8:[0,-1],1:[-1,1],3:[1,1],7:[-1,-1],9:[1,-1]};
 const DIRBIT={2:1,4:2,6:4,8:8};
 const AUTOTILES=[ /* subtiles 16x16 (1..48) por variante 0..47 */
@@ -1239,7 +1362,7 @@ function freshEssState(){
     pcBoxes:[Array(30).fill(null)], pcBoxMeta:[{name:"Caja 1",wallpaper:0}],
     pcItems:{}, pcCurrentBox:0,
     radio:{mode:"",custom:""}, defaultBgm:"",
-    options:{textSpeed:14,textSpeedIdx:1,runToggle:false},
+    options:{textSpeed:14,textSpeedIdx:1,runToggle:false,speedMul:1},
     visitedMaps:new Set(), bridge:0, encounterRateMod:1, safari:null,
     variablesText:{}, lastBattleResult:null,
     /* Sistemas recreados en la auditoría de mecánicas: guardería
@@ -3151,7 +3274,10 @@ function applyPageToCharacter(c,page){
   c.origPattern=c._origPattern;
   c.opacity=g?iv(g,"opacity",255):255;
   c.blend=g?iv(g,"blend_type",0):0;
-  c.moveSpeed=iv(page,"move_speed",3);
+  /* Essentials: Game_Event#refresh pone move_speed = página × 1,25.
+     Sin ese factor los NPC de velocidad 3 (padre, Floren) iban a
+     mitad de velocidad que en el juego de escritorio. */
+  c.moveSpeed=iv(page,"move_speed",3)*(G.essentials?1.25:1);
   c.moveFrequency=iv(page,"move_frequency",3);
   c.walkAnime=iv(page,"walk_anime",true);
   c.stepAnime=iv(page,"step_anime",false);
@@ -3313,10 +3439,24 @@ function canMoveToReason(c,x,y,dir){
 }
 function canMoveTo(c,x,y,dir){ return canMoveToReason(c,x,y,dir)===""; }
 function speedPxPerSec(c){
-  let s=Math.pow(2,c.moveSpeed)*8; /* velocidad 4 ≈ 128 px/s */
+  /* Fórmula del motor original (Game_Character#update_move):
+     distance = 2^move_speed unidades por fotograma a 40 fps, con
+     128 unidades por casilla de 32 px → 2^move_speed × 10 px/s.
+     Evento de página velocidad 3 en Essentials: 3×1,25=3,75 →
+     134 px/s (4,2 casillas/s). Antes usábamos ×8 sin el 1,25 y
+     el padre/Floren se movían a 64 px/s, la mitad. */
+  let s=Math.pow(2,c.moveSpeed)*10;
+  if(c.isPlayer&&G.essentials&&!c.routeRunning){
+    /* Game_Player#update de Essentials: andar 3,8, correr/surf/
+       hielo 4,8, bici 5,2 (en move_speed, no casillas/s). */
+    const ms=G.ess&&G.ess.bicycle?5.2:
+      (input.run&&G.ess&&G.ess.runningShoes)||
+      (G.ess&&(G.ess.surfing||G.ess.diving))?4.8:3.8;
+    s=Math.pow(2,ms)*10;
+  }else if(c.isPlayer&&input.run&&!G.essentials){
+    s=Math.pow(2,5)*10;
+  }
   if(c.isPlayer){
-    if(G.ess&&G.ess.bicycle) s=256;
-    else if(input.run&&(!G.essentials||(G.ess&&G.ess.runningShoes))) s=192;
     /* Escena de seguimiento (Floren en Fresno): si el jugador y un
        NPC ejecutan rutas forzadas a la vez con los mismos pasos, el
        jugador debe ir a la velocidad del NPC y quedarse detrás.
@@ -3325,11 +3465,11 @@ function speedPxPerSec(c){
     if(c.routeRunning&&c.routeForced){
       for(const o of G.events){
         if(o.routeRunning&&o.routeForced&&!o.routeRepeat)
-          s=Math.min(s,Math.pow(2,o.moveSpeed)*8);
+          s=Math.min(s,Math.pow(2,o.moveSpeed)*10);
       }
     }
   }
-  return clamp(s,16,512);
+  return clamp(s,8,2048);
 }
 function startMove(c,dir,opts){
   opts=opts||{};
@@ -3791,12 +3931,12 @@ function startMapAnimation(character,animationId){
   const name=iv(anim,"animation_name","");
   if(name) loadImage("Graphics/Animations/"+name);
   G.mapAnimations=(G.mapAnimations||[]).filter(a=>a.character!==character);
-  G.mapAnimations.push({character,anim,t0:performance.now(),timingsDone:new Set()});
+  G.mapAnimations.push({character,anim,t0:vNow(),timingsDone:new Set()});
   return true;
 }
 function drawMapAnimations(camX,camY){
   if(!G.mapAnimations||!G.mapAnimations.length) return;
-  const now=performance.now(), keep=[];
+  const now=vNow(), keep=[];
   for(const a of G.mapAnimations){
     const frames=asArr(iv(a.anim,"frames",[]));
     const frameMax=iv(a.anim,"frame_max",frames.length)||frames.length;
@@ -3936,7 +4076,7 @@ function render(){
   const pics=[...G.pictures.entries()].sort((a,b)=>a[0]-b[0]);
   for(const [,pic] of pics){
     if(pic._to){ /* interpolación de Move Picture */
-      const k=clamp((performance.now()-pic._t0)/pic._dur,0,1);
+      const k=clamp((vNow()-pic._t0)/pic._dur,0,1);
       for(const key of ["x","y","zoomX","zoomY","opacity"])
         pic[key]=pic._from[key]+(pic._to[key]-pic._from[key])*k;
       if(k>=1){ Object.assign(pic,pic._to); delete pic._to; delete pic._from; }
@@ -3971,7 +4111,7 @@ function render(){
   /* Tono: el del evento (interpolado) o el día/noche exterior */
   let tone=G.tone;
   if(G.toneAnim){
-    const k=clamp((performance.now()-G.toneAnim.t0)/G.toneAnim.dur,0,1);
+    const k=clamp((vNow()-G.toneAnim.t0)/G.toneAnim.dur,0,1);
     tone={};
     for(const key of ["red","green","blue","alpha"])
       tone[key]=(G.toneAnim.from[key]||0)+((G.toneAnim.to[key]||0)-(G.toneAnim.from[key]||0))*k;
@@ -4010,8 +4150,8 @@ function render(){
     grad.addColorStop(1,"rgba(0,0,0,0.97)");
     ctx.fillStyle=grad; ctx.fillRect(0,0,VW,VH);
   }
-  if(G.flash&&performance.now()<G.flash.until){
-    const c=G.flash.color, k=1-(G.flash.until-performance.now())/G.flash.dur;
+  if(G.flash&&vNow()<G.flash.until){
+    const c=G.flash.color, k=1-(G.flash.until-vNow())/G.flash.dur;
     ctx.fillStyle="rgba("+Math.round(c.red)+","+Math.round(c.green)+","+Math.round(c.blue)+","+clamp((c.alpha/255)*(1-k),0,1)+")";
     ctx.fillRect(0,0,VW,VH);
   }
@@ -4483,14 +4623,14 @@ function showMessage(text,opts){
       const last=pageIdx>=pages.length-1;
       $("msgmore").style.visibility=(last&&autoClose)?"hidden":"visible";
       if(last&&autoClose) setTimeout(()=>{
-        if(G._msgToken===myToken&&G.messageResolve) G.messageResolve(true); },autoClose);
+        if(G._msgToken===myToken&&G.messageResolve) G.messageResolve(true); },autoClose/speedMul);
     }
     function step(){
       /* avanzar consumiendo pausas/sonidos/velocidad entre caracteres */
       let advanced=0;
       while(tokenIdx<tokens.length){
         const t=tokens[tokenIdx++];
-        if(t.pause){ msgTypeTimer=setTimeout(step,t.pause); return; }
+        if(t.pause){ msgTypeTimer=setTimeout(step,t.pause/speedMul); return; }
         if(t.se){ playAudio("se","SE",t.se,100,100); continue; }
         if(t.speed){ speed=t.speed; continue; }
         shown++; advanced++;
@@ -4498,7 +4638,7 @@ function showMessage(text,opts){
       }
       el.innerHTML=tokensToHtml(tokens,shown);
       if(tokenIdx>=tokens.length&&shown>=total){ finishPage(); return; }
-      msgTypeTimer=setTimeout(step,speed);
+      msgTypeTimer=setTimeout(step,speed/speedMul);
     }
     G.messageResolve=force=>{
       if(!done&&!force){ finishPage(); return false; }
@@ -4776,7 +4916,7 @@ function evalConditional(p,eventId){
       const b=p[2]===1?(G.variables[p[3]]||0):p[3];
       return [a===b,a>=b,a<=b,a>b,a<b,a!==b][p[4]]||false; }
     case 2: return !!G.selfSwitches.get(G.mapId+":"+eventId+":"+p[1])===(p[2]===0);
-    case 3: { const left=G.timerEnd?Math.max(0,(G.timerEnd-performance.now())/1000):0;
+    case 3: { const left=G.timerEnd?Math.max(0,(G.timerEnd-vNow())/1000):0;
       return p[2]===0?left>=p[1]:left<=p[1]; }
     case 4: return G.party.includes(p[1]);
     case 6: { const c=charById(p[1],eventId); return c?c.direction===p[2]:false; }
@@ -5899,7 +6039,7 @@ async function playTriadDuel(foeName){
           sel=-1; turn="foe";
           if(board.every(Boolean)){ finish(); return; }
           render("Colocaste tu carta. Turno de "+foeName+"…");
-          setTimeout(foeTurn,650);
+          setTimeout(foeTurn,650/speedMul);
         }));
       el.querySelector("[data-a='exit']").addEventListener("click",()=>{
         closeMini(); resolve(over&&score("player")>score("foe"));
@@ -6424,7 +6564,7 @@ async function runScriptCommand(src,interp,eventId){
   if(m=s.match(/(?:Kernel\.)?pbExclaim\s*\(/)){
     const call=callArgs(s,/(?:Kernel\.)?pbExclaim\s*\(/);
     const target=call?resolveScriptCharacter(call.args[0],evId):charById(0,evId);
-    if(target){ G.exclaim={x:target.x,y:target.y,until:performance.now()+900};
+    if(target){ G.exclaim={x:target.x,y:target.y,until:vNow()+900};
       playSe("Exclaim"); await sleep(450); }
     handled=true;
   }
@@ -6447,7 +6587,7 @@ async function runScriptCommand(src,interp,eventId){
         (target.direction===4&&dx<0&&dy===0)||
         (target.direction===6&&dx>0&&dy===0);
       if(!facing){
-        G.exclaim={x:target.x,y:target.y,until:performance.now()+900};
+        G.exclaim={x:target.x,y:target.y,until:vNow()+900};
         playSe("Exclaim"); await sleep(500);
       }
       G.player.direction={2:8,8:2,4:6,6:4}[target.direction]||G.player.direction;
@@ -7398,7 +7538,7 @@ class Interpreter{
         refreshEventPages(); break; }
       case 123: G.selfSwitches.set((this.mapId||G.mapId)+":"+frame.eventId+":"+p[0],p[1]===0);
         refreshEventPages(); break;
-      case 124: G.timerEnd=p[0]===0?performance.now()+(p[1]||0)*1000:0; break;
+      case 124: G.timerEnd=p[0]===0?vNow()+(p[1]||0)*1000:0; break;
       case 125: { const delta=(p[0]===0?1:-1)*operandValue(p,1);
         G.gold=Math.max(0,G.gold+delta);
         if(G.essentials&&G.ess){ G.ess.money=Math.max(0,G.ess.money+delta); G.gold=G.ess.money; }
@@ -7453,11 +7593,11 @@ class Interpreter{
         const to=p[0]&&p[0].__class==="Tone"?p[0]:{red:0,green:0,blue:0,alpha:0};
         const from=G.tone||{red:0,green:0,blue:0,alpha:0};
         const dur=clamp((p[1]||0)*25,0,3000);
-        if(dur>0){ G.toneAnim={from,to,t0:performance.now(),dur}; G.tone=to; }
+        if(dur>0){ G.toneAnim={from,to,t0:vNow(),dur}; G.tone=to; }
         else { G.tone=to; G.toneAnim=null; }
         await sleep(dur); break; }
       case 224: if(p[0]&&p[0].__class==="Color")
-          G.flash={color:p[0],dur:Math.max(50,(p[1]||0)*25),until:performance.now()+Math.max(50,(p[1]||0)*25)};
+          G.flash={color:p[0],dur:Math.max(50,(p[1]||0)*25),until:vNow()+Math.max(50,(p[1]||0)*25)};
         await sleep(clamp((p[1]||0)*25,0,3000)); break;
       case 225: G.shake=clamp((p[0]||0)*2,0,20);
         await sleep(clamp((p[2]||0)*25,0,3000)); G.shake=0; break;
@@ -7484,7 +7624,7 @@ class Interpreter{
           const dur=Math.max(0,(p[1]||0)*50); /* frames a 20 fps en XP */
           if(dur>0){
             pic._from={x:pic.x,y:pic.y,zoomX:pic.zoomX,zoomY:pic.zoomY,opacity:pic.opacity};
-            pic._to=to; pic._t0=performance.now(); pic._dur=dur;
+            pic._to=to; pic._t0=vNow(); pic._dur=dur;
             pic.origin=to.origin; pic.blend=to.blend;
           }else Object.assign(pic,to);
         }
@@ -7766,7 +7906,7 @@ function onPlayerStepped(){
       G.player._sliding=false;
       if(!G.interpreter&&!G.menuOpen&&!G.battle)
         await startMove(G.player,G.player.direction);
-    },30);
+    },30/speedMul);
     return;
   }
   maybeWildEncounter();
@@ -8064,6 +8204,7 @@ document.addEventListener("keydown",e=>{
   else if(e.code==="Space"){ e.preventDefault(); input.actionHeld=true; if(!e.repeat) actionButton(); }
   else if(e.code==="Enter"){ e.preventDefault(); if(!e.repeat) startButton(); }
   else if(e.code==="KeyF"){ e.preventDefault(); if(!e.repeat) selectButton(); }
+  else if(e.code==="KeyT"){ e.preventDefault(); if(!e.repeat) cycleSpeed(); }
   else if(["KeyX","Escape","KeyC"].includes(e.code)){ e.preventDefault(); input.cancelHeld=true; if(!e.repeat) cancelButton(); }
 });
 document.addEventListener("keyup",e=>{
@@ -8240,7 +8381,8 @@ function tryMapConnection(dir){
 }
 let lastTs=performance.now(),reportTimer=0,autorunTimer=0,parallelTimer=0;
 function mainLoop(ts){
-  const dt=Math.min(0.05,(ts-lastTs)/1000); lastTs=ts;
+  const rawDt=Math.min(0.05,(ts-lastTs)/1000); lastTs=ts;
+  const dt=rawDt*speedMul; vClock+=dt*1000;
   frameTime+=dt;
   if(G.map&&G.player){
     G.playSeconds+=dt;
@@ -8389,6 +8531,7 @@ async function applySnapshot(s){
   if(s.ess){
     const ess=reviveFromSave(s.ess),fresh=freshEssState();
     G.ess=Object.assign(fresh,ess);
+    if(G.ess.options&&G.ess.options.speedMul) setSpeedMul(G.ess.options.speedMul);
     if(!(G.ess.bag instanceof Map)) G.ess.bag=new Map(Object.entries(G.ess.bag||{}));
     if(!(G.ess.seen instanceof Set)) G.ess.seen=new Set(G.ess.seen||[]);
     if(!(G.ess.caught instanceof Set)) G.ess.caught=new Set(G.ess.caught||[]);
@@ -8757,6 +8900,8 @@ function openOptionsMenu(){
     {label:"Velocidad del texto",right:["Lenta","Media","Rápida"][o.textSpeedIdx||1],
       action:()=>{ o.textSpeedIdx=((o.textSpeedIdx||1)+1)%3;
         o.textSpeed=[26,14,4][o.textSpeedIdx]; openOptionsMenu(); }},
+    {label:"Velocidad del juego",right:"×"+speedMul,
+      action:()=>{ cycleSpeed(); openOptionsMenu(); }},
     {label:"Correr sin mantener Z",right:o.runToggle?"Sí":"No",
       action:()=>{ o.runToggle=!o.runToggle; openOptionsMenu(); }},
     {label:"Sonido",right:G.muted?"No":"Sí",
@@ -12135,6 +12280,78 @@ async function startTrainerBattle(typeInternal,name,partyId,opts){
     trainerLabel:label,trainerType:type,trainerItems:trainer.items||[],
     double:enemySplit!=null,enemySplit});
 }
+/* Transición de encuentro como pbBattleAnimation del juego:
+   la música de batalla entra de golpe, la pantalla destella en
+   gris tres veces y una máscara de Graphics/Transitions barre
+   el mapa hasta revelar la batalla. Sin gráficos de transición
+   (otros proyectos) cae a un fundido a negro. */
+async function battleTransition(){
+  const host=$("battleTransition");
+  if(!host) return;
+  const reduced=window.matchMedia&&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const flash=host.querySelector(".flash");
+  const cv=host.querySelector("canvas");
+  host.classList.add("show");
+  try{
+    if(reduced){ await sleep(120); return; }
+    /* Destello gris: 3 veces, 6 fotogramas subiendo y 6 bajando
+       a 40 fps en el original. */
+    for(let k=0;k<3;k++){
+      for(let i=1;i<=6;i++){ flash.style.opacity=(i/6*0.72).toFixed(3);
+        await sleep(25); }
+      for(let i=5;i>=0;i--){ flash.style.opacity=(i/6*0.72).toFixed(3);
+        await sleep(25); }
+    }
+    flash.style.opacity="0";
+    /* Foto del mapa y barrido con la máscara elegida al azar,
+       como la lista de transiciones del script. */
+    const names=["Battle","battle1","battle2","battle3","battle4",
+      "021-Normal01","022-Normal02","Image1","Image2","Image3",
+      "hexatr","hexatrc","computertr"];
+    const available=names.filter(n=>G.vfs&&
+      G.vfs.findByBasename("Graphics/Transitions/"+n,IMG_EXTS));
+    const gameCv=$("game");
+    const ctx=cv.getContext("2d");
+    ctx.clearRect(0,0,512,384);
+    if(gameCv) ctx.drawImage(gameCv,0,0,512,384);
+    /* La batalla ya está renderizada debajo de la foto. */
+    renderBattle();
+    if(!available.length){
+      for(let i=1;i<=10;i++){ cv.style.opacity=(1-i/10).toFixed(3);
+        await sleep(40); }
+      return;
+    }
+    const name=available[Math.floor(Math.random()*available.length)];
+    const mask=await loadImage("Graphics/Transitions/"+name);
+    if(!mask||!mask.naturalWidth){
+      for(let i=1;i<=10;i++){ cv.style.opacity=(1-i/10).toFixed(3);
+        await sleep(40); }
+      return;
+    }
+    const mc=document.createElement("canvas"); mc.width=512; mc.height=384;
+    const mctx=mc.getContext("2d");
+    mctx.drawImage(mask,0,0,512,384);
+    const maskData=mctx.getImageData(0,0,512,384).data;
+    const snap=ctx.getImageData(0,0,512,384);
+    const px=snap.data;
+    const steps=20; /* 40 fotogramas del original, de dos en dos */
+    for(let step=1;step<=steps;step++){
+      const threshold=step/steps*255;
+      for(let i=0;i<px.length;i+=4){
+        if(maskData[i]<threshold) px[i+3]=0;
+      }
+      ctx.putImageData(snap,0,0);
+      await sleep(50);
+    }
+  }finally{
+    host.classList.remove("show");
+    flash.style.opacity="0";
+    cv.style.opacity="1";
+    const ctx=cv.getContext("2d");
+    ctx.clearRect(0,0,512,384);
+  }
+}
 function runBattle(cfg){
   return new Promise(resolve=>{
     const able=ableParty();
@@ -12179,9 +12396,10 @@ function runBattle(cfg){
       (B.kind==="trainer"?"Battle trainer":"Battle wild");
     if(G.vfs&&G.vfs.getAny("Audio/BGM/"+bgmName,AUD_EXTS))
       playAudio("bgm","BGM",bgmName,90,100);
-    setBattleAnim({kind:"enter",side:"both"});
-    renderBattle();
     (async()=>{
+      await battleTransition();
+      setBattleAnim({kind:"enter",side:"both"});
+      renderBattle();
       if(B.double){
         if(B.kind==="trainer"){
           await battleSay("¡"+B.trainerLabel+" quiere luchar!");
@@ -12244,7 +12462,7 @@ function battlePrompt(){
         if(G.battle!==B) return;
         B.busy=false;
         battleTurn({type:"move",index:locked.index});
-      },650);
+      },650/speedMul);
       return;
     }
   }
@@ -12265,7 +12483,7 @@ function battlePrompt(){
         if(score>best){ best=score; idx=x.i; }
       }
       battleTurn({type:"move",index:idx});
-    },900);
+    },900/speedMul);
   }
 }
 function battleSay(text,ms){
@@ -12322,6 +12540,7 @@ function battleButtons(){
          B.enemy.moves.some(em=>em.internal===m.internal)) disabled=true;
       return {label:(md?md.name:m.internal)+"  PP "+m.pp+"/"+m.maxPp,
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",
+        gfxType:md?md.type:null,
         disabled,action:()=>battleUseMove(i)};
     });
     if(B.player.moves.every(m=>m.pp<=0))
@@ -12370,6 +12589,7 @@ function battleButtons(){
       const md=moveData(m.internal);
       return {label:"Olvidar "+(md?md.name:m.internal),
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",
+        gfxType:md?md.type:null,
         action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(i); }};
     });
     btns.push({label:"No aprenderlo",
@@ -12827,7 +13047,7 @@ async function playBattleAnimation(anim,userRef,targetRef,opts){
     if(ctxs.front) drawLayer(ctxs.front,fg,idx,W,H,sx,sy);
   };
   return await new Promise(resolve=>{
-    const t0=performance.now();
+    const t0=vNow();
     let lastFrame=-1,finished=false;
     const doneTimings=new Set();
     const finish=()=>{
@@ -12840,7 +13060,7 @@ async function playBattleAnimation(anim,userRef,targetRef,opts){
       if(G.battle!==B){ finish(); return; }
       /* 20 fotogramas por segundo, como el original (un fotograma
          de animación cada dos actualizaciones a 40 fps). */
-      const idx=Math.floor((performance.now()-t0)/50);
+      const idx=Math.floor((vNow()-t0)/50);
       if(idx>=frames.length){ finish(); return; }
       if(idx!==lastFrame){
         lastFrame=idx;
@@ -12897,10 +13117,49 @@ function battleShadowHtml(p,cls){
   }
   return "<img class='battleShadow "+cls+"' alt='' src='"+img.src+"'>";
 }
+/* Gráfico de batalla del proyecto; si aún no está cargado lo pide
+   y repinta la batalla cuando llegue. */
+function battlePicUrl(path){
+  const img=cachedImage(path);
+  if(img&&img.src&&!img._placeholder) return img.src;
+  if(!img) repaintBattleWhenLoaded(path);
+  return "";
+}
+/* Recorte de hoja como fondo: battleCommandButtons es 260×414
+   (botones 130×46, normal/seleccionado) y battleFightButtons
+   384×874 (botones 192×46 por tipo, normal/seleccionado). */
+function sheetBgStyle(url,sheetW,sheetH,cellW,cellH,srcX,srcY){
+  const posX=sheetW>cellW?(srcX/(sheetW-cellW)*100):0;
+  const posY=sheetH>cellH?(srcY/(sheetH-cellH)*100):0;
+  return "background-image:url("+url+");background-size:"+
+    (sheetW/cellW*100)+"% "+(sheetH/cellH*100)+
+    "%;background-position:"+posX+"% "+posY+"%";
+}
+const CMD_GFX_ROW=[[/^Luchar/,0],[/^Pokémon/,1],[/^(Bolsa|Mochila)/,2],
+  [/^Huir/,3],[/^Llamar/,4],[/Safari Ball|Poké Ball/,5],[/^Roca/,6],
+  [/^Cebo/,7]];
 function renderBattle(){
   const B=G.battle,el=$("battleOverlay");
-  if(!B){ el.classList.remove("show"); el.innerHTML=""; return; }
+  const wrap=$("screenWrap");
+  if(!B){ el.classList.remove("show"); el.innerHTML="";
+    if(wrap) wrap.classList.remove("in-battle"); return; }
+  if(wrap) wrap.classList.add("in-battle");
   const bg=battleBackUrl();
+  const baseUrl=side=>{
+    const meta=mapMetadata(G.mapId);
+    const name=meta.BattleBack?String(meta.BattleBack).trim():"field";
+    const cap=name.charAt(0).toUpperCase()+name.slice(1);
+    for(const cand of [side+"base"+cap,side+"base"+name,
+        side+"baseFieldGrass",side+"baseField"]){
+      const url=battlePicUrl("Graphics/Battlebacks/"+cand);
+      if(url) return url;
+    }
+    return "";
+  };
+  const basesHtml=["enemy","player"].map(side=>{
+    const url=baseUrl(side);
+    return url?"<img class='battleBase "+side+"' alt='' src='"+url+"'>":"";
+  }).join("");
   const eImg=battlerSpriteUrl(B.enemy,false),pImg=battlerSpriteUrl(B.player,true);
   if(!B._hpShown) B._hpShown={};
   const panel=(p,side,slotCls)=>{
@@ -12908,12 +13167,17 @@ function renderBattle(){
     const pct=p.maxHp?clamp(p.hp/p.maxHp*100,0,100):0;
     const from=B._hpShown[key]==null?pct:B._hpShown[key];
     B._hpShown[key]=pct;
-    return "<div class='battleBox "+(slotCls||side)+"'>"+
+    /* Caja de datos del juego: battleFoeBoxS/D y battlePlayerBoxS/D. */
+    const boxGfx=battlePicUrl("Graphics/Pictures/battle"+
+      (side==="player"?"Player":"Foe")+"Box"+(slotCls?"D":"S"));
+    return "<div class='battleBox "+(slotCls||side)+(boxGfx?" gfx":"")+"'"+
+    (boxGfx?" style=\"background-image:url('"+boxGfx+"')\"":"")+">"+
     "<div class='battleName'><b>"+esc(pokemonName(p))+"</b>"+
-    (p.gender==="M"?" ♂":p.gender==="F"?" ♀":"")+
-    "<span>Nv. "+p.level+"</span></div>"+
+    (p.gender==="M"?"<span>♂</span>":p.gender==="F"?"<span>♀</span>":"")+
+    "<span class='lv'>Nv. "+p.level+"</span></div>"+
     hpBarHtml(p,from)+
-    "<div class='battleHp'>"+(side==="player"?p.hp+"/"+p.maxHp+" PS":"")+
+    "<div class='battleHp'>"+(side==="player"&&!slotCls?
+      p.hp+"/"+p.maxHp+" PS":"")+
     (p.status?" <em>"+statusName(p.status)+"</em>":"")+"</div></div>";};
   const btns=battleButtons();
   B._buttons=btns;
@@ -12938,14 +13202,14 @@ function renderBattle(){
         "' alt='"+esc(pokemonName(p))+"' src='"+img+"'>":"");
     };
     fieldHtml="<canvas class='battleAnimCanvas back'></canvas>"+
-      battleWeatherHtml()+
+      basesHtml+battleWeatherHtml()+
       mon(B.slots.enemy[0],"enemy",0)+mon(B.slots.enemy[1],"enemy",1)+
       mon(B.slots.player[0],"player",0)+mon(B.slots.player[1],"player",1)+
       battleFxHtml()+
       "<canvas class='battleAnimCanvas front'></canvas>";
   }else{
     fieldHtml="<canvas class='battleAnimCanvas back'></canvas>"+
-    battleWeatherHtml()+
+    basesHtml+battleWeatherHtml()+
     panel(B.enemy,"enemy")+
     battleShadowHtml(B.enemy,"enemy")+
     (eImg?"<img class='battleMon enemy"+battleAnimClass("enemy")+"' data-side='enemy' data-slot='0' alt='"+esc(pokemonName(B.enemy))+"' src='"+eImg+"'>":"")+
@@ -12954,16 +13218,68 @@ function renderBattle(){
     panel(B.player,"player")+
     "<canvas class='battleAnimCanvas front'></canvas>";
   }
+  /* Panel inferior con el gráfico del juego según la vista:
+     battleCommand (mensaje + LUCHAR/POKÉMON/MOCHILA/HUIR),
+     battleFight (movimientos por tipo + caja PP/tipo) o
+     battleMessage (solo texto). Otras vistas (mochila, equipo)
+     van como lista sobre battleMessage. */
+  const viewCls=!btns.length?"view-msg":
+    B.view==="main"?"view-main":
+    (B.view==="moves"||B.view==="learnMove")?"view-moves":"view-list";
+  const panelGfx=battlePicUrl("Graphics/Pictures/"+
+    (viewCls==="view-main"?"battleCommand":
+     viewCls==="view-moves"?"battleFight":"battleMessage"));
+  const cmdSheet=viewCls==="view-main"?
+    battlePicUrl("Graphics/Pictures/battleCommandButtons"):"";
+  const fightSheet=viewCls==="view-moves"?
+    battlePicUrl("Graphics/Pictures/battleFightButtons"):"";
+  const btnHtml=(b,i)=>{
+    const sel=i===B.sel;
+    if(cmdSheet){
+      const row=CMD_GFX_ROW.find(([re])=>re.test(b.label));
+      if(row) return "<button type='button' data-b='"+i+
+        "' class='gfxCmd"+(sel?" sel":"")+"' aria-label='"+esc(b.label)+"'"+
+        (b.disabled?" disabled":"")+" style=\""+
+        sheetBgStyle(cmdSheet,260,414,130,46,sel?130:0,row[1]*46)+"\">"+
+        "<span>"+esc(b.label)+"</span></button>";
+    }
+    if(fightSheet&&(b.gfxType||b.label==="Volver")){
+      const td=G.pbs&&G.pbs.types.get(
+        String(b.gfxType||"NORMAL").toUpperCase());
+      if(td){
+        /* En la placa solo va el nombre, como el original; PP y
+           tipo se leen en la cajita derecha al seleccionar. El
+           resto queda en el DOM para lectores y pruebas. */
+        const name=b.label.replace(/\s+PP\s+.*$/,"");
+        const meta=b.label.slice(name.length).trim()+
+          (b.sub?" "+b.sub:"");
+        return "<button type='button' data-b='"+i+
+        "' class='gfxMove"+(sel?" sel":"")+
+        (name.length>13?" long":"")+"'"+
+        (b.disabled?" disabled":"")+" style=\""+
+        sheetBgStyle(fightSheet,384,874,192,46,sel?192:0,td.id*46)+"\">"+
+        "<span>"+esc(name)+"</span>"+
+        (meta?"<span class='mvMeta'> "+esc(meta)+"</span>":"")+
+        "</button>";
+      }
+    }
+    return "<button type='button' data-b='"+i+"' class='"+(sel?"sel":"")+"'"+
+      (b.disabled?" disabled":"")+">"+esc(b.label)+
+      (b.sub?"<small>"+esc(b.sub)+"</small>":"")+"</button>";
+  };
   el.innerHTML=
     "<div class='battleBg'"+(bg?" style=\"background-image:url('"+bg+"')\"":"")+">"+
     fieldHtml+
     "</div>"+
-    "<div class='battlePanel'><div class='battleMsg'>"+esc(B.msg)+"</div>"+
-    "<div class='battleBtns'>"+btns.map((b,i)=>
-      "<button type='button' data-b='"+i+"' class='"+(i===B.sel?"sel":"")+"'"+
-      (b.disabled?" disabled":"")+">"+esc(b.label)+
-      (b.sub?"<small>"+esc(b.sub)+"</small>":"")+"</button>").join("")+
-    "</div></div>";
+    "<div class='battlePanel "+viewCls+(panelGfx?"":" noGfx")+"'"+
+    (panelGfx?" style=\"background-image:url('"+panelGfx+"')\"":"")+">"+
+    "<div class='battleMsg'>"+esc(viewCls==="view-moves"&&btns[B.sel]?
+      ((btns[B.sel].label.match(/PP\s+\S+/)||[""])[0]+
+       (btns[B.sel].sub?"\n"+btns[B.sel].sub:"")||
+       btns[B.sel].label):B.msg)+"</div>"+
+    (btns.length?"<div class='battleBtns'>"+
+      btns.map(btnHtml).join("")+"</div>":"")+
+    "</div>";
   el.classList.add("show");
   /* La barra de PS baja animada desde el valor anterior. */
   requestAnimationFrame(()=>{
@@ -13067,6 +13383,8 @@ async function endBattle(decision){
   G.battle=null;
   $("battleOverlay").classList.remove("show");
   $("battleOverlay").innerHTML="";
+  const wrap=$("screenWrap");
+  if(wrap) wrap.classList.remove("in-battle");
   refreshFollower(); updateHud();
   /* Restaurar BGM del mapa */
   playMapBgm();
@@ -16132,8 +16450,13 @@ function enemyChooseMove(){
         const stages=B.stages.player;
         const foeBoosted=["atk","def","spa","spd","spe"]
           .reduce((a,st)=>a+Math.max(0,stages[st]||0),0);
+        /* No repetir bajadas ya hechas: el Dedenne de Sara usaba
+           Encanto cada turno hasta dejar el Ataque a -6 en vez de
+           atacar, porque bajar puntuaba siempre igual. */
+        const cur=stages[fx.stat]||0;
         score=foeAb==="MAGICBOUNCE"||foeAb==="MIRRORARMOR"||
           foeAb==="CLEARBODY"||foeAb==="WHITESMOKE"?1:
+          cur<=-6?1:cur<=-4?6:cur<=-2?14:
           foeBoosted>=2?48:30;
       }
       /* Trampas y pantallas: no repetir las ya puestas. */
@@ -16581,7 +16904,12 @@ async function checkBattleFaints(){
     playCry(B.enemy);
     restoreBattleForm(B.enemy);
     if(!B.noExp) await gainExperience(B.enemy);
-    B.enemyIndex++;
+    /* Siguiente rival vivo, no simplemente el siguiente índice:
+       si la IA había cambiado al último del equipo (Vigalondo
+       cambió de Spritzee a Morgrem), el ++ daba la batalla por
+       ganada con Swirlix y Clefairy aún vivos. */
+    const nextEnemyIdx=B.enemyParty.findIndex(q=>q.hp>0);
+    B.enemyIndex=nextEnemyIdx>=0?nextEnemyIdx:B.enemyParty.length;
     if(B.enemyIndex<B.enemyParty.length){
       B.enemy=B.enemyParty[B.enemyIndex];
       B.stages.enemy=freshStages(); B.volatile.enemy={};
@@ -16723,6 +17051,7 @@ function doubleBattleButtons(){
       const md=moveData(m.internal);
       return {label:"Olvidar "+(md?md.name:m.internal),
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",
+        gfxType:md?md.type:null,
         action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(i); }};
     });
     btns.push({label:"No aprenderlo",
@@ -16759,6 +17088,7 @@ function doubleBattleButtons(){
       if(vol.taunt>0&&md&&md.category==="Status") disabled=true;
       return {label:(md?md.name:m.internal)+"  PP "+m.pp+"/"+m.maxPp,
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",disabled,
+        gfxType:md?md.type:null,
         action:()=>{
           const foes=doubleAlive("enemy");
           if(md&&moveTargetKind(md)==="any"){
@@ -18147,6 +18477,10 @@ $("fileSave").addEventListener("change",async e=>{
   if(f) await importSaveFile(f);
 });
 $("btnMute").addEventListener("click",()=>setMuted(!G.muted));
+for(const id of ["btnSpeed","btnSpeedFs"])
+  $(id).addEventListener("click",()=>{ resumeAudio(); cycleSpeed(); });
+bindPress($("touchSpeed"),()=>{ resumeAudio(); cycleSpeed(); });
+syncSpeedUi();
 $("btnRestart").addEventListener("click",async()=>{
   if(!G.vfs&&!G.demo) return;
   stopEverything(); resetGameState();
@@ -18841,7 +19175,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
