@@ -268,6 +268,14 @@ button{min-height:40px;cursor:pointer}
 .battleWeather.sun{background:radial-gradient(circle at 82% 8%,rgba(255,214,90,.55),rgba(255,170,40,.12) 45%,transparent 70%)}
 .battleWeather.sand{background:repeating-linear-gradient(95deg,transparent 0 34px,rgba(214,178,110,.4) 34px 37px,transparent 37px 68px);animation:rainMove .35s linear infinite}
 .battleWeather.hail{background:radial-gradient(rgba(255,255,255,.85) 2px,transparent 3px);background-size:52px 64px;animation:hailMove .6s linear infinite}
+/* Capas del reproductor de animaciones originales (celdas PBAnimation):
+   la trasera va sobre el fondo y bajo los sprites; la delantera, sobre
+   ellos. Los sprites llevan z-index propio para quedar entre ambas. */
+.battleAnimCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.battleAnimCanvas.back{z-index:1}
+.battleAnimCanvas.front{z-index:6}
+.battleMon{z-index:3}
+.battleBox{z-index:4}
 @keyframes hailMove{from{background-position:0 0}to{background-position:-14px 64px}}
 .battleBox .hpbar>span{transition:width .55s ease}
 @media (prefers-reduced-motion:reduce){
@@ -744,10 +752,10 @@ body.fs-lock{overflow:hidden}
     <h2>Alcance de este prototipo</h2>
     <div class="cols">
       <ul>
-        <li><b class="ok">Funciona:</b> lector Ruby Marshal (.rxdata), ZIP, Game.rgssad y Game.exe con el juego incrustado dentro; intro y pantalla de título del juego con nueva partida, a su resolución real (512×384 en Essentials, 640×480 en XP); personaje según los datos (actor en XP; elegibles de metadata en Essentials, también compilada); diálogos con códigos de texto de XP/Essentials (\n, colores, nombre, pausas); mapas con tilesets, autotiles animados, panoramas y prioridades; colisiones por dirección; eventos con páginas y condiciones; elecciones; interruptores, variables e interruptores locales; teletransportes; rutas de movimiento de evento y por script (pbMoveRoute), con espera a que terminen; eventos comunes, automáticos y paralelos; controles táctiles con Z, B, A, SELECT y START; BGM/BGS/ME/SE del propio juego, incluidos los MIDI con un sintetizador integrado (timbres propios, no idénticos a los del sintetizador de Windows) y los MP3/WAV renombrados a .mid; imágenes (Show Picture) y animaciones de mapa; y en Essentials, sobre sus datos PBS: equipo y mochila reales, menú START navegable, batallas salvajes/de entrenador con captura y experiencia, habilidades, objetos equipados y bayas, estados y cambios de características, clima y campos de batalla, peligros de entrada, sustituto, megaevolución, reversión primigenia y Ultra Burst, encuentros, visión de entrenadores, seguidor, tienda, PC con cajas con nombre y fondo, mover/intercambiar y liberar, correo que llevan los Pokémon, radio del Pokégear, tres ranuras de guardado, guardería y cría, tutor/recordador/borrador de movimientos, intercambios e Intercambio Prodigioso, Zona Safari, Concurso de Captura, lotería, minería, rompecabezas deslizante de las ruinas, bayas plantables, misiones y logros con su nombre real, modo Nuzlocke con sus reglas, mapas oscuros con Destello, clima de mapa y guardado exportable a archivo.</li>
+        <li><b class="ok">Funciona:</b> lector Ruby Marshal (.rxdata), ZIP, Game.rgssad y Game.exe con el juego incrustado dentro; intro y pantalla de título del juego con nueva partida, a su resolución real (512×384 en Essentials, 640×480 en XP); personaje según los datos (actor en XP; elegibles de metadata en Essentials, también compilada); diálogos con códigos de texto de XP/Essentials (\n, colores, nombre, pausas); mapas con tilesets, autotiles animados, panoramas y prioridades; colisiones por dirección; eventos con páginas y condiciones; elecciones; interruptores, variables e interruptores locales; teletransportes; rutas de movimiento de evento y por script (pbMoveRoute), con espera a que terminen; eventos comunes, automáticos y paralelos; controles táctiles con Z, B, A, SELECT y START; BGM/BGS/ME/SE del propio juego, incluidos los MIDI con un sintetizador integrado (timbres propios, no idénticos a los del sintetizador de Windows) y los MP3/WAV renombrados a .mid; imágenes (Show Picture) y animaciones de mapa; y en Essentials, sobre sus datos PBS: equipo y mochila reales, menú START navegable, batallas salvajes/de entrenador con captura y experiencia, habilidades, objetos equipados y bayas, estados y cambios de características, clima y campos de batalla, peligros de entrada, sustituto, megaevolución, reversión primigenia y Ultra Burst, encuentros, visión de entrenadores, seguidor, tienda, PC con cajas con nombre y fondo, mover/intercambiar y liberar, correo que llevan los Pokémon, radio del Pokégear, tres ranuras de guardado, guardería y cría, tutor/recordador/borrador de movimientos, intercambios e Intercambio Prodigioso, Zona Safari, Concurso de Captura, lotería, minería, rompecabezas deslizante de las ruinas, bayas plantables, misiones y logros con su nombre real, modo Nuzlocke con sus reglas, mapas oscuros con Destello, clima de mapa y guardado exportable a archivo. Las animaciones de batalla son las originales del juego (PkmnAnimations.rxdata + move2anim.dat: celdas, focos, sonidos y fondos), con una reserva simplificada por tipo cuando falta la de un movimiento.</li>
       </ul>
       <ul>
-        <li><b class="warn">Todavía no:</b> ejecutar los scripts Ruby (RGSS) en general —los sistemas muy propios de cada fan game pueden faltar o simplificarse—, ni batallas estándar de XP, o el RTP gráfico. Las animaciones de batalla son un sistema simplificado por tipo. Las batallas dobles simultáneas 2 contra 2 funcionan (con elección de objetivo y movimientos de área), y el Frente Batalla, la Tríada Triple y Voltorb Flip están recreados de forma simplificada. El informe detalla qué detecta en tu proyecto y qué comandos ha tenido que saltarse.</li>
+        <li><b class="warn">Todavía no:</b> ejecutar los scripts Ruby (RGSS) en general —los sistemas muy propios de cada fan game pueden faltar o simplificarse—, ni batallas estándar de XP, o el RTP gráfico. Las batallas dobles simultáneas 2 contra 2 funcionan (con elección de objetivo y movimientos de área), y el Frente Batalla, la Tríada Triple y Voltorb Flip están recreados de forma simplificada. El informe detalla qué detecta en tu proyecto y qué comandos ha tenido que saltarse.</li>
       </ul>
     </div>
   </section>
@@ -1142,6 +1150,7 @@ const G={
   vfs:null, projectName:"", demo:false, ini:{},
   system:null, mapInfos:null, tilesets:[], actors:[], items:[], weapons:[], armors:[],
   commonEvents:[], animations:[], mapAnimations:[], scripts:[], essentials:false, pbsFiles:[], pluginCount:0,
+  pkmnAnims:null, move2anim:null, commonAnims:null,
   mapCache:new Map(), map:null, mapId:0, tileset:null,
   switches:[], variables:[], selfSwitches:new Map(), erased:new Set(),
   gold:0, inventory:new Map(), weaponInv:new Map(), armorInv:new Map(), party:[],
@@ -2752,6 +2761,7 @@ async function loadProject(vfs,label){
   G.animations=asArr(animations); G.mapAnimations=[];
   await analyzeScripts(vfs);
   await loadPbs(vfs);
+  await loadBattleAnimations(vfs);
   if(G.detectedScreen) setViewport(G.detectedScreen.w,G.detectedScreen.h,"según sus scripts");
   else if(G.essentials) setViewport(512,384,"Essentials");
   else setViewport(640,480,"RPG Maker XP");
@@ -9980,16 +9990,21 @@ async function battleSwitchIn(side){
   const otherSide=side==="player"?"enemy":"player";
   const foe=otherSide==="player"?B.player:B.enemy;
   if(!p||p.hp<=0) return;
+  /* Destello de variocolor al entrar, como pbSendOut. */
+  if(p.shiny) await playCommonAnimation("Shiny",p,side);
   /* Reversión primigenia: automática al entrar, en ambos lados. */
   if(!p._mega){
     const primal=megaFormFor(p,"primal");
     if(primal){ applyMega(p,primal); renderBattle();
+      await playCommonAnimation(
+        side==="enemy"?"OppMegaEvolution":"MegaEvolution",p,side);
       await battleSay(B.msg); }
   }
   if(side==="enemy"&&!p._mega){
     const mega=megaFormFor(p)||
       (p.form?megaFormFor(p,"ultra"):null);
     if(mega){ applyMega(p,mega); renderBattle();
+      await playCommonAnimation("OppMegaEvolution",p,side);
       await battleSay(B.msg); }
   }
   /* Formas por PS/clima al entrar (Banco de Wishiwashi, Escudo
@@ -10033,6 +10048,7 @@ async function battleSwitchIn(side){
   const weatherAb={DROUGHT:5,DRIZZLE:1,SANDSTREAM:4,SNOWWARNING:3};
   if(STRONG_WEATHER[ab]){
     B.weather=STRONG_WEATHER[ab]; B.weatherTurns=0;
+    await playCommonAnimation(WEATHER_COMMON[B.weather],p,side);
     await battleSay({9:"¡Empezó a llover a cántaros! (Mar del Albor)",
       10:"¡El sol aprieta con una fuerza extrema! (Tierra del Ocaso)",
       11:"¡Se levantó una misteriosa corriente de aire! (Ráfaga Delta)"}
@@ -10040,6 +10056,7 @@ async function battleSwitchIn(side){
   }else if(weatherAb[ab]&&![9,10,11].includes(B.weather)&&
       battleWeather()!==weatherAb[ab]){
     B.weather=weatherAb[ab]; B.weatherTurns=5;
+    await playCommonAnimation(WEATHER_COMMON[B.weather],p,side);
     await battleSay({5:"¡El sol aprieta!",1:"¡Empezó a llover!",
       4:"¡Se levantó una tormenta de arena!",3:"¡Empezó a granizar!"}
       [weatherAb[ab]]);
@@ -10331,13 +10348,15 @@ function battleButtons(){
     if(mega&&!B.player._mega&&bagQuantity("MEGARING")>0&&!G.switches[34])
       btns.push({label:"✦ Megaevolucionar a "+
         (mega.name||("Mega "+pokemonName(B.player))),
-        action:()=>{ applyMega(B.player,mega); renderBattle(); }});
+        action:()=>{ applyMega(B.player,mega); renderBattle();
+          playCommonAnimation("MegaEvolution",B.player,"player"); }});
     const ultra=B.player.form?megaFormFor(B.player,"ultra"):null;
     if(ultra&&!B.player._mega&&!B.ultraUsed)
       btns.push({label:"✦ Ultra Burst: "+
         (ultra.name||("Ultra "+pokemonName(B.player))),
         action:()=>{ B.ultraUsed=true; applyMega(B.player,ultra);
-          renderBattle(); }});
+          renderBattle();
+          playCommonAnimation("MegaEvolution",B.player,"player"); }});
     btns.push({label:"Volver",action:()=>{ B.view="main"; B.sel=0; battlePrompt(); }});
     return btns;
   }
@@ -10385,9 +10404,9 @@ function battleButtons(){
   return [];
 }
 
-/* ---------- Animaciones de batalla simplificadas ----------
-   No son las animaciones originales de Essentials (eso exige
-   ejecutar sus datos de animación), pero cada movimiento se ve:
+/* ---------- Animaciones de batalla simplificadas (reserva) ----------
+   Cuando el juego no trae datos de animación originales o falta
+   la de un movimiento concreto, cada movimiento se ve así:
    embestida si es físico, proyectil del color del tipo si es
    especial, destello y sacudida al recibir el golpe, partículas
    del tipo, esquiva al fallar, caída al debilitarse, entrada
@@ -10399,10 +10418,15 @@ const TYPE_COLORS={NORMAL:"#c8c8a8",FIRE:"#f08030",WATER:"#6890f0",
   DARK:"#705848",STEEL:"#b8b8d0",FAIRY:"#ee99ac",QMARKS:"#68a090"};
 function setBattleAnim(anim){
   const B=G.battle; if(!B) return;
-  B.anim=Object.assign({id:(B._animId=(B._animId||0)+1)},anim);
+  B.anim=Object.assign({id:(B._animId=(B._animId||0)+1),
+    t0:Date.now()},anim);
 }
 function battleAnimClass(side){
   const B=G.battle,a=B&&B.anim; if(!a) return "";
+  /* Solo mientras dura: si no, cada repintado de la batalla
+     recrea el <img> y la animación CSS (entrada, golpe…) se
+     repite en cada mensaje. */
+  if(a.t0&&Date.now()-a.t0>900) return "";
   const P=side==="player";
   if(a.kind==="enter"&&(a.side===side||a.side==="both"))
     return P?" enterP":" enterE";
@@ -10452,6 +10476,430 @@ function battleWeatherHtml(){
   const cls={1:"rain",5:"sun",4:"sand",3:"hail"}[w];
   return cls?"<div class='battleWeather "+cls+"'></div>":"";
 }
+
+/* ---------- Animaciones originales de batalla (Essentials) ----------
+   El juego define sus animaciones en Data/PkmnAnimations.rxdata
+   (PBAnimations: lista de PBAnimation) y qué animación usa cada
+   movimiento en Data/move2anim.dat ([animaciones, variantes del
+   rival], indexadas por el id numérico del PBS). Cada PBAnimation
+   tiene una hoja de Graphics/Animations (celdas de 192×192, cinco
+   por fila), un tono (hue) y fotogramas a 20 fps; cada fotograma es
+   una lista de celdas (cel 0 = sprite del usuario, cel 1 = sprite
+   del objetivo, resto = patrones de la hoja) con posición, zoom,
+   ángulo, espejo, opacidad, mezcla, prioridad y foco (1 objetivo,
+   2 usuario, 3 entre ambos, 4 pantalla), más «timings» que lanzan
+   SE (Audio/SE, a menudo en la subcarpeta Anim) y fondos/primeros
+   planos. Esto reproduce ese formato tal como lo hace
+   PBAnimationPlayerX en los scripts del juego, anclando los focos
+   a los centros reales de los sprites en pantalla (128,224 para el
+   usuario y 384,96 para el objetivo en el lienzo 512×384 original).
+   Si el juego no trae los datos o falta la animación concreta, se
+   usa la reserva simplificada por tipo de más arriba. */
+const ANIM_FOCUS_USER=[128,224],ANIM_FOCUS_TARGET=[384,96];
+const TYPE_DEFAULT_ANIM={NORMAL:"TACKLE",FIGHTING:"COMETPUNCH",
+  FLYING:"GUST",POISON:"SLUDGE",GROUND:"MUDSLAP",ROCK:"ROCKTHROW",
+  BUG:"TWINEEDLE",GHOST:"NIGHTSHADE",STEEL:"GYROBALL",FIRE:"EMBER",
+  WATER:"WATERGUN",GRASS:"RAZORLEAF",ELECTRIC:"THUNDERSHOCK",
+  PSYCHIC:"CONFUSION",ICE:"ICEBALL",DRAGON:"DRAGONRAGE",
+  DARK:"PURSUIT",FAIRY:"FAIRYWIND"};
+async function loadBattleAnimations(vfs){
+  G.pkmnAnims=null; G.move2anim=null; G.commonAnims=null;
+  G._animSeCache=new Map();
+  try{
+    const [anims,m2a]=await Promise.all([
+      readRxdata(vfs,"Data/PkmnAnimations.rxdata"),
+      readRxdata(vfs,"Data/move2anim.dat")]);
+    const arr=anims&&anims["@array"];
+    if(Array.isArray(arr)&&arr.length){
+      G.pkmnAnims=arr;
+      G.commonAnims=new Map();
+      for(const a of arr){
+        const n=a&&a["@name"];
+        if(typeof n==="string"&&n.startsWith("Common:"))
+          G.commonAnims.set(n.slice(7),a);
+      }
+    }
+    if(Array.isArray(m2a)&&Array.isArray(m2a[0])) G.move2anim=m2a;
+  }catch(e){ /* sin datos de animación: reserva simplificada */ }
+  if(G.pkmnAnims)
+    log("Animaciones de batalla originales: "+G.pkmnAnims.length+
+      " en PkmnAnimations.rxdata"+
+      (G.move2anim?", con move2anim.dat":" (sin move2anim.dat)"));
+}
+/* Una animación en blanco (un fotograma, sin gráfico ni sonidos)
+   no se ve: se trata como ausente para que actúe la reserva. */
+function animIsBlank(a){
+  if(!a) return true;
+  const frames=a["@array"];
+  return !Array.isArray(frames)||frames.length<=1&&
+    !a["@graphic"]&&!(a["@timing"]||[]).length;
+}
+/* Como pbFindAnimation: variante OppMove si el rival la tiene,
+   si no la normal; sin animación propia, la de por defecto del
+   tipo y en último caso la de Placaje. */
+function findMoveAnimation(md,side){
+  if(!md||!G.pkmnAnims||!G.move2anim) return null;
+  const byId=id=>{
+    if(id==null) return null;
+    if(side==="enemy"){
+      const opp=G.move2anim[1]&&G.move2anim[1][id];
+      if(opp!=null&&G.pkmnAnims[opp]&&!animIsBlank(G.pkmnAnims[opp])&&
+         animSheetExists(G.pkmnAnims[opp]))
+        return {anim:G.pkmnAnims[opp],swap:true};
+    }
+    const a=G.move2anim[0][id];
+    return (a!=null&&G.pkmnAnims[a]&&!animIsBlank(G.pkmnAnims[a])&&
+      animSheetExists(G.pkmnAnims[a]))
+      ?{anim:G.pkmnAnims[a],swap:false}:null;
+  };
+  let r=byId(md.id); if(r) return r;
+  const def=TYPE_DEFAULT_ANIM[md.type];
+  if(def){ const dmd=moveData(def); if(dmd) r=byId(dmd.id); if(r) return r; }
+  const t=moveData("TACKLE");
+  return t?byId(t.id):null;
+}
+function battlerRef(p,side){
+  const B=G.battle; let slot=0;
+  if(B&&B.double&&B.slots&&B.slots[side]){
+    const i=B.slots[side].indexOf(p); if(i>=0) slot=i;
+  }
+  return {mon:p,side,slot};
+}
+function playAnimSe(name,volume,pitch){
+  if(!name||G.muted||!G.vfs) return false;
+  const base=String(name)
+    .replace(/\.(ogg|mp3|wav|m4a|flac|mid|midi)$/i,"");
+  if(!G._animSeCache) G._animSeCache=new Map();
+  let entry=G._animSeCache.get(base);
+  if(entry===undefined){
+    entry=G.vfs.findByBasename("Audio/SE/"+base,AUD_EXTS);
+    G._animSeCache.set(base,entry||null);
+  }
+  if(!entry) return false;
+  playAudio("se","SE",base,volume==null?80:volume,
+    pitch==null?100:pitch);
+  return true;
+}
+function animGraphicPath(graphic){
+  return "Graphics/Animations/"+String(graphic||"")
+    .replace(/\.(png|jpg|jpeg|bmp|gif|webp)$/i,"");
+}
+/* Si la hoja no está en el juego cargado (p. ej. un ZIP recortado),
+   la animación original no se vería: mejor la reserva simplificada. */
+function animSheetExists(anim){
+  if(!anim||!anim["@graphic"]) return true;
+  if(!G.vfs) return false;
+  if(!G._animSheetCache) G._animSheetCache=new Map();
+  const key=String(anim["@graphic"]).toLowerCase();
+  let ok=G._animSheetCache.get(key);
+  if(ok===undefined){
+    ok=!!G.vfs.findByBasename(animGraphicPath(anim["@graphic"]),
+      IMG_EXTS);
+    G._animSheetCache.set(key,ok);
+  }
+  return ok;
+}
+function preloadAnimSheet(anim){
+  if(anim&&anim["@graphic"]&&animSheetExists(anim))
+    loadImage(animGraphicPath(anim["@graphic"]));
+}
+async function playBattleAnimation(anim,userRef,targetRef,opts){
+  opts=opts||{};
+  const B=G.battle;
+  if(!B||animIsBlank(anim)) return false;
+  if(window.matchMedia&&
+     matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return false;
+  const frames=anim["@array"],timings=anim["@timing"]||[];
+  let sheet=null;
+  if(anim["@graphic"]){
+    sheet=await loadImage(animGraphicPath(anim["@graphic"]));
+    if(!sheet||sheet._placeholder) sheet=null;
+  }
+  /* Gráficos de fondo/primer plano de los timings (tipos 1 y 3). */
+  const layerImgs=new Map();
+  for(const t of timings){
+    const tt=t["@timingType"]||0;
+    if((tt===1||tt===3)&&t["@name"]&&!layerImgs.has(t["@name"])){
+      const im=await loadImage(animGraphicPath(t["@name"]));
+      layerImgs.set(t["@name"],(im&&!im._placeholder)?im:null);
+    }
+  }
+  if(G.battle!==B) return false;
+  const hue=anim["@hue"]||0;
+  const cryMon=opts.cryMon||userRef.mon;
+  /* Estado de las capas de fondo (bg) y primer plano (fg). */
+  const mkLayer=()=>({img:null,color:[0,0,0,0],opacity:0,x:0,y:0,
+    from:null,to:null,start:0,dur:0});
+  const bg=mkLayer(),fg=mkLayer();
+  const layerState=(layer,idx)=>{
+    if(!layer.to||idx<layer.start) return layer;
+    const k=layer.dur>0?clamp((idx-layer.start)/layer.dur,0,1):1;
+    const f=layer.from,t=layer.to,out=Object.assign({},layer);
+    for(const key of ["x","y","opacity"])
+      if(t[key]!=null) out[key]=f[key]+(t[key]-f[key])*k;
+    out.color=layer.color.map((c,i)=>
+      t.color[i]!=null?f.color[i]+(t.color[i]-f.color[i])*k:c);
+    return out;
+  };
+  const processTiming=t=>{
+    const tt=t["@timingType"]||0;
+    if(tt===0){ /* SE; sin nombre, el grito del usuario */
+      if(t["@name"]) playAnimSe(t["@name"],t["@volume"],t["@pitch"]);
+      else if(cryMon) playCry(cryMon);
+      return;
+    }
+    const layer=(tt===1||tt===2)?bg:fg;
+    if(tt===1||tt===3){ /* fijar capa */
+      layer.img=t["@name"]?(layerImgs.get(t["@name"])||null):null;
+      layer.x=t["@bgX"]||0; layer.y=t["@bgY"]||0;
+      layer.opacity=t["@opacity"]||0;
+      layer.color=[t["@colorRed"]||0,t["@colorGreen"]||0,
+        t["@colorBlue"]||0,t["@colorAlpha"]||0];
+      layer.to=null;
+    }else{ /* mover/recolorear capa durante @duration fotogramas */
+      layer.from={x:layer.x,y:layer.y,opacity:layer.opacity,
+        color:layer.color.slice()};
+      layer.to={x:t["@bgX"],y:t["@bgY"],opacity:t["@opacity"],
+        color:[t["@colorRed"],t["@colorGreen"],
+          t["@colorBlue"],t["@colorAlpha"]]};
+      layer.start=t["@frame"]||0;
+      layer.dur=t["@duration"]==null?5:t["@duration"];
+    }
+  };
+  /* Centros naturales de los sprites (sin la transformación de la
+     animación), recapturados si un repintado cambia el <img>. */
+  const naturals=new Map();
+  const battlerEl=ref=>{
+    const el=$("battleOverlay").querySelector(
+      ".battleMon[data-side='"+ref.side+"'][data-slot='"+ref.slot+"']");
+    return el;
+  };
+  const naturalCenter=(ref,bgRect,sx,sy)=>{
+    const key=ref.side+ref.slot;
+    const el=battlerEl(ref);
+    if(el){
+      el.style.animation="none";
+      const prev=naturals.get(key);
+      if(!prev||prev.el!==el){
+        const r=el.getBoundingClientRect();
+        naturals.set(key,{el,cx:r.left-bgRect.left+r.width/2,
+          cy:r.top-bgRect.top+r.height/2,w:r.width,h:r.height});
+      }
+      return naturals.get(key);
+    }
+    const f=ref.side==="player"?ANIM_FOCUS_USER:ANIM_FOCUS_TARGET;
+    return {el:null,cx:f[0]*sx,cy:f[1]*sy,w:128*sx,h:128*sy};
+  };
+  const restoreBattler=ref=>{
+    const el=battlerEl(ref);
+    if(el){ el.style.transform=""; el.style.opacity="";
+      el.style.filter=""; el.style.animation="";
+      el.style.visibility=""; }
+  };
+  const clearCanvases=()=>{
+    $("battleOverlay").querySelectorAll(".battleAnimCanvas")
+      .forEach(c=>{ const g=c.getContext("2d");
+        g&&g.clearRect(0,0,c.width,c.height); });
+  };
+  const drawLayer=(g,layer,idx,W,H,sx,sy)=>{
+    const st=layerState(layer,idx);
+    if(st.opacity<=0) return;
+    g.save();
+    g.globalAlpha=clamp(st.opacity/255,0,1);
+    if(st.img){
+      g.drawImage(st.img,st.x*sx,st.y*sy,W,H);
+      if(st.color[3]>0){
+        g.globalAlpha=clamp(st.opacity/255,0,1)*
+          clamp(st.color[3]/255,0,1);
+        g.fillStyle="rgb("+st.color[0]+","+st.color[1]+","+
+          st.color[2]+")";
+        g.fillRect(0,0,W,H);
+      }
+    }else{
+      g.fillStyle="rgb("+st.color[0]+","+st.color[1]+","+
+        st.color[2]+")";
+      g.fillRect(0,0,W,H);
+    }
+    g.restore();
+  };
+  const celFilter=(cel,extraHue)=>{
+    const parts=[];
+    if(extraHue) parts.push("hue-rotate("+extraHue+"deg)");
+    const tone=(cel[16]||0)+(cel[17]||0)+(cel[18]||0);
+    if(tone) parts.push("brightness("+(1+tone/510)+")");
+    if(cel[19]) parts.push("grayscale("+clamp(cel[19]/255,0,1)+")");
+    if(cel[15]>0) parts.push("brightness("+(1+cel[15]/340)+")");
+    return parts.length?parts.join(" "):"none";
+  };
+  const drawFrame=idx=>{
+    const overlay=$("battleOverlay");
+    const bgEl=overlay.querySelector(".battleBg");
+    if(!bgEl) return;
+    const rect=bgEl.getBoundingClientRect();
+    const W=rect.width,H=rect.height;
+    if(W<10||H<10) return;
+    const sx=W/512,sy=H/384;
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    const ctxs={};
+    for(const which of ["back","front"]){
+      const c=overlay.querySelector(".battleAnimCanvas."+which);
+      if(!c) continue;
+      if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){
+        c.width=Math.round(W*dpr); c.height=Math.round(H*dpr);
+      }
+      const g=c.getContext("2d");
+      g.setTransform(dpr,0,0,dpr,0,0);
+      g.clearRect(0,0,W,H);
+      ctxs[which]=g;
+    }
+    const userC=naturalCenter(userRef,rect,sx,sy);
+    const targetC=naturalCenter(targetRef,rect,sx,sy);
+    if(ctxs.back) drawLayer(ctxs.back,bg,idx,W,H,sx,sy);
+    const frame=frames[idx]||[];
+    const celPos=cel=>{
+      const focus=cel[26];
+      if(focus===1) return [targetC.cx+(cel[0]-ANIM_FOCUS_TARGET[0])*sx,
+        targetC.cy+(cel[1]-ANIM_FOCUS_TARGET[1])*sy,false];
+      if(focus===2) return [userC.cx+(cel[0]-ANIM_FOCUS_USER[0])*sx,
+        userC.cy+(cel[1]-ANIM_FOCUS_USER[1])*sy,false];
+      if(focus===3){
+        const tx=(cel[0]-ANIM_FOCUS_USER[0])/
+          (ANIM_FOCUS_TARGET[0]-ANIM_FOCUS_USER[0]);
+        const ty=(cel[1]-ANIM_FOCUS_USER[1])/
+          (ANIM_FOCUS_TARGET[1]-ANIM_FOCUS_USER[1]);
+        return [userC.cx+tx*(targetC.cx-userC.cx),
+          userC.cy+ty*(targetC.cy-userC.cy),
+          targetC.cx<userC.cx];
+      }
+      return [cel[0]*sx,cel[1]*sy,false];
+    };
+    /* Prioridad: 0 tras todo, 2 tras el foco, 3 ante el foco,
+       1 ante todo. Las dos primeras van a la capa trasera. */
+    const order=frame.map((cel,i)=>({cel,i}))
+      .filter(x=>x.cel)
+      .sort((a,b)=>((a.cel[25]==null?1:a.cel[25])-
+        (b.cel[25]==null?1:b.cel[25]))||a.i-b.i);
+    let userCel=null,targetCel=null;
+    for(const {cel,i} of order){
+      if(i===0){ userCel=cel; continue; }
+      if(i===1){ targetCel=cel; continue; }
+      if(cel[6]!==1) continue; /* no visible */
+      const pri=cel[25]==null?1:cel[25];
+      const g=(pri===0||pri===2)?ctxs.back:ctxs.front;
+      if(!g) continue;
+      const pattern=cel[7];
+      const [x,y,flip]=celPos(cel);
+      const zoomX=(cel[2]==null?100:cel[2])/100;
+      const zoomY=(cel[11]==null?(cel[2]==null?100:cel[2]):cel[11])/100;
+      g.save();
+      g.translate(x,y);
+      if(cel[3]) g.rotate(-cel[3]*Math.PI/180);
+      const mirror=(cel[4]>0)!==!!flip;
+      g.scale(mirror?-1:1,1);
+      g.globalAlpha=clamp((cel[8]==null?255:cel[8])/255,0,1);
+      if(cel[5]===1) g.globalCompositeOperation="lighter";
+      else if(cel[5]===2) g.globalCompositeOperation="difference";
+      try{ g.filter=celFilter(cel,pattern>=0?hue:0); }catch(e){}
+      if(pattern>=0&&sheet){
+        const srcX=(pattern%5)*192,srcY=Math.floor(pattern/5)*192;
+        const visW=Math.min(192,sheet.width-srcX);
+        const visH=Math.min(192,sheet.height-srcY);
+        if(visW>0&&visH>0){
+          const w=192*zoomX*sx,h=192*zoomY*sy;
+          g.drawImage(sheet,srcX,srcY,visW,visH,
+            -w/2,-h/2,w*visW/192,h*visH/192);
+        }
+      }else if(pattern===-1||pattern===-2){
+        const src=pattern===-1?userC:targetC;
+        if(src.el&&src.el.complete&&src.el.naturalWidth)
+          g.drawImage(src.el,-src.w*zoomX/2,-src.h*zoomY/2,
+            src.w*zoomX,src.h*zoomY);
+      }
+      g.restore();
+    }
+    /* Celdas 0 y 1: mueven los propios sprites de batalla. Si un
+       fotograma no trae la celda, el sprite se oculta (como en
+       PBAnimationPlayerX, que apaga todos y enciende los del
+       fotograma). */
+    const applyBattlerCel=(ref,cel,nat)=>{
+      const el=battlerEl(ref);
+      if(!el) return;
+      el.style.animation="none";
+      if(!cel||cel[6]!==1){ el.style.visibility="hidden"; return; }
+      el.style.visibility="";
+      const [x,y,flip]=celPos(cel);
+      const zoomX=(cel[2]==null?100:cel[2])/100;
+      const zoomY=(cel[11]==null?(cel[2]==null?100:cel[2]):cel[11])/100;
+      const mirror=(cel[4]>0)!==!!flip;
+      el.style.transform="translate("+(x-nat.cx)+"px,"+(y-nat.cy)+
+        "px) rotate("+(-(cel[3]||0))+"deg) scale("+
+        (mirror?-zoomX:zoomX)+","+zoomY+")";
+      el.style.opacity=clamp((cel[8]==null?255:cel[8])/255,0,1);
+      el.style.filter=celFilter(cel,0)==="none"?"":celFilter(cel,0);
+    };
+    applyBattlerCel(userRef,userCel,userC);
+    if(targetRef!==userRef||targetRef.side!==userRef.side||
+       targetRef.slot!==userRef.slot)
+      applyBattlerCel(targetRef,targetCel,targetC);
+    if(ctxs.front) drawLayer(ctxs.front,fg,idx,W,H,sx,sy);
+  };
+  return await new Promise(resolve=>{
+    const t0=performance.now();
+    let lastFrame=-1,finished=false;
+    const doneTimings=new Set();
+    const finish=()=>{
+      if(finished) return; finished=true;
+      restoreBattler(userRef); restoreBattler(targetRef);
+      clearCanvases();
+      resolve(true);
+    };
+    const step=()=>{
+      if(G.battle!==B){ finish(); return; }
+      /* 20 fotogramas por segundo, como el original (un fotograma
+         de animación cada dos actualizaciones a 40 fps). */
+      const idx=Math.floor((performance.now()-t0)/50);
+      if(idx>=frames.length){ finish(); return; }
+      if(idx!==lastFrame){
+        lastFrame=idx;
+        timings.forEach((t,i)=>{
+          if(!doneTimings.has(i)&&(t["@frame"]||0)<=idx){
+            doneTimings.add(i); processTiming(t);
+          }
+        });
+        drawFrame(idx);
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+async function playMoveAnimation(md,attacker,defender,side){
+  const found=findMoveAnimation(md,side);
+  if(!found) return false;
+  const otherSide=side==="player"?"enemy":"player";
+  const aRef=battlerRef(attacker,side);
+  /* Movimientos sobre uno mismo: el objetivo de la animación es
+     el propio usuario, como en Essentials. */
+  const dRef=moveTargetKind(md)==="self"?aRef:
+    battlerRef(defender,otherSide);
+  /* Con variante OppMove, el original intercambia usuario y
+     objetivo al reproducirla. */
+  return playBattleAnimation(found.anim,
+    found.swap?dRef:aRef,found.swap?aRef:dRef,{cryMon:attacker});
+}
+async function playCommonAnimation(name,mon,side,targetMon,targetSide){
+  let anim=G.commonAnims&&G.commonAnims.get(name);
+  /* Variantes Opp… en blanco o ausentes: la normal. */
+  if((!anim||animIsBlank(anim))&&name&&name.startsWith("Opp"))
+    anim=G.commonAnims&&G.commonAnims.get(name.slice(3));
+  if(!anim||!G.battle||!mon||!animSheetExists(anim)) return false;
+  const uRef=battlerRef(mon,side);
+  const tRef=targetMon?battlerRef(targetMon,targetSide||side):uRef;
+  return playBattleAnimation(anim,uRef,tRef,{cryMon:mon});
+}
+const WEATHER_COMMON={1:"Rain",3:"Hail",4:"Sandstorm",5:"Sunny",
+  9:"HeavyRain",10:"HarshSun",11:"StrongWinds"};
 function renderBattle(){
   const B=G.battle,el=$("battleOverlay");
   if(!B){ el.classList.remove("show"); el.innerHTML=""; return; }
@@ -10487,19 +10935,24 @@ function renderBattle(){
       const cls=(side==="enemy"?"slotE":"slotP")+i;
       const anim=(B._animMon===p)?battleAnimClass(side):"";
       return panel(p,side,cls)+(img?"<img class='battleMon "+cls+anim+
+        "' data-side='"+side+"' data-slot='"+i+
         "' alt='"+esc(pokemonName(p))+"' src='"+img+"'>":"");
     };
-    fieldHtml=battleWeatherHtml()+
+    fieldHtml="<canvas class='battleAnimCanvas back'></canvas>"+
+      battleWeatherHtml()+
       mon(B.slots.enemy[0],"enemy",0)+mon(B.slots.enemy[1],"enemy",1)+
       mon(B.slots.player[0],"player",0)+mon(B.slots.player[1],"player",1)+
-      battleFxHtml();
+      battleFxHtml()+
+      "<canvas class='battleAnimCanvas front'></canvas>";
   }else{
-    fieldHtml=battleWeatherHtml()+
+    fieldHtml="<canvas class='battleAnimCanvas back'></canvas>"+
+    battleWeatherHtml()+
     panel(B.enemy,"enemy")+
-    (eImg?"<img class='battleMon enemy"+battleAnimClass("enemy")+"' alt='"+esc(pokemonName(B.enemy))+"' src='"+eImg+"'>":"")+
-    (pImg?"<img class='battleMon player"+battleAnimClass("player")+"' alt='"+esc(pokemonName(B.player))+"' src='"+pImg+"'>":"")+
+    (eImg?"<img class='battleMon enemy"+battleAnimClass("enemy")+"' data-side='enemy' data-slot='0' alt='"+esc(pokemonName(B.enemy))+"' src='"+eImg+"'>":"")+
+    (pImg?"<img class='battleMon player"+battleAnimClass("player")+"' data-side='player' data-slot='0' alt='"+esc(pokemonName(B.player))+"' src='"+pImg+"'>":"")+
     battleFxHtml()+
-    panel(B.player,"player");
+    panel(B.player,"player")+
+    "<canvas class='battleAnimCanvas front'></canvas>";
   }
   el.innerHTML=
     "<div class='battleBg'"+(bg?" style=\"background-image:url('"+bg+"')\"":"")+">"+
@@ -10735,6 +11188,7 @@ async function changeStage(side,stat,delta,foeSide){
   B.stages[side][stat]=clamp(before+delta,-6,6);
   const real=B.stages[side][stat]-before;
   if(!real) return false;
+  await playCommonAnimation(real>0?"StatUp":"StatDown",p,side);
   await battleSay("¡"+STAT_NAMES_ES[stat].replace(/^./,c=>c.toUpperCase())+
     " de "+pokemonName(p)+
     (real>0?(real>1?" subió mucho!":" subió!"):
@@ -10907,6 +11361,7 @@ async function applyStatus(p,status,side){
     if(abilityOf(p)==="OWNTEMPO") return false;
     if(B.volatile[side].safeguard>0||B.terrain==="MISTY") return false;
     B.volatile[side].confusion=2+Math.floor(Math.random()*3);
+    await playCommonAnimation("Confusion",p,side);
     await battleSay(pokemonName(p)+" se confundió!");
     return true;
   }
@@ -10938,6 +11393,8 @@ async function applyStatus(p,status,side){
   if(status==="TOX") p.toxicCounter=1;
   const msgs={PSN:" fue envenenado!",TOX:" fue gravemente envenenado!",
     BRN:" se quemó!",PAR:" quedó paralizado!",SLP:" se durmió!",FRZ:" se congeló!"};
+  await playCommonAnimation({PSN:"Poison",TOX:"Poison",BRN:"Burn",
+    PAR:"Paralysis",SLP:"Sleep",FRZ:"Frozen"}[status],p,side);
   await battleSay(pokemonName(p)+(msgs[status]||" cambió de estado!"));
   /* Sincronía devuelve veneno/quemadura/parálisis al rival. */
   if(ab==="SYNCHRONIZE"&&["PSN","TOX","BRN","PAR"].includes(status)&&
@@ -11140,6 +11597,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   const otherSide=side==="player"?"enemy":"player";
   const vol=B.volatile[side],ovol=B.volatile[otherSide];
   let md=moveIndex<0?{internal:"STRUGGLE",name:"Forcejeo",type:"NORMAL",
+    id:(moveData("STRUGGLE")||{}).id,
     category:"Physical",power:50,accuracy:100,pp:1,priority:0,effectChance:0,
     functionCode:"002"}:
     moveData(attacker.moves[moveIndex].internal);
@@ -11243,12 +11701,20 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       await battleSay(pokemonName(attacker)+" ya no está confuso.");
   }
   const fx0=MOVE_STATUS[md.internal]||{};
-  if(md.power>0&&md.category==="Physical")
-    setBattleAnim({kind:"lunge",side,type:md.type});
-  else if(md.power>0)
-    setBattleAnim({kind:"proj",side,type:md.type});
-  else
-    setBattleAnim({kind:"cast",side,type:md.type});
+  /* Animación original del movimiento si el juego la trae; si no,
+     la simplificada por tipo durante el mensaje. La original se
+     reproduce más abajo, tras precisión y protección y antes del
+     daño, como en Essentials (si falla, no se ve). */
+  const origAnim=findMoveAnimation(md,side);
+  if(origAnim) preloadAnimSheet(origAnim.anim);
+  if(!origAnim){
+    if(md.power>0&&md.category==="Physical")
+      setBattleAnim({kind:"lunge",side,type:md.type});
+    else if(md.power>0)
+      setBattleAnim({kind:"proj",side,type:md.type});
+    else
+      setBattleAnim({kind:"cast",side,type:md.type});
+  }
   await battleSay(pokemonName(attacker)+" usó "+md.name+"!");
   vol._executedTurn=B.turn; vol._executedMove=md.internal;
   if(vol._powerHerbMsg){ vol._powerHerbMsg=false;
@@ -11257,10 +11723,12 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   /* Arena: Mente suma por movimiento ofensivo usado. */
   if(B.arena&&md.power>0&&md.category!=="Status")
     arenaNote(attacker,"mind",1);
-  if(md.power>0) await sleep(240);
-  else if(fx0.target!=="self"){
-    setBattleAnim({kind:"sparkle",side:otherSide,type:md.type});
-    renderBattle(); await sleep(300);
+  if(!origAnim){
+    if(md.power>0) await sleep(240);
+    else if(fx0.target!=="self"){
+      setBattleAnim({kind:"sparkle",side:otherSide,type:md.type});
+      renderBattle(); await sleep(300);
+    }
   }
   const fx=MOVE_STATUS[md.internal]||{};
   const code=md.functionCode||"000";
@@ -11297,6 +11765,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     }
   }
   if(code==="069"){ /* Transformación */
+    if(origAnim) await playMoveAnimation(md,attacker,defender,side);
     attacker._transform={internal:defender.internal,level:defender.level,
       moves:defender.moves.map(m=>({internal:m.internal,pp:5,maxPp:5,ppUp:0}))};
     attacker._types=typesOf(defender).slice();
@@ -11392,6 +11861,9 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     return;
   }
   if(fx.nothing){ await battleSay("¡Pero no pasó nada!"); return; }
+  /* Animación original: ya superadas precisión y protección,
+     antes de efectos y daño, como pbAnimation en Essentials. */
+  if(origAnim) await playMoveAnimation(md,attacker,defender,side);
   /* --- Efectos de estado por código de función del PBS --- */
   const statUp={ "01C":[["atk",1]],"01D":[["def",1]],"01E":[["def",1]],
     "01F":[["spe",1]],"020":[["spa",1]],"021":[["spd",1]],"022":[["eva",1]],
@@ -11484,6 +11956,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       B.weather=w; B.weatherTurns=attacker.heldItem==="HEATROCK"||
         attacker.heldItem==="DAMPROCK"||attacker.heldItem==="SMOOTHROCK"||
         attacker.heldItem==="ICYROCK"?8:5;
+      await playCommonAnimation(WEATHER_COMMON[w],attacker,side);
       await battleSay({5:"¡El sol aprieta!",1:"¡Empezó a llover!",
         4:"¡Se levantó una tormenta de arena!",3:"¡Empezó a granizar!"}[w]);
       return;
@@ -12275,7 +12748,10 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   }
   if(vol._gemMsg){ await battleSay(pokemonName(attacker)+
     " potenció el ataque con su "+vol._gemMsg+"!"); vol._gemMsg=null; }
-  playSe(eff>1?"Super effective":eff<1?"Not very effective":"Hit");
+  /* SE de daño de Essentials (pbDamageAnimation). */
+  if(!playAnimSe(eff>1?"superdamage":eff<1?"notverydamage":
+      "normaldamage",80,100))
+    playSe(eff>1?"Super effective":eff<1?"Not very effective":"Hit");
   if(crit) await battleSay("¡Golpe crítico!");
   if(hits>1) await battleSay("¡Golpeó "+hits+" veces!");
   if(eff>1) await battleSay("¡Es muy eficaz!");
@@ -12659,6 +13135,8 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
       }else if(ab!=="MAGICGUARD"){
         const dmg=Math.max(1,Math.floor(p.maxHp/(p.status==="BRN"?16:8)));
         p.hp=Math.max(0,p.hp-dmg); renderBattle();
+        await playCommonAnimation(
+          p.status==="PSN"?"Poison":"Burn",p,side);
         await battleSay(pokemonName(p)+(p.status==="PSN"?" sufre el veneno.":" sufre la quemadura."));
       }
     }else if(p.status==="TOX"){
@@ -12667,7 +13145,8 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
         p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/8));
       }else if(ab!=="MAGICGUARD"){
         const dmg=Math.max(1,Math.floor(p.maxHp*p.toxicCounter/16));
-        p.hp=Math.max(0,p.hp-dmg);
+        p.hp=Math.max(0,p.hp-dmg); renderBattle();
+        await playCommonAnimation("Poison",p,side);
         await battleSay(pokemonName(p)+" sufre el veneno grave.");
       }
       p.toxicCounter++;
@@ -12690,6 +13169,7 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
         other.hp=Math.min(other.maxHp,other.hp+Math.floor(dmg*
           (other.heldItem==="BIGROOT"?1.3:1)));
       renderBattle();
+      await playCommonAnimation("LeechSeed",p,side);
       await battleSay("Las semillas drenan a "+pokemonName(p)+".");
     }
     if(vol.trappedTurns>0&&p.hp>0){
@@ -12969,7 +13449,7 @@ async function checkBattleFaints(){
     await setBattleForm(B.enemy,1);
   }
   if(B.enemy.hp<=0){
-    setBattleAnim({kind:"faint",side:"enemy"}); renderBattle();
+    setBattleAnim({kind:"faint",side:"enemy"}); playAnimSe("faint",80,100); renderBattle();
     await sleep(520);
     await battleSay("¡"+pokemonName(B.enemy)+" se debilitó!");
     playCry(B.enemy);
@@ -13010,7 +13490,7 @@ async function checkBattleFaints(){
     }
   }
   if(B.player.hp<=0){
-    setBattleAnim({kind:"faint",side:"player"}); renderBattle();
+    setBattleAnim({kind:"faint",side:"player"}); playAnimSe("faint",80,100); renderBattle();
     await sleep(520);
     await battleSay("¡"+pokemonName(B.player)+" se debilitó!");
     playCry(B.player);
@@ -13264,7 +13744,7 @@ async function doubleCheckFaints(){
       e._faintHandled=true;
       bindPair(doubleAlive("player")[0]||e,e,"player");
       B._animMon=e;
-      setBattleAnim({kind:"faint",side:"enemy"}); renderBattle();
+      setBattleAnim({kind:"faint",side:"enemy"}); playAnimSe("faint",80,100); renderBattle();
       await sleep(520);
       await battleSay("¡"+pokemonName(e)+" se debilitó!");
       playCry(e);
@@ -13313,7 +13793,7 @@ async function doubleCheckFaints(){
     if(p&&p.hp<=0&&!p._faintHandled){
       p._faintHandled=true;
       B._animMon=p;
-      setBattleAnim({kind:"faint",side:"player"}); renderBattle();
+      setBattleAnim({kind:"faint",side:"player"}); playAnimSe("faint",80,100); renderBattle();
       await sleep(520);
       await battleSay("¡"+pokemonName(p)+" se debilitó!");
       playCry(p);
@@ -13881,6 +14361,9 @@ async function battleUseItem(internal){
   bagRemove(internal,1);
   await battleTurn({type:"item",priority:6,run:async()=>{
     renderBattle();
+    /* Animación común de objeto si existe; si no, la de curación. */
+    if(!await playCommonAnimation("UseItem",target,"player"))
+      await playCommonAnimation("HealthUp",target,"player");
     await battleSay("Usaste "+it.name+". "+r.msg);
   }});
 }
@@ -13901,11 +14384,14 @@ async function tryCapture(ballInternal){
   const shakes=a>=255?4:Math.min(4,Math.floor(
     1048560/Math.sqrt(Math.sqrt(16711680/Math.max(1,a)))/65536*4));
   setBattleAnim({kind:"ballThrow",side:"enemy"});
+  playAnimSe("throw",80,100);
   B.msg="¡Lanzaste una "+((itemData(ballInternal)||{}).name||"Poké Ball")+"!";
   renderBattle();
   await sleep(800);
   setBattleAnim({kind:"ball",side:"enemy"});
   renderBattle();
+  /* Estallido de la bola si el juego define Common:BallBurst. */
+  await playCommonAnimation("BallBurst0",p,"enemy");
   await sleep(500);
   for(let i=0;i<Math.min(3,shakes);i++){
     playSe("Ball shake");
@@ -15103,7 +15589,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,enemyChooseMove,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
+window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,enemyChooseMove,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
 </body>
 </html>
