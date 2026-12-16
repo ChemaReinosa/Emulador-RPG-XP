@@ -840,10 +840,12 @@ body.fs-lock{overflow:hidden}
           <button class="btn" id="btnExe" type="button">🎮 Elegir Game.exe</button>
           <button class="btn" id="btnFolder" type="button">📁 Cargar carpeta del proyecto</button>
           <button class="btn" id="btnLoose" type="button">➕ Añadir archivos sueltos</button>
+          <button class="btn" id="btnImportSave" type="button">💾 Importar partida (JSON)</button>
+          <button class="btn" id="btnExportSave" type="button">⬇ Exportar partida (JSON)</button>
           <button class="btn" id="btnDemo" type="button">▶ Demo integrada</button>
           <button class="btn small" id="btnDebug" type="button" aria-pressed="false">Depuración</button>
         </div>
-        <p class="morehint">También puedes arrastrar la carpeta, el ZIP, el Game.rgssad o el Game.exe directamente sobre la pantalla de juego. La demo integrada sirve para probar el motor sin archivos.</p>
+        <p class="morehint">También puedes arrastrar la carpeta, el ZIP, el Game.rgssad o el Game.exe directamente sobre la pantalla de juego. La demo integrada sirve para probar el motor sin archivos. Con «Importar partida (JSON)» cargas una partida exportada antes y entras directamente en ella; si aún no has cargado el juego, se aplicará en cuanto lo cargues.</p>
       </details>
     </section>
 
@@ -3047,7 +3049,7 @@ async function loadProject(vfs,label){
     graphics:vfs.list("Graphics/").length,audio:vfs.list("Audio/").length,
     rgssad:G.loadReport.rgssad||0,scriptLines:G.loadReport.scriptLines||0,
   };
-  G.savedSnapshot=null; G.saveSlots=[null,null,null];
+  G.savedSnapshot=pendingImportedSave||null; G.saveSlots=[null,null,null];
   resetGameState();
   log("Proyecto cargado: "+G.projectName+" · "+mapFiles.length+" mapas · "+G.scripts.length+" scripts detectados"+(G.essentials?" · parece Pokémon Essentials":""));
   if(G.playerChoices.length)
@@ -3057,6 +3059,7 @@ async function loadProject(vfs,label){
      no saltar directamente al mapa inicial. */
   await showTitleScreen();
   setStatus("<b>"+esc(G.projectName)+"</b> · pantalla de título"+(G.essentials?" · Essentials: la intro se ejecuta con los eventos del mapa inicial":""));
+  await applyPendingImportedSave();
 }
 function resetGameState(){
   const swNames=G.system?asArr(iv(G.system,"switches",[])):[];
@@ -8564,10 +8567,19 @@ async function loadSnapshot(){
   if(!s){ log("No hay guardado en esta sesión","warn"); return; }
   await applySnapshot(s);
 }
+/* Partida importada antes de cargar el juego: se guarda aquí y se
+   aplica en cuanto el proyecto (o la demo) llega a su título, para
+   que «Importar partida» funcione también desde la página recién
+   abierta, sin guardado local y con «Continuar» inactivo. */
+let pendingImportedSave=null;
 function exportSaveFile(slot){
   const s=slot!=null&&G.saveSlots&&G.saveSlots[slot]
-    ?G.saveSlots[slot]:makeSnapshot();
-  if(!s) return;
+    ?G.saveSlots[slot]:(makeSnapshot()||G.savedSnapshot);
+  if(!s){
+    log("No hay partida que exportar: entra primero en una partida.","warn");
+    setStatus("No hay partida que exportar · entra primero en una partida y vuelve a pulsar «Exportar partida (JSON)»");
+    return;
+  }
   G.savedSnapshot=s;
   const blob=new Blob([JSON.stringify(s)],{type:"application/json"});
   const a=document.createElement("a");
@@ -8581,9 +8593,36 @@ function exportSaveFile(slot){
 async function importSaveFile(file){
   try{
     const s=JSON.parse(await file.text());
+    if(!s||s.format!=="rmxp-web-save")
+      throw new Error("el archivo no es una partida exportada por este emulador");
+    G.savedSnapshot=s;
+    if(!G.vfs&&!G.demo){
+      pendingImportedSave=s;
+      log("Partida importada; se entrará en ella al cargar el juego.");
+      setStatus("Partida importada · ahora carga el juego (o pulsa «▶ Jugar») y entrarás directamente en ella");
+      return;
+    }
     await applySnapshot(s);
     G.savedSnapshot=s;
-  }catch(e){ log("No se pudo importar la partida: "+e.message,"err"); }
+    const wrap=$("screenWrap");
+    if(wrap&&wrap.scrollIntoView) wrap.scrollIntoView({behavior:"smooth",block:"start"});
+  }catch(e){
+    log("No se pudo importar la partida: "+e.message,"err");
+    setStatus("No se pudo importar la partida: "+esc(e.message));
+  }
+}
+/* Tras cargar proyecto/demo: si había una partida importada antes de
+   cargar el juego, entrar en ella en vez de quedarse en el título. */
+async function applyPendingImportedSave(){
+  if(!pendingImportedSave) return;
+  const s=pendingImportedSave; pendingImportedSave=null;
+  G.savedSnapshot=s;
+  try{ await applySnapshot(s); G.savedSnapshot=s; }
+  catch(e){
+    log("No se pudo entrar en la partida importada: "+e.message,"err");
+    setStatus("Partida importada, pero no se pudo entrar en ella: "+esc(e.message));
+    renderTitleMenu();
+  }
 }
 function fmtPlayTime(sec){
   sec=Math.floor(sec||0);
@@ -18083,7 +18122,10 @@ function encounterTypeHere(){
      isBushTile(G.player.x,G.player.y))
     return "Land";
   const enc=G.pbs&&G.pbs.encounters.get(G.mapId);
-  if(enc&&enc.types.Cave&&!mapMetadata(G.mapId).Outdoor) return "Cave";
+  /* Outdoor viene como texto de la PBS: "false" también es truthy,
+     así que hay que comparar contra "true" como en el clima de mapa. */
+  if(enc&&enc.types.Cave&&!/true/i.test(String(mapMetadata(G.mapId).Outdoor||"")))
+    return "Cave";
   return null;
 }
 async function maybeWildEncounter(){
@@ -18476,6 +18518,8 @@ $("fileSave").addEventListener("change",async e=>{
   e.target.value="";
   if(f) await importSaveFile(f);
 });
+$("btnImportSave").addEventListener("click",()=>$("fileSave").click());
+$("btnExportSave").addEventListener("click",()=>exportSaveFile());
 $("btnMute").addEventListener("click",()=>setMuted(!G.muted));
 for(const id of ["btnSpeed","btnSpeedFs"])
   $(id).addEventListener("click",()=>{ resumeAudio(); cycleSpeed(); });
@@ -19164,11 +19208,12 @@ async function loadDemo(){
   G.playerChoices=[{charset:"Hero",label:"Hero"}];
   G.titleInfo={splashes:[],titleImg:null,bgm:null,windowskin:"",
     words:{newGame:"Nueva partida",continueGame:"Continuar",shutdown:"Salir"}};
-  G.savedSnapshot=null; G.saveSlots=[null,null,null];
+  G.savedSnapshot=pendingImportedSave||null; G.saveSlots=[null,null,null];
   resetGameState();
   buildMapList(); renderReport(); updateHud();
   await showTitleScreen();
   setStatus("<b>Demo integrada</b> · pantalla de título: pulsa «Nueva partida»");
+  await applyPendingImportedSave();
   log("Demo integrada cargada (título, 2 mapas, eventos, cofre, elecciones, teletransporte).");
 }
 
