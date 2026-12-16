@@ -83,6 +83,10 @@ button{min-height:40px;cursor:pointer}
   padding:14px 18px 12px;font-size:clamp(.92rem,2.4vw,1.14rem);line-height:1.45;
   box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:pre-wrap;min-height:23%;
   max-height:58%;overflow:visible;overflow-wrap:break-word;
+  /* Las líneas ya vienen partidas y equilibradas por el reflujo;
+     pretty solo evita una palabra huérfana si al girar el móvil el
+     navegador tiene que volver a partir alguna. */
+  text-wrap:pretty;
 }
 .msgbox.show{display:block}
 /* Cajita con el nombre de quien habla, encima de la caja de texto
@@ -378,7 +382,7 @@ button{min-height:40px;cursor:pointer}
   border-top:3px solid rgba(210,225,255,.85);padding:12px 16px;display:grid;
   grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;
 }
-.battleMsg{font-size:clamp(.95rem,2.5vw,1.14rem);line-height:1.42;white-space:pre-wrap}
+.battleMsg{font-size:clamp(.95rem,2.5vw,1.14rem);line-height:1.42;white-space:pre-wrap;text-wrap:balance}
 .battleBtns{display:grid;grid-template-columns:repeat(2,minmax(104px,1fr));gap:7px}
 .battleBtns button{
   background:#16264c;color:var(--ink);border:2px solid rgba(210,225,255,.65);
@@ -3974,7 +3978,10 @@ function parseMessage(text){
      máximo del líder:» o «Racha previa:» no son hablantes. */
   {
     const m=s.match(/^(\\[bBrR]|\\[Cc]\[\d+\])?\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+){0,2}):\s+/);
-    if(m&&!/^(Nivel|Racha|Dinero|Monedas|Objetivo|Controles|Créditos|Equipo|Mochila)$/.test(m[2])){
+    /* «Modo Nuzlocke:» seguido de una lista con ·, o «Arena Batalla:»,
+       son cabeceras del emulador, no hablantes: no van a la cajita. */
+    if(m&&!/^(Nivel|Racha|Dinero|Monedas|Objetivo|Controles|Créditos|Equipo|Mochila|Modo Nuzlocke|Arena Batalla|Primera|Segunda)$/.test(m[2])
+       &&!/^\s*[·•]/.test(s.slice(m[0].length))){
       speaker={name:m[2],
         cls:/^\\[bB]$/.test(m[1]||"")?"c1":/^\\[rR]$/.test(m[1]||"")?"c2":""};
       if(m[1]&&/^\\[bB]$/.test(m[1])) cls="c1";
@@ -4098,68 +4105,290 @@ function processTextHtml(text){
   const {pages}=parseMessage(text);
   return pages.map(pg=>tokensToHtml(pg,Infinity)).join("<br>");
 }
-function paginateTokens(pages){
-  /* Parte cada página en pantallas de máximo 4 líneas visuales
-     (con ajuste de línea estimado). Sin esto, un mensaje largo hacía
-     crecer el cuadro hacia arriba y la primera línea quedaba
-     recortada por el borde de la pantalla. */
-  const MAXCHARS=38, MAXLINES=4, out=[];
-  for(const page of pages){
-    /* Ajuste por palabras: al pasar del ancho se corta en el último
-       espacio, no a mitad de palabra ni dejando una palabra suelta
-       en la línea siguiente. */
-    const lines=[[]]; let count=0;
-    const cur=()=>lines[lines.length-1];
-    for(const t of page){
-      if(t.ch==="\n"){ lines.push([]); count=0; continue; }
-      if(t.ch!==undefined){
-        if(count>=MAXCHARS&&t.ch===" "){ lines.push([]); count=0; continue; }
-        count++;
-        cur().push(t);
-        if(count>MAXCHARS+6){
-          const line=cur();
-          let cut=-1;
-          for(let i=line.length-1;i>0;i--)
-            if(line[i].ch===" "){ cut=i; break; }
-          if(cut>0){
-            const rest=line.splice(cut+1);
-            line.pop(); /* el espacio del corte */
-            lines.push(rest);
-            count=rest.filter(x=>x.ch!==undefined).length;
-          }else{ lines.push([]); count=0; }
-        }
-        continue;
-      }
-      cur().push(t);
+function paginateTokens(pages,opts){
+  /* Reflujo del diálogo para esta caja. En el juego original la caja
+     es de 2 líneas y los textos llevan saltos manuales (\n) pensados
+     para ese ancho; aquí caben hasta 4 líneas y respetar esos saltos
+     dejaba líneas con una palabra, la siguiente con tres… Por eso en
+     prosa el salto manual simple se trata como un espacio y el texto
+     se vuelve a partir por el ancho REAL de la caja (opts.width y
+     opts.measure, medidos en showMessage; sin medición, 38 caracteres
+     de reserva), con las líneas equilibradas entre sí para que no
+     quede una palabra huérfana al final.
+     Se respeta el formato cuando lo hay: párrafo separado por línea
+     en blanco, listas con ·, líneas «Etiqueta: valor», cabecera corta
+     acabada en «:», título en mayúsculas, ☎/✉, estadísticas con «·»,
+     señales con ->, texto centrado y bloques cortos sin puntuación
+     (créditos, versos). Ahí cada línea sigue siendo línea (una
+     continuación que empieza en minúscula se une a la anterior) y
+     solo se parte, también equilibrada, si no cabe.
+     Los tokens de pausa/sonido/velocidad conservan su posición
+     respecto a las palabras, y color/negrita/cursiva van en cada
+     carácter, así que el reflujo no los altera. */
+  opts=opts||{};
+  const MAXLINES=4, out=[];
+  const W=opts.width>40?opts.width:38;
+  const measure=opts.measure||(toks=>toks.filter(t=>t.ch!==undefined).length);
+  const spaceW=opts.spaceWidth!=null?opts.spaceWidth:measure([{ch:" "}]);
+  const plain=toks=>toks.filter(t=>t.ch!==undefined).map(t=>t.ch).join("");
+  /* --- palabras de un bloque: {toks,pre,width,cont} --- */
+  function blockWords(toks){
+    const words=[]; let cur=null,pending=[];
+    const flush=()=>{ if(cur){ words.push(cur); cur=null; } };
+    for(const t of toks){
+      if(t.ch===undefined){ if(cur) cur.toks.push(t); else pending.push(t); continue; }
+      if(t.ch===" "||t.ch==="\n"||t.ch==="\t"){ flush(); continue; }
+      if(!cur) cur={toks:[],pre:pending,cont:false}; pending=[];
+      cur.toks.push(t);
     }
-    for(let i=0;i<lines.length;i+=MAXLINES){
+    flush();
+    for(const w of words) w.width=measure(w.toks);
+    /* Palabra más ancha que la caja: partirla por caracteres. */
+    const split=[];
+    for(const w of words){
+      if(w.width<=W){ split.push(w); continue; }
+      let rest=w.toks,first=true;
+      while(rest.length){
+        let n=0;
+        while(n<rest.length){
+          const slice=rest.slice(0,n+1);
+          if(n>0&&measure(slice)>W) break;
+          n++;
+          if(rest[n-1].ch===undefined) continue;
+        }
+        if(n===0) n=1;
+        const part={toks:rest.slice(0,n),pre:first?w.pre:[],cont:!first};
+        part.width=measure(part.toks);
+        split.push(part); rest=rest.slice(n); first=false;
+      }
+    }
+    return {words:split,tail:pending};
+  }
+  /* --- ajuste equilibrado: minimizar el hueco al final de línea --- */
+  function wrapWords(words,indentW){
+    const n=words.length; if(!n) return [];
+    const pref=[0],contPref=[0];
+    for(let k=0;k<n;k++){
+      pref.push(pref[k]+words[k].width);
+      contPref.push(contPref[k]+(words[k].cont?1:0));
+    }
+    const lineW=(i,j)=>pref[j]-pref[i]
+      +spaceW*Math.max(0,(j-i-1)-(contPref[j]-contPref[i+1]));
+    const best=new Array(n+1).fill(Infinity),next=new Array(n+1).fill(n);
+    best[n]=0;
+    for(let i=n-1;i>=0;i--){
+      const budget=W-(i>0?indentW:0);
+      for(let j=i+1;j<=n;j++){
+        const lw=lineW(i,j);
+        if(lw>budget&&j>i+1) break;
+        const slack=Math.max(0,budget-lw)/W;
+        let cost=slack*slack+0.01+best[j];
+        /* No acabar línea en conjunción/preposición/artículo
+           («…agua &\nhielo») si hay otra partición parecida. */
+        if(j<n){
+          const lastWord=plain(words[j-1].toks).toLowerCase()
+            .replace(/[^a-záéíóúñ&]/g,"");
+          if(/^(y|e|o|u|de|del|la|el|los|las|un|una|unos|unas|en|a|al|con|por|para|que|su|sus|mi|tu|se|lo|le|les|es|son|como|más|muy|ya|no|si)$/
+             .test(lastWord)) cost+=0.08;
+          if(lastWord==="&"||plain(words[j].toks).trim()==="&") cost+=0.3;
+        }
+        if(cost<=best[i]){ best[i]=cost; next[i]=j; } /* empate: línea más llena */
+        if(lw>budget) break;
+      }
+    }
+    const lines=[];
+    for(let i=0;i<n;i=next[i]) lines.push(words.slice(i,next[i]));
+    return lines;
+  }
+  function blockLines(toks){
+    const {words,tail}=blockWords(toks);
+    if(!words.length) return {lines:[],tail};
+    const bullet=/^[·•*]$/.test(plain(words[0].toks).trim());
+    const indentW=bullet?spaceW*2:0;
+    const lines=wrapWords(words,indentW).map((ws,li)=>{
+      const line=[];
+      if(li>0&&bullet)
+        line.push({ch:" ",cls:"",b:false,i:false,u:false},
+                  {ch:" ",cls:"",b:false,i:false,u:false});
+      ws.forEach((w,wi)=>{
+        if(wi>0&&!w.cont){
+          const prev=ws[wi-1].toks.filter(t=>t.ch!==undefined).pop()||{};
+          line.push({ch:" ",cls:prev.cls||"",b:!!prev.b,i:!!prev.i,u:!!prev.u});
+        }
+        line.push(...w.pre,...w.toks);
+      });
+      return line;
+    });
+    if(tail.length&&lines.length) lines[lines.length-1].push(...tail);
+    return {lines,tail:lines.length?[]:tail};
+  }
+  function isFormatted(texts){
+    if(opts.centered) return true;
+    if(texts.some(t=>/^[·•*]\s/.test(t)||/^\d+[.)]\s/.test(t))) return true;
+    if(texts.some(t=>t.includes("->")||t.includes("<-"))) return true;
+    if(texts.filter(t=>/^[A-ZÁÉÍÓÚÑ][^:]{0,26}:\s+\S/.test(t)).length>=2) return true;
+    if(texts.filter(t=>t.includes(" · ")).length>=2) return true;
+    const first=texts[0]||"";
+    if(/^[☎✉]/.test(first)) return true;
+    if(first.endsWith(":")&&first.length<=32) return true;
+    if(first.length<=40&&/[A-ZÁÉÍÓÚÑ]{4}/.test(first)
+       &&!/[a-záéíóúñ]/.test(first)) return true;
+    /* Créditos/versos: varias líneas cortas sin cerrar frase. */
+    if(texts.length>=3&&texts.every(t=>t.length<=34)
+       &&texts.slice(0,-1).every(t=>!/[.!?…]$/.test(t))) return true;
+    return false;
+  }
+  for(const page of pages){
+    /* Líneas duras y párrafos (línea en blanco = párrafo nuevo). */
+    const hard=[[]];
+    for(const t of page){
+      if(t.ch==="\n") hard.push([]);
+      else hard[hard.length-1].push(t);
+    }
+    const paras=[]; let para=[],pending=[];
+    const flushPara=()=>{
+      if(para.length){ paras.push({lines:para,pre:pending}); para=[]; pending=[]; }
+    };
+    for(const line of hard){
+      if(plain(line).trim()===""){
+        flushPara();
+        pending.push(...line.filter(t=>t.ch===undefined));
+      }else para.push(line);
+    }
+    flushPara();
+    const trailing=pending; pending=[];
+    const allLines=[]; let blockId=0;
+    paras.forEach(({lines,pre},pi)=>{
+      pending=[...pending,...pre];
+      /* Línea en blanco entre párrafos (toks null, bloque -1). */
+      if(pi>0) allLines.push({toks:null,block:-1});
+      const texts=lines.map(l=>plain(l).trim());
+      let blocks;
+      if(isFormatted(texts)){
+        blocks=[];
+        lines.forEach((line,li)=>{
+          /* Continuación en minúscula: es la misma frase o el mismo
+             punto de la lista partido a mano; se une a la anterior. */
+          if(blocks.length&&!opts.centered&&/^[a-záéíóúñ]/.test(texts[li])
+             &&!/:\s*$/.test(texts[li-1]))
+            blocks[blocks.length-1].push({ch:" ",cls:"",b:false,i:false,u:false},...line);
+          else blocks.push([...line]);
+        });
+      }else{
+        blocks=[lines.flatMap((line,li)=>li
+          ?[{ch:" ",cls:"",b:false,i:false,u:false},...line]:[...line])];
+      }
+      for(const block of blocks){
+        const {lines:bl,tail}=blockLines(pending.length
+          ?[...pending,...block]:block);
+        pending=tail;
+        const id=blockId++;
+        allLines.push(...bl.map(toks=>({toks,block:id})));
+      }
+    });
+    pending.push(...trailing);
+    if(pending.length){
+      const last=[...allLines].reverse().find(l=>l.toks);
+      if(last) last.toks.push(...pending);
+    }
+    /* Pantallas de hasta 4 líneas, repartidas: 5 líneas van 3+2 y
+       6 van 3+3, no 4+1 con una línea sola en la última pantalla.
+       Si se puede, el corte cae entre bloques (no parte un punto de
+       lista ni el cuerpo de un certificado entre dos pantallas). */
+    const real=allLines.filter((l,i)=>l.toks||(i>0&&i<allLines.length-1));
+    if(!real.some(l=>l.toks)) continue;
+    const nLines=real.length;
+    const target=nLines/Math.ceil(nLines/MAXLINES);
+    const dpBest=new Array(nLines+1).fill(Infinity),
+          dpNext=new Array(nLines+1).fill(nLines);
+    dpBest[nLines]=0;
+    for(let i=nLines-1;i>=0;i--){
+      for(let size=1;size<=MAXLINES&&i+size<=nLines;size++){
+        const j=i+size;
+        let cost=(size-target)*(size-target)+dpBest[j];
+        if(j<nLines&&real[j].block>=0&&real[j].block===real[j-1].block)
+          cost+=2.5; /* parte un bloque entre pantallas */
+        if(size===1&&nLines>1) cost+=3; /* pantalla de una línea */
+        if(!real[i].toks||!real[j-1].toks) cost+=1; /* blanco al borde */
+        if(cost<=dpBest[i]){ dpBest[i]=cost; dpNext[i]=j; } /* empate: pantalla más llena */
+      }
+    }
+    for(let at=0;at<nLines;at=dpNext[at]){
+      let chunkLines=real.slice(at,dpNext[at])
+        .map(l=>l.toks);
+      while(chunkLines.length&&!chunkLines[0]) chunkLines.shift();
+      while(chunkLines.length&&!chunkLines[chunkLines.length-1]) chunkLines.pop();
       const chunk=[];
-      lines.slice(i,i+MAXLINES).forEach((line,j)=>{
+      chunkLines.forEach((line,j)=>{
         if(j>0) chunk.push({ch:"\n",cls:"",b:false,i:false,u:false});
-        chunk.push(...line);
+        if(line) chunk.push(...line);
       });
       if(chunk.some(t=>t.ch!==undefined&&t.ch!=="\n")) out.push(chunk);
     }
   }
   return out.length?out:[[]];
 }
+let msgMeasureCanvas=null;
+function msgMeasure(box,el){
+  /* Ancho útil real de la caja y medidor de palabras con su fuente,
+     para partir las líneas por donde de verdad caben en este
+     dispositivo (antes se estimaban 38 caracteres y el navegador
+     volvía a partir las líneas ya partidas). */
+  try{
+    const cs=getComputedStyle(box);
+    const width=box.clientWidth-parseFloat(cs.paddingLeft)
+      -parseFloat(cs.paddingRight)-2;
+    if(!(width>60)) return null;
+    if(!msgMeasureCanvas) msgMeasureCanvas=document.createElement("canvas");
+    const ctx=msgMeasureCanvas.getContext("2d");
+    const es=getComputedStyle(el);
+    const cache=new Map();
+    const measure=toks=>{
+      let total=0,run="",runKey="";
+      const flush=()=>{
+        if(!run) return;
+        const key=runKey+"|"+run;
+        if(!cache.has(key)){
+          const [weight,style]=runKey.split("/");
+          ctx.font=style+" "+weight+" "+es.fontSize+" "+es.fontFamily;
+          cache.set(key,ctx.measureText(run).width);
+        }
+        total+=cache.get(key); run="";
+      };
+      for(const t of toks){
+        if(t.ch===undefined) continue;
+        const key=(t.b?"700":"400")+"/"+(t.i?"italic":"normal");
+        if(key!==runKey){ flush(); runKey=key; }
+        run+=t.ch;
+      }
+      flush();
+      return total;
+    };
+    return {width,measure,spaceWidth:measure([{ch:" "}])};
+  }catch(e){ return null; }
+}
 let msgTypeTimer=null;
 function showMessage(text,opts){
   opts=opts||{};
   return new Promise(resolve=>{
     const box=$("msgbox"),el=$("msgtext");
-    el.style.textAlign=/^\s*<ac>/i.test(String(text||""))?"center":"";
+    const centered=/^\s*<ac>/i.test(String(text||""));
+    el.style.textAlign=centered?"center":"";
     const parsed=parseMessage(text);
-    const pages=paginateTokens(parsed.pages), autoClose=parsed.autoClose;
     const nameEl=$("msgname");
     if(parsed.speaker&&parsed.speaker.name){
       nameEl.textContent=parsed.speaker.name;
       nameEl.className="msgname show"+(parsed.speaker.cls?" "+parsed.speaker.cls:"");
     }else{ nameEl.textContent=""; nameEl.className="msgname"; }
+    /* Mostrar antes de paginar: el reflujo mide el ancho real que
+       tiene la caja en este dispositivo y con esta orientación. */
+    box.classList.add("show");
+    const pages=paginateTokens(parsed.pages,
+      Object.assign({centered},msgMeasure(box,el)||{}));
+    const autoClose=parsed.autoClose;
     let pageIdx=0,tokens=[],total=0,shown=0,tokenIdx=0,
       speed=(G.ess&&G.ess.options&&G.ess.options.textSpeed)||14,done=false;
     const myToken={}; G._msgToken=myToken;
-    box.classList.add("show");
     function loadPage(){
       tokens=pages[pageIdx]||[];
       total=tokens.filter(t=>t.ch!==undefined).length;
@@ -18047,7 +18276,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
+window.__RMXP__={parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
 </body>
 </html>
