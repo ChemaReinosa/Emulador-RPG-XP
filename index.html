@@ -6653,22 +6653,38 @@ async function runScriptCommand(src,interp,eventId){
     handled=true;
   }
   if(/(?:Kernel\.)?pbStartTrade\s*\(/.test(s)){
+    /* pbStartTrade(índice,especie,mote,entrenador,género,forma): la
+       especie viene en el propio argumento (Cabárceno: Crobat por
+       Bronzong, Spinarak por Lobicu). Antes solo se usaba el Pokémon
+       de un PokeBattle_Pokemon.new previo y, sin él, el evento decía
+       que habías intercambiado pero el equipo no cambiaba. */
     const call=callArgs(s,/(?:Kernel\.)?pbStartTrade\s*\(/);
-    let idx=0;
+    let idx=0,received=null;
     if(call){
       const im=String(call.args[0]||"").match(/pbGet\(\s*(\d+)\s*\)/);
       idx=im?+G.variables[+im[1]]:(/^\d+$/.test(call.args[0])?+call.args[0]:0);
+      const given=G.ess&&G.ess.party[idx];
+      const spMatch=String(call.args[1]||"").match(/(?:PBSpecies::|:)([A-Z][A-Z0-9_]*)/);
       const nick=call.args[2]?rubyString(call.args[2],0):null;
-      if(nick&&G.scriptVars.__tradePokemon&&nick.value)
-        G.scriptVars.__tradePokemon.nickname=nick.value;
+      const trainer=call.args[3]?rubyString(call.args[3],0):null;
+      if(spMatch&&speciesData(spMatch[1])){
+        received=makePokemon(spMatch[1],given?given.level:5,{
+          name:nick&&nick.value?nick.value:"",
+          ot:trainer&&trainer.value?trainer.value:undefined,
+          gender:/^\d+$/.test(call.args[4]||"")?+call.args[4]:undefined,
+          form:/^\d+$/.test(call.args[5]||"")?+call.args[5]:0});
+      }else if(G.scriptVars.__tradePokemon){
+        received=G.scriptVars.__tradePokemon;
+        if(nick&&nick.value) received.name=nick.value;
+        if(trainer&&trainer.value) received.ot=trainer.value;
+      }
     }
-    const received=G.scriptVars.__tradePokemon;
     if(G.ess&&received&&G.ess.party[idx]){
       G.ess.party[idx]=received;
       registerOwnedPokemon(received);
-      G.scriptVars.__tradePokemon=null;
       refreshFollower(); updateHud();
     }
+    G.scriptVars.__tradePokemon=null;
     handled=true;
   }
   if(m=s.match(/(?:Kernel\.)?pbTrainerBattle\s*\(/)){
@@ -6761,13 +6777,12 @@ async function runScriptCommand(src,interp,eventId){
     openAchievements(); await waitMenuClose(); handled=true;
   }
   if(/assNuzlockeHelp/.test(s)){
-    /* El juego entrega aquí un Resucitar especial del Nuzlocke. */
+    /* El juego lo llama tras cada líder (10 mapas): entrega un
+       Resucitar especial solo en modo Nuzlocke. Sin Nuzlocke no
+       enseña nada; antes salía un texto de ayuda inventado
+       tras la despedida de Resines. */
     if(G.ess&&G.ess.nuzlocke&&itemData("NUZLOCKEREVIVE"))
       await receiveItem("NUZLOCKEREVIVE",1);
-    else await showMessage("Modo Nuzlocke:\n"+
-      "· Solo puedes capturar el primer Pokémon de cada zona.\n"+
-      "· Si un Pokémon se debilita, se considera muerto.\n"+
-      "· Ponle mote a cada Pokémon que captures.");
     handled=true;
   }
   if(/Scene_Credits/.test(s)){
@@ -8542,9 +8557,19 @@ async function applySnapshot(s){
     if(!(G.ess.visitedMaps instanceof Set)) G.ess.visitedMaps=new Set(G.ess.visitedMaps||[]);
     G.ess.follower=Object.assign(fresh.follower,G.ess.follower||{});
     G.ess.follower.moving=false; G.ess.follower.moveResolve=null;
-    /* PS imposibles en un JSON importado/editado: a su máximo. */
-    for(const p of (G.ess.party||[]))
-      if(p&&p.maxHp>0) p.hp=Math.max(0,Math.min(p.maxHp,p.hp||0));
+    /* PS imposibles en un JSON importado/editado: el máximo
+       guardado puede venir inflado (p. ej. 165 con máximo real
+       162); se recalcula desde la especie y se recortan los PS
+       a ese máximo real, en el equipo y en las cajas del PC. */
+    const clampHp=p=>{
+      if(!p||p.egg) return;
+      if(G.pbs&&speciesData(p.internal||p.species))
+        p.maxHp=pokemonStats(p).hp;
+      if(p.maxHp>0) p.hp=Math.max(0,Math.min(p.maxHp,p.hp||0));
+    };
+    for(const p of (G.ess.party||[])) clampHp(p);
+    for(const box of (G.ess.pcBoxes||[]))
+      for(const p of (box||[])) clampHp(p);
     /* Partidas guardadas con el HealingSpot de plantilla (mapa 2,
        sin salida): descartarlo; al entrar en el mapa se recalcula. */
     if(G.ess.healingSpot&&!healingSpotValid(G.ess.healingSpot))
@@ -13409,6 +13434,24 @@ async function endBattle(decision){
         log(pokemonName(p)+" recogió Miel con Recogemiel.");
         break;
       }
+  /* Recogida: solo al terminar un combate salvaje ganado o con
+     captura, 10 % por Pokémon vivo sin objeto, y lo recogido
+     queda equipado (antes saltaba cada turno, también contra
+     entrenadores, y caía directo en la mochila). */
+  if((decision===1||decision===4)&&B.kind==="wild"&&G.ess&&
+     !(G.ess.nuzlocke&&G.ess.nuzlocke.rules.recogida))
+    for(const p of G.ess.party)
+      if(p.hp>0&&!p.heldItem&&
+         String(p.ability||"").toUpperCase()==="PICKUP"&&
+         Math.random()<0.1){
+        const items=["POTION","SUPERPOTION","FULLHEAL","REVIVE","RARECANDY",
+          "NUGGET","HEARTSCALE"];
+        const item=items[Math.floor(Math.random()*items.length)];
+        if(itemData(item)){
+          p.heldItem=item;
+          log(pokemonName(p)+" recogió un "+itemData(item).name+"!");
+        }
+      }
   /* Nuzlocke: registrar el primer encuentro de la zona. */
   if(G.ess&&G.ess.nuzlocke&&G.ess.nuzlocke.rules.captura&&
      B.kind==="wild"&&B.enemy){
@@ -15086,6 +15129,9 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       return;
     }
     if(code==="117"){ /* Polvo Ira / Señuelo: atrae los ataques */
+      /* En combate individual no hay aliado al que proteger:
+         el Togepi del equipo lo usó contra Resines y "funcionó". */
+      if(!B.double){ await battleSay("¡Pero no tuvo efecto!"); return; }
       vol.redirect=true;
       await battleSay(pokemonName(attacker)+
         " se convierte en el centro de atención.");
@@ -16514,9 +16560,14 @@ function enemyChooseMove(){
         score=myHpFrac<0.45?95:myHpFrac<0.7?35:3;
       if(fx.stat&&fx.target==="self"){
         const stages=B.stages.enemy;
-        const boosted=["atk","def","spa","spd","spe"]
+        /* La evasión cuenta: el Muk de Resines repetía Reducción
+           con la evasión ya a +6 porque "boosted" no la incluía
+           y la subida puntuaba siempre como nueva. */
+        const boosted=["atk","def","spa","spd","spe","eva","acc"]
           .reduce((a,st)=>a+Math.max(0,stages[st]||0),0);
-        score=(myHpFrac>0.6&&boosted<3&&foeHpFrac>0.4)?52:10;
+        const cur=stages[fx.stat]||0;
+        score=cur>=6?1:cur>=4?6:
+          (myHpFrac>0.6&&boosted<3&&foeHpFrac>0.4)?52:10;
       }
       if(fx.stat&&fx.target==="enemy"){
         const stages=B.stages.player;
@@ -16731,17 +16782,10 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
       }
       if(ab==="HARVEST"&&!p.heldItem&&vol.lastBerry&&Math.random()<0.5)
         p.heldItem=vol.lastBerry;
-      if(ab==="PICKUP"&&!p.heldItem&&Math.random()<0.1&&
-         !(G.ess.nuzlocke&&G.ess.nuzlocke.rules.recogida)){
-        const items=["POTION","SUPERPOTION","FULLHEAL","REVIVE","RARECANDY",
-          "NUGGET","HEARTSCALE"];
-        const item=items[Math.floor(Math.random()*items.length)];
-        if(itemData(item)){
-          bagAdd(item,1);
-          await battleSay(pokemonName(p)+" recogió un "+
-            itemData(item).name+"!");
-        }
-      }
+      /* Recogida no actúa a fin de turno ni en combates de
+         entrenador: el Diggersby del equipo recogió un Revivir
+         en pleno gimnasio de Torrelavega. Va en endBattle,
+         solo tras combate salvaje, como objeto equipado. */
       if(vol.aquaRing||vol.ingrain)
         p.hp=Math.min(p.maxHp,p.hp+Math.floor(p.maxHp/16*
           (p.heldItem==="BIGROOT"?1.3:1)));
@@ -16910,6 +16954,7 @@ async function gainExperience(defeated){
     const before=p.maxHp;
     p.maxHp=pokemonStats(p).hp;
     if(p.maxHp>before) p.hp+=p.maxHp-before;
+    if(p.hp>p.maxHp) p.hp=p.maxHp;
   };
   participants.forEach(gainEvs);
   const share=Math.max(1,Math.floor(total/participants.length));
