@@ -14410,6 +14410,24 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     (md.internal==="THUNDER"&&battleWeather()===1)||
     (md.internal==="BLIZZARD"&&battleWeather()===3)||
     (md.internal==="HURRICANE"&&battleWeather()===1);
+  /* Semi-invulnerable (Vuelo, Excavar, Buceo…): falla todo lo que
+     apunte al defensor, tenga la precisión que tenga; solo lo
+     alcanzan Terremoto/Magnitud bajo tierra, Surf buceando y
+     Ciclón/Gancho Alto en el aire. */
+  if(ovol.semiInvulnerable&&fx.target!=="self"&&!neverMiss){
+    const semiCode=ovol.semiInvulnerableCode;
+    const hitsSemi=(["076","095"].includes(code)&&semiCode==="0CA")||
+      (code==="077"&&semiCode==="0CB")||
+      (["078","11B"].includes(code)&&
+        ["0C9","0CC","14D"].includes(semiCode));
+    if(!hitsSemi){
+      setBattleAnim({kind:"dodge",side:otherSide});
+      if(B.arena) arenaNote(attacker,"skill",-1);
+      await battleSay("¡Pero falló!");
+      if(code==="10B") await jumpKickCrash(attacker,side);
+      return;
+    }
+  }
   if(md.accuracy&&md.accuracy<100&&fx.target!=="self"&&!neverMiss){
     let accStage=B.stages[side].acc-(dAb==="UNAWARE"?0:B.stages[otherSide].eva);
     let chance=md.accuracy*stageMult(accStage)/100;
@@ -14437,20 +14455,6 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     }
     if(defender.heldItem==="BRIGHTPOWDER"||defender.heldItem==="LAXINCENSE")
       chance*=0.9;
-    /* Terremoto alcanza a quien excava; Surf a quien bucea;
-       Ciclón/Gancho Alto a quien vuela. */
-    const semiCode=ovol.semiInvulnerableCode;
-    const hitsSemi=(["076","095"].includes(code)&&semiCode==="0CA")||
-      (code==="077"&&semiCode==="0CB")||
-      (["078","11B"].includes(code)&&
-        ["0C9","0CC","14D"].includes(semiCode));
-    if(ovol.semiInvulnerable&&!hitsSemi){
-      setBattleAnim({kind:"dodge",side:otherSide});
-      if(B.arena) arenaNote(attacker,"skill",-1);
-      await battleSay("¡Pero falló!");
-      if(code==="10B") await jumpKickCrash(attacker,side);
-      return;
-    }
     if(Math.random()>chance){
       vol._missedTurn=B.turn;
       setBattleAnim({kind:"dodge",side:otherSide});
