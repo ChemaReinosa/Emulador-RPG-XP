@@ -264,11 +264,20 @@ button{min-height:40px;cursor:pointer}
 .battleBg{position:absolute;left:0;top:0;width:100%;height:75%;
   background-size:cover;background-position:center bottom;
   image-rendering:pixelated}
-.battleMon{position:absolute;width:40%;height:47%;object-fit:contain;
-  object-position:center bottom;image-rendering:pixelated;
+/* Coordenadas del original (PokeBattle_SceneConstants): campo
+   512×288 sobre pantalla 512×384, así que los % verticales son
+   sobre 288 y los horizontales sobre 512. Sprite rival centrado
+   en (384,176) y propio en (128,304) por su borde inferior, a
+   tamaño natural (192×192 típico) más el offset de métricas de
+   la especie; el JS pone left/top/width/height exactos por
+   Pokémon y esto es solo la reserva. Antes los % se pensaron
+   sobre 384 y todo quedaba ~1/4 más arriba: la base propia se
+   veía cortada por la caja de datos y el sprite flotaba. */
+.battleMon{position:absolute;width:37.5%;height:66.7%;object-fit:fill;
+  image-rendering:pixelated;
   filter:drop-shadow(0 .8cqw .6cqw rgba(0,0,0,.35))}
-.battleMon.enemy{left:55%;top:5%}
-.battleMon.player{left:3%;top:33%}
+.battleMon.enemy{left:56.25%;top:-5.6%}
+.battleMon.player{left:6.25%;top:38.9%}
 /* --- Animaciones de batalla (sistema simplificado por tipo) --- */
 .battleMon{animation:bob calc(2.6s/var(--ff)) ease-in-out infinite}
 .battleMon.enemy{animation-delay:calc(-1.3s/var(--ff))}
@@ -316,26 +325,38 @@ button{min-height:40px;cursor:pointer}
   pointer-events:none;animation:ballFx calc(.85s/var(--ff)) ease-in-out forwards}
 @keyframes ballFx{0%{transform:translate(0,0) rotate(0)}55%{transform:translate(var(--tx),calc(var(--ty) - 90px)) rotate(320deg)}
   100%{transform:translate(var(--tx),var(--ty)) rotate(540deg)}}
-.battleWeather{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
-.battleWeather.rain{background:repeating-linear-gradient(105deg,transparent 0 26px,rgba(170,205,255,.35) 26px 28px,transparent 28px 54px);animation:rainMove calc(.5s/var(--ff)) linear infinite}
-@keyframes rainMove{from{background-position:0 0}to{background-position:-30px 90px}}
-.battleWeather.sun{background:radial-gradient(circle at 82% 8%,rgba(255,214,90,.55),rgba(255,170,40,.12) 45%,transparent 70%)}
-.battleWeather.sand{background:repeating-linear-gradient(95deg,transparent 0 34px,rgba(214,178,110,.4) 34px 37px,transparent 37px 68px);animation:rainMove calc(.35s/var(--ff)) linear infinite}
+/* Clima con transform sobre una capa mayor que el campo:
+   animar background-position repintaba todo el campo en cada
+   fotograma y en el móvil el combate se sentía atascado. */
+.battleWeather{position:absolute;left:-60px;right:-60px;top:-90px;
+  bottom:-10px;z-index:2;pointer-events:none;overflow:hidden;
+  will-change:transform}
+.battleWeather.rain{background:repeating-linear-gradient(105deg,transparent 0 26px,rgba(170,205,255,.32) 26px 28px,transparent 28px 54px);animation:rainMove calc(.5s/var(--ff)) linear infinite}
+@keyframes rainMove{from{transform:translate3d(24px,-84px,0)}to{transform:translate3d(0,0,0)}}
+.battleWeather.sun{left:0;right:0;top:0;bottom:0;
+  background:radial-gradient(circle at 82% 8%,rgba(255,214,90,.55),rgba(255,170,40,.12) 45%,transparent 70%)}
+.battleWeather.sand{background:repeating-linear-gradient(95deg,transparent 0 34px,rgba(214,178,110,.38) 34px 37px,transparent 37px 68px);animation:rainMove calc(.35s/var(--ff)) linear infinite}
 .battleWeather.hail{background:radial-gradient(rgba(255,255,255,.85) 2px,transparent 3px);background-size:52px 64px;animation:hailMove calc(.6s/var(--ff)) linear infinite}
 /* Capas del reproductor de animaciones originales (celdas PBAnimation):
    la trasera va sobre el fondo y bajo los sprites; la delantera, sobre
    ellos. Los sprites llevan z-index propio para quedar entre ambas. */
-.battleAnimCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* El campo es el 75 % superior; el lienzo cubre la pantalla
+   entera (512×384) para que las celdas no se aplasten en
+   vertical ni se corten al bajar al panel. */
+.battleAnimCanvas{position:absolute;left:0;top:0;width:100%;
+  height:133.333%;pointer-events:none}
 .battleAnimCanvas.back{z-index:1}
 .battleAnimCanvas.front{z-index:6}
 .battleMon{z-index:3}
 .battleShadow{position:absolute;z-index:2;image-rendering:pixelated;opacity:.55;pointer-events:none}
-.battleShadow.enemy{right:11%;top:40%;width:34%}
-.battleShadow.slotE0{right:29%;top:35%;width:20%}
-.battleShadow.slotE1{right:7%;top:41%;width:20%}
+.battleShadow{width:12.5%}
+.battleShadow.enemy{left:68.75%;top:58.33%}
+.battleShadow.slotE0{left:78.13%;top:58.33%}
+.battleShadow.slotE1{left:62.5%;top:52.78%}
 .battleBox{z-index:4}
-@keyframes hailMove{from{background-position:0 0}to{background-position:-14px 64px}}
-.battleBox .hpbar>span{transition:width calc(.55s/var(--ff)) ease}
+@keyframes hailMove{from{transform:translate3d(14px,-64px,0)}to{transform:translate3d(0,0,0)}}
+.battleBox .hpbar>span{transition:width calc(.4s/var(--ff)) ease}
+.battleBox .expbar>span{transition:width calc(.65s/var(--ff)) ease}
 @media (prefers-reduced-motion:reduce){
   .battleMon,.battleFx i,.battleProj,.battleBall,.battleWeather{animation:none!important}
 }
@@ -390,38 +411,73 @@ button{min-height:40px;cursor:pointer}
 }
 .battleBox.gfx{border:0;border-radius:0;background-color:transparent}
 .battleBox.player{aspect-ratio:260/86}
-.battleBox.enemy{left:1.5%;top:5%}
-.battleBox.player{right:1.5%;top:49%}
-.battleBox.slotE0{left:1.5%;top:3%}
-.battleBox.slotE1{left:1.5%;top:20%}
-.battleBox.slotP0{right:1.5%;top:33%}
-.battleBox.slotP1{right:1.5%;top:52%}
-.battleBox.slotE0,.battleBox.slotE1,.battleBox.slotP0,.battleBox.slotP1{
-  width:44%;font-size:4.9cqw}
+/* PLAYERBOX (268,192), FOEBOX (-16,36) y en dobles D1/D2 de
+   PokeBattle_SceneConstants, convertidos a % del campo. */
+.battleBox.enemy{left:-3.125%;top:12.5%}
+.battleBox.player{left:52.34%;top:66.67%}
+.battleBox.slotE0{left:-0.78%;top:0.69%}
+.battleBox.slotE1{left:-3.125%;top:19.44%}
+.battleBox.slotP0{left:50%;top:59.72%}
+.battleBox.slotP1{left:52.34%;top:78.47%}
 .battleBox.slotP0,.battleBox.slotP1{aspect-ratio:260/62}
-.battleMon.slotE0{left:40%;top:0;width:31%;height:38%}
-.battleMon.slotE1{left:66%;top:7%;width:31%;height:38%}
-.battleMon.slotP0{left:0;top:34%;width:31%;height:40%}
-.battleMon.slotP1{left:25%;top:39%;width:31%;height:36%}
-.battleName{position:absolute;left:10%;top:12%;right:6%;
-  display:flex;align-items:baseline;gap:1.2cqw;white-space:nowrap;
-  overflow:hidden;text-shadow:.35cqw .35cqw 0 #b0b0b0}
+.battleMon.slotE0{left:65.6%;top:-5.6%}
+.battleMon.slotE1{left:50%;top:-11.1%}
+.battleMon.slotP0{left:-3.1%;top:38.9%}
+.battleMon.slotP1{left:12.5%;top:44.4%}
+.battleName{position:absolute;display:flex;align-items:baseline;
+  gap:1.2cqw;white-space:nowrap;overflow:hidden;
+  text-shadow:.35cqw .35cqw 0 #b0b0b0}
+.battleBox.player .battleName,.battleBox.slotP0 .battleName,
+.battleBox.slotP1 .battleName{left:16.15%;right:9.23%}
+.battleBox.enemy .battleName,.battleBox.slotE0 .battleName,
+.battleBox.slotE1 .battleName{left:9.23%;right:16.15%}
+.battleBox.player .battleName{top:7%}
+.battleBox.enemy .battleName,.battleBox.slotE0 .battleName,
+.battleBox.slotE1 .battleName,.battleBox.slotP0 .battleName,
+.battleBox.slotP1 .battleName{top:9.7%}
 .battleName b{font-weight:700}
 .battleName .lv{margin-left:auto}
-.battleBox .hpbar{position:absolute;left:45.5%;width:34%;height:11%;
-  min-height:.9cqw;margin:0;background:#484848;border-radius:0;
-  box-shadow:inset 0 0 0 .3cqw #f8f8f8}
+.battleName .gM{color:#3060d8}.battleName .gF{color:#f85828}
+/* HPGAUGE: x=spritebaseX+102, y=40, 96×6 sobre caja de 260.
+   Antes la propia empezaba en el mismo sitio que la rival y
+   tapaba la etiqueta PS del gráfico. */
+.battleBox .hpbar{position:absolute;width:36.92%;margin:0;
+  background:#484848;border-radius:0}
+.battleBox.player .hpbar,.battleBox.slotP0 .hpbar,
+.battleBox.slotP1 .hpbar{left:52.31%}
 .battleBox.enemy .hpbar,.battleBox.slotE0 .hpbar,
-.battleBox.slotE1 .hpbar{top:63%}
-.battleBox.player .hpbar{top:46%}
-.battleBox.slotP0 .hpbar,.battleBox.slotP1 .hpbar{top:63%}
-.battleBox .hpbar>span{border-radius:0;background:#48c048}
-.battleBox .hpbar.mid>span{background:#f8b800}
-.battleBox .hpbar.low>span{background:#f83820}
-.battleHp{position:absolute;right:6%;bottom:4%;white-space:nowrap;
-  font-size:.9em;
+.battleBox.slotE1 .hpbar{left:45.38%}
+.battleBox.player .hpbar{top:46.51%;height:6.98%}
+.battleBox.enemy .hpbar,.battleBox.slotE0 .hpbar,
+.battleBox.slotE1 .hpbar,.battleBox.slotP0 .hpbar,
+.battleBox.slotP1 .hpbar{top:64.52%;height:9.68%}
+.battleBox.gfx .hpbar{background:transparent}
+.battleBox .hpbar>span{border-radius:0;
+  background:linear-gradient(#009000 0 33%,#18c020 33%)}
+.battleBox .hpbar.mid>span{
+  background:linear-gradient(#b06008 0 33%,#f8b000 33%)}
+.battleBox .hpbar.low>span{
+  background:linear-gradient(#a83038 0 33%,#f85828 33%)}
+/* EXPGAUGE: x=spritebaseX+6, y=76, 192×4, solo caja propia
+   individual. No existía: al ganar experiencia no se veía nada. */
+.battleBox .expbar{position:absolute;left:15.38%;top:88.37%;
+  width:73.85%;height:4.65%;background:#484848}
+.battleBox.gfx .expbar{background:transparent}
+.battleBox .expbar>span{display:block;height:100%;width:0;
+  background:linear-gradient(#3060d8 0 50%,#4890f8 50%)}
+.battleHp{position:absolute;right:14.62%;white-space:nowrap;
+  font-size:.9em;text-shadow:.35cqw .35cqw 0 #b0b0b0}
+.battleStatus{position:absolute;font-style:normal;color:#c03028;
+  font-weight:700;font-size:.85em;
   text-shadow:.35cqw .35cqw 0 #b0b0b0}
-.battleHp em{font-style:normal;color:#c03028;font-weight:700}
+.battleBox.player .battleStatus,.battleBox.slotP0 .battleStatus,
+.battleBox.slotP1 .battleStatus{left:22.31%}
+.battleBox.enemy .battleStatus,.battleBox.slotE0 .battleStatus,
+.battleBox.slotE1 .battleStatus{left:15.38%}
+.battleBox.player .battleStatus{top:41.86%}
+.battleBox.enemy .battleStatus,.battleBox.slotE0 .battleStatus,
+.battleBox.slotE1 .battleStatus,.battleBox.slotP0 .battleStatus,
+.battleBox.slotP1 .battleStatus{top:58.06%}
 .battlePanel{
   position:absolute;left:0;right:0;bottom:0;height:25%;z-index:5;
   background:#3a3a42;background-size:100% 100%;image-rendering:pixelated;
@@ -472,10 +528,14 @@ button{min-height:40px;cursor:pointer}
 .battleBtns button.gfxMove{position:relative;font-size:4.7cqw;
   white-space:nowrap}
 .battleBtns button.gfxMove.long{font-size:4cqw}
+/* Bases: la propia es 512×64 centrada en x=128 con el borde
+   inferior en y=304 (se mete tras el panel, como el original);
+   la rival 256×128 centrada en (384,176). Antes la propia se
+   encogía al 62 % y la caja de datos la cortaba por la derecha. */
 .battleBase{position:absolute;image-rendering:pixelated;pointer-events:none}
-.battleBase.enemy{left:50%;top:26%;width:50%}
-.battleBase.player{left:0;top:63%;width:62%}
-.battleBox.player .battleHp{top:60%;bottom:auto}
+.battleBase.enemy{left:50%;top:38.89%;width:50%}
+.battleBase.player{left:-25%;top:83.33%;width:100%}
+.battleBox.player .battleHp{top:55.81%}
 .battleBtns button.gfxMove.sel{color:#181818}
 .battleBtns button.gfxMove:disabled{opacity:.55;filter:grayscale(.7)}
 /* Transición de encuentro: destello gris y máscara del juego. */
@@ -3602,6 +3662,7 @@ async function transferTo(mapId,x,y,dir,instant){
   const toneBlack=G.tone&&G.tone.red<=-200&&G.tone.green<=-200&&G.tone.blue<=-200;
   if(!instant&&!toneBlack&&!G.fadeBlack){ G.fadeBlack=true; $("fade").style.opacity=1; await sleep(300); }
   stopAllParallels();
+  const oldMapId=G.mapId;
   G.map=data; G.mapId=mapId;
   const tilesetId=iv(data,"tileset_id",1);
   G.tileset=G.tilesets[tilesetId]||null;
@@ -3629,14 +3690,31 @@ async function transferTo(mapId,x,y,dir,instant){
   if(G.ess&&G.ess.follower.active&&G.ess.party[0]&&G.ess.party[0].hp>0&&!G.switches[100])
     G.ess.follower.visible=true;
   placeFollowerBehindPlayer();
-  /* Clima y punto de curación de la metadata del mapa */
+  /* Clima y punto de curación de la metadata del mapa. En
+     Essentials Weather=Rain,30 no es intensidad 30: es un 30 % de
+     probabilidad de que llueva al entrar, con potencia fija 8
+     ($game_screen.weather(tipo,8,20) si rand(100)<probabilidad).
+     Antes se aplicaba siempre y con densidad según ese número,
+     así que en Mina Fontoria (Rain,30) llovía siempre y a cántaros
+     y en mapas Rain,0 también. Entre mapas con el mismo nombre el
+     clima se mantiene; al salir a otro nombre se retira el de
+     metadata y se tira de nuevo (Events.onMapChange/onMapChanging
+     de los scripts del juego). El clima puesto por un evento no
+     lleva la marca metadata y no se toca aquí. */
   const meta=mapMetadata(mapId);
-  if(meta.Weather){
-    const [wname,wpower]=String(meta.Weather).split(",");
-    const wtype={rain:1,heavyrain:1,storm:2,snow:3,blizzard:3,sandstorm:4,
-      sunny:5,fog:6}[String(wname).trim().toLowerCase()]||0;
-    G.weather={type:wtype,power:+wpower||20,metadata:true};
-  }else if(G.weather&&G.weather.metadata) G.weather={type:0,power:0};
+  if(oldMapId!==mapId){
+    const sameName=oldMapId&&mapName(oldMapId)===mapName(mapId);
+    const oldMeta=oldMapId?mapMetadata(oldMapId):{};
+    if(G.weather&&G.weather.metadata&&(!sameName||!meta.Weather))
+      G.weather={type:0,power:0};
+    if(meta.Weather&&(!sameName||!oldMeta.Weather)){
+      const [wname,wchance]=String(meta.Weather).split(",");
+      const wtype={rain:1,heavyrain:1,storm:2,snow:3,blizzard:3,
+        sandstorm:4,sunny:5,fog:6}[String(wname).trim().toLowerCase()]||0;
+      if(wtype&&Math.random()*100<(+wchance||0))
+        G.weather={type:wtype,power:8,metadata:true};
+    }
+  }
   G.darkMap=/true/i.test(String(meta.DarkMap||""));
   if(!G.darkMap) G.flashUsed=false;
   else if(G.ess&&G.ess.party.some(p=>p.hp>0&&
@@ -4109,7 +4187,10 @@ function render(){
     ctx.strokeStyle=sand?"rgba(216,178,110,.65)":"rgba(180,205,255,.55)";
     ctx.fillStyle=snow?"rgba(255,255,255,.85)":sand?"rgba(216,178,110,.8)":"rgba(255,255,255,.8)";
     if(fog){ ctx.fillStyle="rgba(210,220,235,.28)"; ctx.fillRect(0,0,VW,VH); }
-    const n=Math.round(30+(G.weather.power||20)*2.2);
+    /* Potencia RGSS: Essentials usa 8 para el clima de mapa. Con
+       la fórmula anterior (30+potencia*2,2) una lluvia normal eran
+       ~96 trazos; ahora son ~48, como el efecto del original. */
+    const n=clamp(Math.round((G.weather.power||8)*6),8,180);
     for(let i=0;i<n;i++){
       const seed=i*137.5;
       const x=((seed+frameTime*(snow?30:sand?420:260))%(VW+40)+VW+40)%(VW+40)-20;
@@ -8744,6 +8825,16 @@ function iconImg(kind,id){
   repaintMenuWhenLoaded(path);
   return "<span class='menuIcon'></span>";
 }
+/* % de la barra de experiencia dentro del nivel actual
+   (refreshExpLevel del original: EXPGAUGESIZE=192). */
+function expBarPct(p){
+  if(!p||p.level>=100) return 0;
+  const growth=spGrowth(p);
+  const start=expForLevel(growth,p.level);
+  const end=expForLevel(growth,p.level+1);
+  if(end<=start) return 0;
+  return clamp(((p.exp||0)-start)/(end-start)*100,0,100);
+}
 function hpBarHtml(p,fromPct){
   const pct=p.maxHp?clamp(p.hp/p.maxHp*100,0,100):0;
   const cls=pct<=20?"low":pct<=50?"mid":"";
@@ -11923,7 +12014,11 @@ function openShop(stockInternals){
    Devuelve la decisión Essentials: 1 victoria, 2 derrota, 3 huida,
    4 capturado. Las dobles se resuelven con un activo por lado y
    cola de rivales, para no bloquear las escenas que las piden. */
-function battlerSpriteUrl(p,back){
+function battlerSpriteUrl(p,back){ return battlerSprite(p,back).url; }
+/* Sprite con su tamaño natural: en el original se dibuja 1:1
+   centrado en el punto del battler, así que un sprite de
+   160×160 (Carpus) no se estira al hueco de uno de 192×192. */
+function battlerSprite(p,back){
   const sp=speciesData(p.internal||p.species);
   const id=sp?sp.id:p.species;
   const base=String(id).padStart(3,"0");
@@ -11942,11 +12037,12 @@ function battlerSpriteUrl(p,back){
     const entry=G.vfs?G.vfs.findByBasename(path,IMG_EXTS):null;
     if(entry&&!/battlers\//i.test(entry.path)) continue;
     const img=cachedImage(path);
-    if(img&&img.src) return img.src;
+    if(img&&img.src) return {url:img.src,
+      w:img.naturalWidth||192,h:img.naturalHeight||192};
     if(img) continue; /* ya se intentó y no cargó: no reintentar en bucle */
     if(entry){
       repaintBattleWhenLoaded(path);
-      return "";
+      return {url:"",w:192,h:192};
     }
   }
   const icon="Graphics/Icons/icon"+base;
@@ -11962,9 +12058,10 @@ function battlerSpriteUrl(p,back){
         c.getContext("2d").drawImage(iconImg,0,0);
         iconImg._cropUrl=c.toDataURL();
       }
-      return iconImg._cropUrl;
+      /* Reserva sin battler: se escala a un tamaño visible. */
+      return {url:iconImg._cropUrl,w:160,h:160};
     }
-    return iconImg.src;
+    return {url:iconImg.src,w:160,h:160};
   }
   /* Última reserva: un fotograma recortado de la hoja de charset
      (Graphics/Characters/NNN), como el seguidor. Sin esto, si el
@@ -11981,11 +12078,33 @@ function battlerSpriteUrl(p,back){
       c.getContext("2d").drawImage(sheet,0,back?fh*3:0,fw,fh,0,0,fw,fh);
       sheet[key]=c.toDataURL();
     }
-    return sheet[key];
+    const fh=sheet.naturalHeight/4;
+    return {url:sheet[key],w:sheet.naturalWidth/4*160/fh,h:160};
   }
   if(!sheet) repaintBattleWhenLoaded(charset);
   if(!iconImg) repaintBattleWhenLoaded(icon);
-  return "";
+  return {url:"",w:192,h:192};
+}
+/* Posición exacta del sprite en el campo 512×288: centro
+   horizontal y borde inferior de PokeBattle_SceneConstants
+   (propio 128/304, rival 384/176; dobles 80/304, 160/320,
+   432/176, 352/160) más el offset de métricas de la especie
+   ×2 (adjustBattleSpriteY: BattlerPlayerY, o BattlerEnemyY
+   menos BattlerAltitude en el rival). */
+function battleMonStyle(p,side,slot,spr){
+  const B=G.battle;
+  const dbl=B&&B.double;
+  const cx=side==="player"?(dbl?(slot?160:80):128)
+    :(dbl?(slot?352:432):384);
+  let bottom=side==="player"?(dbl?(slot?320:304):304)
+    :(dbl?(slot?160:176):176);
+  const sp=speciesData(p.internal||p.species);
+  if(sp) bottom+=2*(side==="player"?sp.battlerPlayerY
+    :sp.battlerEnemyY-sp.battlerAltitude);
+  const w=spr.w||192,h=spr.h||192;
+  return "left:"+((cx-w/2)/512*100).toFixed(3)+"%;top:"+
+    ((bottom-h)/288*100).toFixed(3)+"%;width:"+(w/512*100)+
+    "%;height:"+(h/288*100)+"%;";
 }
 function battleBackUrl(){
   const meta=mapMetadata(G.mapId);
@@ -12547,6 +12666,15 @@ function runBattle(cfg){
     };
     for(const p of [...G.ess.party,...cfg.enemyParty]) p._faintHandled=false;
     G.battle=B;
+    /* Precargar las hojas de animación de los movimientos de
+       ambos equipos para que ningún turno espere a la red. */
+    for(const [mons,side] of [[G.ess.party,"player"],
+        [cfg.enemyParty,"enemy"]])
+      for(const p of mons) for(const mv of (p.moves||[])){
+        const md=moveData(mv.internal);
+        const found=md&&findMoveAnimation(md,side);
+        if(found) preloadAnimSheet(found.anim);
+      }
     if(B.enemy){
       registerSeenPokemon(B.enemy);
       if(B.kind==="wild"&&G.switches[31]) B.enemy.shiny=true;
@@ -12656,7 +12784,10 @@ function battleSay(text,ms){
      lenta 26, media 14, rápida 4 (ms por carácter en diálogos). */
   const ts=(G.ess&&G.ess.options&&G.ess.options.textSpeed)||14;
   const factor=ts/14;
-  return sleep(ms||Math.max(320,Math.min(2200,text.length*28)*factor));
+  /* El texto aparece entero (sin máquina de escribir), así que
+     la espera es solo de lectura: 17 ms/carácter. Con 28 el
+     combate se sentía atascado entre mensaje y animación. */
+  return sleep(ms||Math.max(280,Math.min(1400,text.length*17)*factor));
 }
 function battleButtons(){
   const B=G.battle; if(!B||B.busy||B.view==="msg") return [];
@@ -12992,18 +13123,29 @@ async function playBattleAnimation(anim,userRef,targetRef,opts){
      matchMedia("(prefers-reduced-motion: reduce)").matches)
     return false;
   const frames=anim["@array"],timings=anim["@timing"]||[];
+  /* Sin esperar a la descarga: con la descarga por demanda la
+     hoja de un movimiento nuevo tardaba en bajar y el turno se
+     quedaba parado antes de la animación. Si aún no está, la
+     animación arranca y la hoja se incorpora en cuanto llegue
+     (y al empezar la batalla se precargan las de ambos equipos). */
   let sheet=null;
   if(anim["@graphic"]){
-    sheet=await loadImage(animGraphicPath(anim["@graphic"]));
-    if(!sheet||sheet._placeholder) sheet=null;
+    const path=animGraphicPath(anim["@graphic"]);
+    const im=cachedImage(path);
+    if(im&&!im._placeholder) sheet=im;
+    else loadImage(path).then(im2=>{
+      if(im2&&!im2._placeholder) sheet=im2; });
   }
   /* Gráficos de fondo/primer plano de los timings (tipos 1 y 3). */
   const layerImgs=new Map();
   for(const t of timings){
     const tt=t["@timingType"]||0;
     if((tt===1||tt===3)&&t["@name"]&&!layerImgs.has(t["@name"])){
-      const im=await loadImage(animGraphicPath(t["@name"]));
+      const path=animGraphicPath(t["@name"]);
+      const im=cachedImage(path);
       layerImgs.set(t["@name"],(im&&!im._placeholder)?im:null);
+      if(!im||im._placeholder) loadImage(path).then(im2=>{
+        if(im2&&!im2._placeholder) layerImgs.set(t["@name"],im2); });
     }
   }
   if(G.battle!==B) return false;
@@ -13118,7 +13260,12 @@ async function playBattleAnimation(anim,userRef,targetRef,opts){
     const bgEl=overlay.querySelector(".battleBg");
     if(!bgEl) return;
     const rect=bgEl.getBoundingClientRect();
-    const W=rect.width,H=rect.height;
+    /* El campo (.battleBg) es el 75 % superior de la pantalla
+       512×384; el lienzo la cubre entera, así que la altura de
+       referencia es la del campo /0,75 y sx=sy. Antes sy salía
+       de la altura del campo y las animaciones se aplastaban
+       en vertical un 25 %. */
+    const W=rect.width,H=rect.height/0.75;
     if(W<10||H<10) return;
     const sx=W/512,sy=H/384;
     const dpr=Math.min(2,window.devicePixelRatio||1);
@@ -13339,7 +13486,7 @@ function renderBattle(){
     const url=baseUrl(side);
     return url?"<img class='battleBase "+side+"' alt='' src='"+url+"'>":"";
   }).join("");
-  const eImg=battlerSpriteUrl(B.enemy,false),pImg=battlerSpriteUrl(B.player,true);
+  const eSpr=battlerSprite(B.enemy,false),pSpr=battlerSprite(B.player,true);
   if(!B._hpShown) B._hpShown={};
   const panel=(p,side,slotCls)=>{
     const key=slotCls||side;
@@ -13349,15 +13496,30 @@ function renderBattle(){
     /* Caja de datos del juego: battleFoeBoxS/D y battlePlayerBoxS/D. */
     const boxGfx=battlePicUrl("Graphics/Pictures/battle"+
       (side==="player"?"Player":"Foe")+"Box"+(slotCls?"D":"S"));
+    /* Barra de experiencia de la caja propia individual: se
+       pinta desde el valor anterior y el rAF de abajo la lleva
+       al nuevo con transición, igual que la de PS. */
+    let expHtml="";
+    if(side==="player"&&!slotCls){
+      if(B._expMon!==p){ B._expMon=p; B._expShown=null; }
+      const target=expBarPct(p);
+      const expFrom=B._expShown==null?target:B._expShown;
+      B._expTarget=target;
+      expHtml="<div class='expbar'><span style='width:"+expFrom+
+        "%'></span></div>";
+    }
     return "<div class='battleBox "+(slotCls||side)+(boxGfx?" gfx":"")+"'"+
     (boxGfx?" style=\"background-image:url('"+boxGfx+"')\"":"")+">"+
     "<div class='battleName'><b>"+esc(pokemonName(p))+"</b>"+
-    (p.gender==="M"?"<span>♂</span>":p.gender==="F"?"<span>♀</span>":"")+
+    (p.gender==="M"?"<span class='gM'>♂</span>":
+     p.gender==="F"?"<span class='gF'>♀</span>":"")+
     "<span class='lv'>Nv. "+p.level+"</span></div>"+
     hpBarHtml(p,from)+
-    "<div class='battleHp'>"+(side==="player"&&!slotCls?
-      p.hp+"/"+p.maxHp+" PS":"")+
-    (p.status?" <em>"+statusName(p.status)+"</em>":"")+"</div></div>";};
+    (p.status?"<em class='battleStatus'>"+statusName(p.status)+
+      "</em>":"")+
+    (side==="player"&&!slotCls?
+      "<div class='battleHp'>"+p.hp+"/"+p.maxHp+" PS</div>":"")+
+    expHtml+"</div>";};
   const btns=battleButtons();
   B._buttons=btns;
   B.sel=clamp(B.sel,0,Math.max(0,btns.length-1));
@@ -13371,14 +13533,15 @@ function renderBattle(){
   if(B.double){
     const mon=(p,side,i)=>{
       if(!p) return "";
-      const img=battlerSpriteUrl(p,side==="player");
+      const spr=battlerSprite(p,side==="player");
       const cls=(side==="enemy"?"slotE":"slotP")+i;
       const anim=(B._animMon===p)?battleAnimClass(side):"";
       return panel(p,side,cls)+
         (side==="enemy"?battleShadowHtml(p,cls):"")+
-        (img?"<img class='battleMon "+cls+anim+
+        (spr.url?"<img class='battleMon "+cls+anim+
         "' data-side='"+side+"' data-slot='"+i+
-        "' alt='"+esc(pokemonName(p))+"' src='"+img+"'>":"");
+        "' style=\""+battleMonStyle(p,side,i,spr)+"\""+
+        " alt='"+esc(pokemonName(p))+"' src='"+spr.url+"'>":"");
     };
     fieldHtml="<canvas class='battleAnimCanvas back'></canvas>"+
       basesHtml+battleWeatherHtml()+
@@ -13391,8 +13554,8 @@ function renderBattle(){
     basesHtml+battleWeatherHtml()+
     panel(B.enemy,"enemy")+
     battleShadowHtml(B.enemy,"enemy")+
-    (eImg?"<img class='battleMon enemy"+battleAnimClass("enemy")+"' data-side='enemy' data-slot='0' alt='"+esc(pokemonName(B.enemy))+"' src='"+eImg+"'>":"")+
-    (pImg?"<img class='battleMon player"+battleAnimClass("player")+"' data-side='player' data-slot='0' alt='"+esc(pokemonName(B.player))+"' src='"+pImg+"'>":"")+
+    (eSpr.url?"<img class='battleMon enemy"+battleAnimClass("enemy")+"' data-side='enemy' data-slot='0' style=\""+battleMonStyle(B.enemy,"enemy",0,eSpr)+"\" alt='"+esc(pokemonName(B.enemy))+"' src='"+eSpr.url+"'>":"")+
+    (pSpr.url?"<img class='battleMon player"+battleAnimClass("player")+"' data-side='player' data-slot='0' style=\""+battleMonStyle(B.player,"player",0,pSpr)+"\" alt='"+esc(pokemonName(B.player))+"' src='"+pSpr.url+"'>":"")+
     battleFxHtml()+
     panel(B.player,"player")+
     "<canvas class='battleAnimCanvas front'></canvas>";
@@ -13469,6 +13632,11 @@ function renderBattle(){
     for(const [cls,p] of pairs){
       const bar=el.querySelector(".battleBox."+cls+" .hpbar>span");
       if(bar&&p) bar.style.width=(p.maxHp?clamp(p.hp/p.maxHp*100,0,100):0)+"%";
+    }
+    const expSpan=el.querySelector(".battleBox.player .expbar>span");
+    if(expSpan&&B._expTarget!=null){
+      expSpan.style.width=B._expTarget+"%";
+      B._expShown=B._expTarget;
     }
   });
   el.querySelectorAll("[data-b]").forEach(btn=>{
@@ -13739,7 +13907,11 @@ function battleWeather(){
   if(B&&activeBattlers().some(p=>
       ["CLOUDNINE","AIRLOCK"].includes(abilityOf(p)))) return 0;
   if(B&&B.weather!=null) return B.weather;
-  return G.weather?G.weather.type:0;
+  /* Clima de mapa en batalla, como Essentials: lluvia, lluvia
+     fuerte y tormenta cuentan como lluvia; nieve/ventisca como
+     granizo; la niebla no tiene efecto en batalla. */
+  const fw=G.weather?G.weather.type:0;
+  return fw===2?1:fw===6?0:fw;
 }
 const STAT_NAMES_ES={atk:"el Ataque",def:"la Defensa",spa:"el Ataque Especial",
   spd:"la Defensa Especial",spe:"la Velocidad",acc:"la Precisión",eva:"la Evasión"};
@@ -14390,7 +14562,12 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     else
       setBattleAnim({kind:"cast",side,type:md.type});
   }
-  await battleSay(pokemonName(attacker)+" usó "+md.name+"!");
+  /* Con animación original, el mensaje y la animación se
+     solapan como en el original: esperar a que termine la
+     lectura antes de animar dejaba una pausa muerta en cada
+     movimiento y el combate se sentía atascado. */
+  const useSay=battleSay(pokemonName(attacker)+" usó "+md.name+"!");
+  if(origAnim) await sleep(120); else await useSay;
   vol._executedTurn=B.turn; vol._executedMove=md.internal;
   if(vol._powerHerbMsg){ vol._powerHerbMsg=false;
     await battleSay(pokemonName(attacker)+
@@ -16013,7 +16190,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     total+=dmg;
     setBattleAnim({kind:"hit",side:otherSide,type:md.type,eff,crit});
     renderBattle();
-    await sleep(hits>1?300:460);
+    await sleep(hits>1?220:320);
   }
   if(ovol.bide>0&&total>0&&!hitSubstitute){
     ovol.bideDamage=(ovol.bideDamage||0)+Math.min(total,defender.maxHp);
@@ -17087,11 +17264,24 @@ async function gainExperience(defeated){
   };
   participants.forEach(gainEvs);
   const share=Math.max(1,Math.floor(total/participants.length));
+  /* La barra de EXP se rellena con el mensaje (transición de
+     0,65 s); se espera a que termine antes de anunciar la subida
+     de nivel, y si cruza de nivel la barra parte de cero para
+     el resto, como animateEXP del original. Sin esto la
+     experiencia subía de golpe sin verse. */
+  const showExpGain=async(p,gain)=>{
+    p.exp+=gain;
+    if(p!==B.player||B.double) return;
+    renderBattle();
+    await sleep(720);
+    if(p.level<100&&p.exp>=expForLevel(spGrowth(p),p.level+1))
+      B._expShown=0;
+  };
   for(const p of participants){
     let gain=share;
     if(p.heldItem==="LUCKYEGG") gain=Math.floor(gain*1.5);
-    p.exp+=gain;
     await battleSay(pokemonName(p)+" ganó "+gain+" puntos de experiencia.");
+    await showExpGain(p,gain);
     await applyLevelUps(p,battleSay);
   }
   /* Repartir experiencia si se lleva el objeto: también suben de
@@ -17104,8 +17294,8 @@ async function gainExperience(defeated){
       if(p.hp>0&&!p.egg&&!participants.includes(p)){
         gainEvs(p);
         const gain=Math.max(1,Math.floor(total/2));
-        p.exp+=gain;
         await battleSay(pokemonName(p)+" ganó "+gain+" puntos de experiencia.");
+        await showExpGain(p,gain);
         await applyLevelUps(p,battleSay);
       }
     }
@@ -17163,7 +17353,7 @@ async function checkBattleFaints(){
   }
   if(B.enemy.hp<=0){
     setBattleAnim({kind:"faint",side:"enemy"}); playAnimSe("faint",80,100); renderBattle();
-    await sleep(520);
+    await sleep(400);
     await battleSay("¡"+pokemonName(B.enemy)+" se debilitó!");
     playCry(B.enemy);
     restoreBattleForm(B.enemy);
@@ -17209,7 +17399,7 @@ async function checkBattleFaints(){
   }
   if(B.player.hp<=0){
     setBattleAnim({kind:"faint",side:"player"}); playAnimSe("faint",80,100); renderBattle();
-    await sleep(520);
+    await sleep(400);
     await battleSay("¡"+pokemonName(B.player)+" se debilitó!");
     playCry(B.player);
     restoreBattleForm(B.player);
@@ -17532,7 +17722,7 @@ async function doubleCheckFaints(){
       bindPair(doubleAlive("player")[0]||e,e,"player");
       B._animMon=e;
       setBattleAnim({kind:"faint",side:"enemy"}); playAnimSe("faint",80,100); renderBattle();
-      await sleep(520);
+      await sleep(400);
       await battleSay("¡"+pokemonName(e)+" se debilitó!");
       playCry(e);
       restoreBattleForm(e);
@@ -17590,7 +17780,7 @@ async function doubleCheckFaints(){
       p._faintHandled=true;
       B._animMon=p;
       setBattleAnim({kind:"faint",side:"player"}); playAnimSe("faint",80,100); renderBattle();
-      await sleep(520);
+      await sleep(400);
       await battleSay("¡"+pokemonName(p)+" se debilitó!");
       playCry(p);
       restoreBattleForm(p);
