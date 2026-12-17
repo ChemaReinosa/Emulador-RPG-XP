@@ -53,6 +53,16 @@ button{min-height:40px;cursor:pointer}
 .rombanner p b{color:var(--ink)}
 .rombanner .romlegal{font-size:.78rem;color:var(--muted)}
 .rombanner #btnRom{font-size:1.08rem;padding:12px 20px}
+/* Cargar/guardar partida en JSON: siempre visible junto al botón de
+   jugar (y sigue ahí cuando el banner se oculta al arrancar), sin
+   tener que abrir «Más opciones». */
+.savebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.savebar .btn{padding:11px 16px;font-size:1rem}
+.savebar .savehint{margin:0;color:var(--muted);font-size:.88rem;line-height:1.45;flex:1 1 240px}
+@media (max-width:560px){
+  .savebar .btn{flex:1 1 150px;justify-content:center}
+  .savebar .savehint{flex-basis:100%}
+}
 @media (max-width:560px){
   body{padding:10px 10px calc(14px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)))}
   .stage{padding:8px}
@@ -775,7 +785,7 @@ body.fs-lock{overflow:hidden}
 <body>
 <div class="wrap">
   <div class="playbar">
-    <div class="statusline" id="statusLine">Sin proyecto cargado · carga tu juego en «Más opciones», debajo de la pantalla, o arrástralo a ella</div>
+    <div class="statusline" id="statusLine">Sin proyecto cargado · carga tu partida JSON aquí arriba, o tu juego en «Más opciones», debajo de la pantalla</div>
     <div class="iconbtns">
       <button class="btn icon" id="btnMute" type="button" aria-pressed="false" aria-label="Sonido activado; pulsa para silenciar" title="Sonido">🔊</button>
       <button class="btn icon" id="btnSpeed" type="button" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2" title="Velocidad del juego / turbo (teclas Alt o T)">⏩ ×1</button>
@@ -793,6 +803,11 @@ body.fs-lock{overflow:hidden}
       <span id="romPct">0 %</span>
     </div>
     <p class="romlegal">Fangame gratuito y sin ánimo de lucro, hecho por un aficionado. No está afiliado a Nintendo ni a The Pokémon Company; Pokémon y sus personajes son marcas de Nintendo, Game Freak y Creatures Inc.</p>
+  </div>
+  <div class="savebar">
+    <button class="btn" id="btnImportSave" type="button" aria-label="Cargar partida: importar un archivo JSON">💾 Cargar partida (JSON)</button>
+    <button class="btn" id="btnExportSave" type="button" aria-label="Guardar partida: exportar un archivo JSON">⬇ Guardar partida (JSON)</button>
+    <p class="savehint" id="saveHint">Carga tu partida JSON directamente, sin cargar el juego antes.</p>
   </div>
   <input type="file" id="fileFolder" webkitdirectory multiple>
   <input type="file" id="fileZip" multiple>
@@ -908,12 +923,10 @@ body.fs-lock{overflow:hidden}
           <button class="btn" id="btnExe" type="button">🎮 Elegir Game.exe</button>
           <button class="btn" id="btnFolder" type="button">📁 Cargar carpeta del proyecto</button>
           <button class="btn" id="btnLoose" type="button">➕ Añadir archivos sueltos</button>
-          <button class="btn" id="btnImportSave" type="button">💾 Importar partida (JSON)</button>
-          <button class="btn" id="btnExportSave" type="button">⬇ Exportar partida (JSON)</button>
           <button class="btn" id="btnDemo" type="button">▶ Demo integrada</button>
           <button class="btn small" id="btnDebug" type="button" aria-pressed="false">Depuración</button>
         </div>
-        <p class="morehint">También puedes arrastrar la carpeta, el ZIP, el Game.rgssad o el Game.exe directamente sobre la pantalla de juego. La demo integrada sirve para probar el motor sin archivos. Con «Importar partida (JSON)» cargas una partida exportada antes y entras directamente en ella; si aún no has cargado el juego, se aplicará en cuanto lo cargues.</p>
+        <p class="morehint">También puedes arrastrar la carpeta, el ZIP, el Game.rgssad o el Game.exe directamente sobre la pantalla de juego. La demo integrada sirve para probar el motor sin archivos. La partida en JSON se carga y se guarda con los botones de arriba, junto al de jugar: puedes cargar el JSON sin cargar el juego antes y, si es de Pokémon Cantabria, el juego alojado arranca solo y entras directamente en tu partida; si es de otro juego, se aplicará en cuanto lo cargues.</p>
       </details>
     </section>
 
@@ -9138,7 +9151,7 @@ function exportSaveFile(slot){
     ?G.saveSlots[slot]:(makeSnapshot()||G.savedSnapshot);
   if(!s){
     log("No hay partida que exportar: entra primero en una partida.","warn");
-    setStatus("No hay partida que exportar · entra primero en una partida y vuelve a pulsar «Exportar partida (JSON)»");
+    setStatus("No hay partida que guardar · entra primero en una partida y vuelve a pulsar «Guardar partida (JSON)»");
     return;
   }
   G.savedSnapshot=s;
@@ -9148,7 +9161,7 @@ function exportSaveFile(slot){
   /* Nombre pedido: Save_NombreDelJuego.json, con el nombre del
      juego junto, sin espacios, acentos ni caracteres especiales
      («Pokémon Cantabria» → Save_PokemonCantabria.json). */
-  const gameName=String(G.projectName||"Partida")
+  const gameName=String(G.projectName||s.project||"Partida")
     .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
     .split(/[^A-Za-z0-9]+/).filter(Boolean)
     .map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join("")||"Partida";
@@ -9157,22 +9170,61 @@ function exportSaveFile(slot){
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
   log("Partida exportada a archivo JSON.");
 }
+/* ¿Es esta partida de Pokémon Cantabria? Se detecta por los
+   metadatos del propio JSON (project: «Pokémon Cantabria») o por el
+   nombre del archivo exportado (Save_PokemonCantabria.json), sin
+   acentos ni separadores, para que baste cualquiera de los dos. */
+function normSaveName(v){
+  return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[^a-z0-9]/g,"");
+}
+function isCantabriaSave(s,fileName){
+  return normSaveName(s&&s.project).includes("pokemoncantabria")||
+    normSaveName(fileName).includes("savepokemoncantabria");
+}
 async function importSaveFile(file){
   try{
     const s=JSON.parse(await file.text());
     if(!s||s.format!=="rmxp-web-save")
       throw new Error("el archivo no es una partida exportada por este emulador");
     G.savedSnapshot=s;
-    if(!G.vfs&&!G.demo){
-      pendingImportedSave=s;
-      log("Partida importada; se entrará en ella al cargar el juego.");
-      setStatus("Partida importada · ahora carga el juego (o pulsa «▶ Jugar») y entrarás directamente en ella");
+    /* G.system solo existe si un proyecto llegó a cargarse: un
+       arranque fallido deja G.vfs puesto y no debe contar como
+       juego cargado. */
+    if((G.vfs&&G.system)||G.demo){
+      await applySnapshot(s);
+      G.savedSnapshot=s;
+      const wrap=$("screenWrap");
+      if(wrap&&wrap.scrollIntoView) wrap.scrollIntoView({behavior:"smooth",block:"start"});
       return;
     }
-    await applySnapshot(s);
-    G.savedSnapshot=s;
-    const wrap=$("screenWrap");
-    if(wrap&&wrap.scrollIntoView) wrap.scrollIntoView({behavior:"smooth",block:"start"});
+    /* Sin juego cargado: la partida queda pendiente y se entra en
+       ella en cuanto el proyecto llegue a su título
+       (applyPendingImportedSave). Si es de Pokémon Cantabria y el
+       juego está alojado junto a la página, arranca solo: no hace
+       falta pulsar «Jugar» ni cargar nada antes. */
+    pendingImportedSave=s;
+    if(isCantabriaSave(s,file&&file.name)){
+      /* La comprobación del juego alojado puede seguir en curso si
+         se importa nada más abrir la página: esperarla un poco. */
+      if(!hostedManifest&&hostedProbePromise)
+        await Promise.race([hostedProbePromise.catch(()=>{}),
+          new Promise(res=>setTimeout(res,4000))]);
+      if(hostedManifest){
+        log("Partida de Pokémon Cantabria detectada; arrancando el juego alojado para entrar en ella.");
+        setStatus("Partida de <b>Pokémon Cantabria</b> detectada · arrancando el juego y entrando en tu partida…");
+        if(!hostedDownloading) await startHostedRom();
+        if(pendingImportedSave)
+          setStatus("Partida de <b>Pokémon Cantabria</b> importada · pulsa «▶ Jugar» para reintentarlo y entrarás directamente en ella");
+        return;
+      }
+      log("Partida de Pokémon Cantabria importada; aquí no hay juego alojado, se entrará en ella al cargarlo.");
+      setStatus("Partida de <b>Pokémon Cantabria</b> importada · carga el juego y entrarás directamente en ella");
+      return;
+    }
+    log("Partida importada; se entrará en ella al cargar el juego.");
+    setStatus("Partida importada"+(s.project?" de <b>"+esc(s.project)+"</b>":"")+
+      " · ahora carga el juego (o pulsa «▶ Jugar») y entrarás directamente en ella");
   }catch(e){
     log("No se pudo importar la partida: "+e.message,"err");
     setStatus("No se pudo importar la partida: "+esc(e.message));
@@ -19504,7 +19556,7 @@ document.addEventListener("drop",async e=>{
    antes. Sin manifiesto (p. ej. abriendo el index.html suelto) no se
    muestra nada y todo sigue como antes. */
 const HOSTED_ROM_DIR="roms/pokemon-cantabria/";
-let hostedManifest=null, hostedDownloading=false, hostedChunkOff=null;
+let hostedManifest=null, hostedDownloading=false, hostedChunkOff=null, hostedProbePromise=null;
 const hostedStats={wire:0,files:0,cacheHits:0,prefetchWire:0,prefetched:0};
 const hostedInflight=new Map(), hostedParteFallback=new Map();
 let hostedCachePromise=null;
@@ -19531,6 +19583,7 @@ async function probeHostedRom(){
       : "Alojado junto al emulador: se descarga solo ("+fmtMB(total)+", mejor con wifi) y arranca sin cargar nada.")
       +" Para otro proyecto, usa «Más opciones», debajo de la pantalla.";
     $("romBanner").classList.add("show");
+    $("saveHint").textContent="Carga tu partida JSON directamente, sin cargar el juego antes: si es de Pokémon Cantabria, arranca solo y entras en ella.";
     $("loadHelp").classList.remove("show");
     setStatus("<b>"+esc(m.name||"Juego alojado")+"</b> listo · pulsa «Jugar»");
     log("Juego alojado detectado: "+(m.name||"")+" "+(m.version||"")+
@@ -19770,7 +19823,7 @@ async function downloadHostedRomFull(){
   }
 }
 $("btnRom").addEventListener("click",startHostedRom);
-probeHostedRom();
+hostedProbePromise=probeHostedRom();
 
 /* ---------------- Demo integrada ----------------
    Mismo formato de datos que un proyecto XP real (objetos RPG::*),
@@ -20100,7 +20153,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
