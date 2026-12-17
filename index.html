@@ -718,6 +718,22 @@ input[type=file]{display:none}
   width:100%;min-height:46px;border-radius:9px;border:1px solid var(--line);
   background:#0b1224;color:var(--ink);padding:9px 12px;font-size:1.1rem;text-align:center;margin-bottom:12px;
 }
+/* Diálogo de guardado (sustituir el último archivo o no): a nivel
+   de página, porque el botón Guardar está fuera de la pantalla. */
+.saveDialog{
+  position:fixed;inset:0;z-index:300;display:none;align-items:center;
+  justify-content:center;background:rgba(6,10,20,.72);padding:18px;
+  padding-bottom:max(18px,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+.saveDialog.show{display:flex}
+.saveDialogCard{
+  background:rgba(10,20,46,.98);border:2px solid rgba(210,225,255,.85);
+  border-radius:12px;padding:18px;width:min(440px,100%);color:var(--ink);
+}
+.saveDialogCard h3{margin:0 0 8px;font-family:"Chakra Petch",sans-serif}
+.saveDialogCard p{margin:0 0 14px;line-height:1.45}
+.saveDialogBtns{display:flex;flex-direction:column;gap:8px}
+.saveDialogBtns .btn{min-height:46px}
 .msgbox .c1{color:#7db4ff}.msgbox .c2{color:#ff8f8f}.msgbox .c3{color:#8fe38f}
 .msgbox .c4{color:#7fe3e0}.msgbox .c5{color:#e39ae3}.msgbox .c6{color:#ffe27a}
 .msgbox .c7{color:#b9c4d6}.msgbox .c8{color:#ffb37a}
@@ -823,7 +839,14 @@ body.fs-lock{overflow:hidden}
   <div class="savebar">
     <button class="btn" id="btnImportSave" type="button" aria-label="Cargar partida: importar un archivo JSON">💾 Cargar partida (JSON)</button>
     <button class="btn" id="btnExportSave" type="button" aria-label="Guardar partida: exportar un archivo JSON">⬇ Guardar partida (JSON)</button>
-    <p class="savehint" id="saveHint">Carga tu partida JSON directamente, sin cargar el juego antes.</p>
+    <p class="savehint" id="saveHint">Carga tu partida JSON directamente, sin cargar el juego antes. Al guardar de nuevo te preguntará si sustituir el último archivo (en PC lo sobrescribe; en Android, compartir permite guardarlo encima).</p>
+  </div>
+  <div class="saveDialog" id="saveDialog" role="dialog" aria-modal="true" aria-labelledby="saveDialogTitle">
+    <div class="saveDialogCard">
+      <h3 id="saveDialogTitle">Guardar partida</h3>
+      <p id="saveDialogText"></p>
+      <div class="saveDialogBtns" id="saveDialogBtns"></div>
+    </div>
   </div>
   <input type="file" id="fileFolder" webkitdirectory multiple>
   <input type="file" id="fileZip" multiple>
@@ -3477,7 +3500,12 @@ function applyPageToCharacter(c,page){
   /* Como Game_Event#refresh: solo se gira si la página nueva declara
      otra dirección original; si no, el NPC conserva hacia dónde miraba. */
   const pageDir=g?iv(g,"direction",2):2;
-  if(c._origDirection!==pageDir){ c.direction=pageDir; c._origDirection=pageDir; }
+  if(c._origDirection!==pageDir){
+    /* Si está mirando al jugador para luchar, el refresco de
+       página no le devuelve a su dirección original. */
+    if(!c._facePlayer) c.direction=pageDir;
+    c._origDirection=pageDir;
+  }
   const pagePattern=g?iv(g,"pattern",0):0;
   if(c._origPattern!==pagePattern){ c.pattern=pagePattern; c._origPattern=pagePattern; }
   c.origPattern=c._origPattern;
@@ -3493,6 +3521,7 @@ function applyPageToCharacter(c,page){
   c.directionFix=iv(page,"direction_fix",false);
   c.through=iv(page,"through",false);
   c.alwaysOnTop=iv(page,"always_on_top",false);
+  if(c._facePlayer) faceTowardPlayer(c);
   if(c.characterName) loadImage("Graphics/Characters/"+c.characterName);
 }
 function buildEvents(){
@@ -5162,6 +5191,9 @@ function runMoveRoute(c,route,currentEventId,opts){
      dejaba al jugador sin desplazarse): se devuelve la que ya corre. */
   if(!c||!route) return Promise.resolve(false);
   opts=opts||{};
+  /* La patrulla autónoma no gira a un entrenador que está
+     mirando al jugador; las rutas forzadas de escena sí. */
+  if(c._facePlayer&&!opts.forced) return Promise.resolve(false);
   const key=moveRouteKey(route);
   if(c.routeRunning&&key&&c.routeKey===key) return c.routePromise;
   const token=++c.routeToken;
@@ -5488,8 +5520,14 @@ async function doTrainerBattle(src,eventId){
       {heldItem:tp.item,ability:tp.ability,gender:tp.gender,form:tp.form,
        shiny:tp.shiny,nature:tp.nature,iv:tp.iv})).filter(Boolean);
   }
+  /* Aunque se le haya hablado sin pbNoticePlayer previo, el
+     entrenador (y su compañero de dobles por visión) mira al
+     jugador hasta que empieza la transición de combate. */
+  lockFacingPlayer(charById(0,eventId));
+  if(partner) lockFacingPlayer(partner.event);
   const decision=await startTrainerBattle(parsed.type,parsed.name,parsed.partyId,
     {doubleParty,double:parsed.double,canLose:parsed.canLose});
+  if(partner) unlockFacingPlayer(partner.event);
   if(decision===1&&partner){
     G.selfSwitches.set(G.mapId+":"+partner.event.eventId+":A",true);
     refreshEventPages();
@@ -5497,6 +5535,7 @@ async function doTrainerBattle(src,eventId){
   return decision===1;
 }
 async function doDoubleTrainerBattle(src,eventId){
+  lockFacingPlayer(charById(0,eventId));
   /* pbDoubleTrainerBattle(tipo1,"NOMBRE",id1,"derrota",tipo2,...):
      el motor es individual, así que los dos equipos rivales se
      encadenan en una sola batalla (como las dobles por visión).
@@ -7016,6 +7055,10 @@ async function runScriptCommand(src,interp,eventId){
     const call=callArgs(s,/(?:Kernel\.)?pbNoticePlayer\s*\(/);
     const target=call?resolveScriptCharacter(call.args[0],evId):charById(0,evId);
     if(target&&G.player){
+      /* Desde que te ve, mirándote: su ruta de patrulla no debe
+         girarle durante el acercamiento, el diálogo ni la
+         transición al combate. */
+      lockFacingPlayer(target);
       /* pbNoticePlayer exclaim solo si NO están frente a frente:
          el entrenador te ve de lado o por la espalda. Antes se
          miraba solo si el entrenador miraba al jugador (siempre
@@ -7032,14 +7075,15 @@ async function runScriptCommand(src,interp,eventId){
         const ok=await startMove(target,dir);
         if(!ok) break;
       }
-      if(!target.directionFix){
-        const ddx=G.player.x-target.x,ddy=G.player.y-target.y;
-        target.direction=Math.abs(ddx)>Math.abs(ddy)?(ddx>0?6:4):(ddy>0?2:8);
-      }
+      faceTowardPlayer(target);
     }
     handled=true;
   }
-  if(/(?:Kernel\.)?pbTrainerEnd\b/.test(s)){ G.trainerBusy=false; handled=true; }
+  if(/(?:Kernel\.)?pbTrainerEnd\b/.test(s)){
+    G.trainerBusy=false;
+    unlockFacingPlayer(charById(0,evId));
+    handled=true;
+  }
   /* ---- Intercambios con NPC ----
      pbChoosePokemon(varÍndice,varEspecie,proc) deja el índice elegido
      en la variable o -1 si no hay ninguno válido o se cancela. Sin
@@ -8276,6 +8320,9 @@ async function startEvent(c,triggerKind){
   G.interpreter=interp;
   await interp.run();
   if(G.interpreter===interp) G.interpreter=null;
+  /* Fin del evento: si quedó mirando al jugador para luchar, ya
+     puede retomar su patrulla (la página nueva, tras ganar). */
+  unlockFacingPlayer(c);
   refreshEventPages(); updateHud(); renderReport();
   checkAutorun();
   return true;
@@ -8425,6 +8472,31 @@ function onPlayerStepped(){
   }
   maybeWildEncounter();
 }
+/* Entrenador que ha detectado al jugador (o va a luchar con él):
+   se queda mirándole hasta que empieza el combate. Su página
+   suele tener ruta personalizada de patrulla con giros (move_type
+   3) que seguía ejecutándose durante el diálogo y la transición,
+   y justo antes de entrar en combate se ponía mirando a otro
+   lado. El bloqueo para esa ruta autónoma y cualquier giro por
+   refresco de página; las rutas forzadas por comandos del evento
+   (escenas autoradas) sí se respetan. Se suelta al terminar el
+   evento (pbTrainerEnd o fin del intérprete). */
+function faceTowardPlayer(c){
+  if(!c||!G.player||c.directionFix) return;
+  const dx=G.player.x-c.x,dy=G.player.y-c.y;
+  if(!dx&&!dy) return;
+  c.direction=Math.abs(dx)>Math.abs(dy)?(dx>0?6:4):(dy>0?2:8);
+}
+function lockFacingPlayer(c){
+  if(!c||c.isPlayer) return;
+  c._facePlayer=true;
+  c.routeToken++; c._customRunning=false;
+  c.routeRunning=false; c.routeRepeat=false; c.routeKey="";
+  faceTowardPlayer(c);
+}
+function unlockFacingPlayer(c){
+  if(c) c._facePlayer=false;
+}
 function trainerSightRange(c){
   const name=c.event?iv(c.event,"name",""):"";
   /* Essentials lee el rango de "Trainer(n)", pero hay juegos que
@@ -8450,6 +8522,7 @@ function checkTrainerSight(onlyEvent){
       const x=c.x+v[0]*d,y=c.y+v[1]*d;
       if(x===G.player.x&&y===G.player.y){
         G.trainerBusy=true;
+        lockFacingPlayer(c);
         startEvent(c,"sight").then(()=>{ G.trainerBusy=false; });
         return true;
       }
@@ -9015,6 +9088,9 @@ function updateNPCs(dt){
   if(!G.map||G.battle||G.menuOpen) return;
   for(const c of G.events){
     if(!c.page||c.moving) continue;
+    /* Entrenador que te ha visto: ni patrulla ni giros autónomos
+       hasta entrar en combate. */
+    if(c._facePlayer) continue;
     const moveType=iv(c.page,"move_type",0);
     if(moveType===0) continue;
     if(G.interpreter&&moveType!==3) continue;
@@ -9321,7 +9397,72 @@ async function loadSnapshot(){
    que «Importar partida» funcione también desde la página recién
    abierta, sin guardado local y con «Continuar» inactivo. */
 let pendingImportedSave=null;
-function exportSaveFile(slot){
+/* Último archivo de guardado de esta sesión. Con File System
+   Access API (Chrome/Edge/Vivaldi de PC) se guarda el handle y
+   al volver a guardar se pregunta si sustituir ese mismo archivo,
+   sobrescribiéndolo sin crear copias «(1)», «(2)»… En Android
+   (Vivaldi incluido) esa API no existe y una descarga no se puede
+   sobrescribir desde la página: ahí se ofrece compartir el
+   archivo para guardarlo encima desde Archivos/Drive, o descargar
+   otra vez avisando de la posible copia. */
+let lastSaveHandle=null,lastSaveFileName="";
+function saveFileNameFor(s){
+  /* Nombre pedido: Save_NombreDelJuego.json, con el nombre del
+     juego junto, sin espacios, acentos ni caracteres especiales
+     («Pokémon Cantabria» → Save_PokemonCantabria.json). */
+  const gameName=String(G.projectName||(s&&s.project)||"Partida")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .split(/[^A-Za-z0-9]+/).filter(Boolean)
+    .map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join("")||"Partida";
+  return "Save_"+gameName+".json";
+}
+function askSaveChoice(title,text,buttons){
+  return new Promise(resolve=>{
+    const dlg=$("saveDialog"),btns=$("saveDialogBtns");
+    $("saveDialogTitle").textContent=title;
+    $("saveDialogText").textContent=text;
+    btns.innerHTML="";
+    const done=id=>{
+      dlg.classList.remove("show");
+      document.removeEventListener("keydown",onKey,true);
+      resolve(id);
+    };
+    const onKey=e=>{
+      if(e.key==="Escape"){ e.preventDefault(); e.stopPropagation(); done("cancel"); }
+    };
+    document.addEventListener("keydown",onKey,true);
+    for(const b of buttons){
+      const el=document.createElement("button");
+      el.type="button";
+      el.className="btn"+(b.primary?" primary":"");
+      el.textContent=b.label;
+      el.addEventListener("click",()=>done(b.id));
+      btns.appendChild(el);
+    }
+    dlg.classList.add("show");
+    const first=btns.querySelector("button");
+    if(first) first.focus();
+  });
+}
+function downloadSaveBlob(blob,fileName){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=fileName;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+async function writeSaveHandle(handle,blob){
+  if(handle.queryPermission){
+    let perm=await handle.queryPermission({mode:"readwrite"});
+    if(perm!=="granted"&&handle.requestPermission)
+      perm=await handle.requestPermission({mode:"readwrite"});
+    if(perm!=="granted") throw new Error("permiso denegado");
+  }
+  const writable=await handle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+}
+async function exportSaveFile(slot){
   const s=slot!=null&&G.saveSlots&&G.saveSlots[slot]
     ?G.saveSlots[slot]:(makeSnapshot()||G.savedSnapshot);
   if(!s){
@@ -9331,19 +9472,91 @@ function exportSaveFile(slot){
   }
   G.savedSnapshot=s;
   const blob=new Blob([JSON.stringify(s)],{type:"application/json"});
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  /* Nombre pedido: Save_NombreDelJuego.json, con el nombre del
-     juego junto, sin espacios, acentos ni caracteres especiales
-     («Pokémon Cantabria» → Save_PokemonCantabria.json). */
-  const gameName=String(G.projectName||s.project||"Partida")
-    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
-    .split(/[^A-Za-z0-9]+/).filter(Boolean)
-    .map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join("")||"Partida";
-  a.download="Save_"+gameName+".json";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-  log("Partida exportada a archivo JSON.");
+  const fileName=saveFileNameFor(s);
+  const canPick=typeof window.showSaveFilePicker==="function";
+  const pickAndWrite=async()=>{
+    const handle=await window.showSaveFilePicker({
+      suggestedName:fileName,
+      types:[{description:"Partida JSON",
+        accept:{"application/json":[".json"]}}],
+    });
+    await writeSaveHandle(handle,blob);
+    lastSaveHandle=handle; lastSaveFileName=handle.name||fileName;
+    log("Partida guardada en "+lastSaveFileName+".");
+    setStatus("Partida guardada en <b>"+esc(lastSaveFileName)+"</b>");
+  };
+  if(canPick){
+    try{
+      if(lastSaveHandle&&lastSaveFileName===fileName){
+        const choice=await askSaveChoice("Guardar partida",
+          "Ya guardaste «"+fileName+"» en esta sesión. "+
+          "¿Quieres sustituir ese mismo archivo?",
+          [{id:"replace",label:"Sustituir «"+fileName+"»",primary:true},
+           {id:"new",label:"Guardar como archivo nuevo…"},
+           {id:"cancel",label:"Cancelar"}]);
+        if(choice==="cancel"){ log("Guardado cancelado."); return; }
+        if(choice==="replace"){
+          try{
+            await writeSaveHandle(lastSaveHandle,blob);
+            log("Partida guardada sustituyendo "+fileName+".");
+            setStatus("Partida guardada sustituyendo <b>"+esc(fileName)+"</b>");
+            return;
+          }catch(err){
+            log("No se pudo sobrescribir el archivo anterior ("+
+              (err&&err.message||err)+"); elige dónde guardarlo.","warn");
+          }
+        }
+      }
+      await pickAndWrite();
+      return;
+    }catch(err){
+      if(err&&err.name==="AbortError"){ log("Guardado cancelado."); return; }
+      /* Selector bloqueado (p. ej. dentro de un marco sin permiso):
+         caer a la descarga de siempre, sin perder el guardado. */
+      log("El selector de guardado no está disponible aquí ("+
+        (err&&err.message||err)+"); se descarga el archivo.","warn");
+    }
+  }else if(lastSaveFileName===fileName){
+    /* Sin File System Access API (Android): la página no puede
+       sobrescribir la descarga anterior. Compartir permite
+       guardarlo encima desde Archivos/Drive si esa app ofrece
+       sustituir; descargar otra vez puede crear una copia «(1)». */
+    const file=new File([blob],fileName,{type:"application/json"});
+    const canShare=!!(navigator.canShare&&navigator.share&&
+      navigator.canShare({files:[file]}));
+    const buttons=[];
+    if(canShare) buttons.push({id:"share",
+      label:"Compartir para guardarlo encima…",primary:true});
+    buttons.push({id:"download",
+      label:canShare?"Descargar otra vez":"Descargar otra vez (puede crear una copia «(1)»)",
+      primary:!canShare});
+    buttons.push({id:"cancel",label:"Cancelar"});
+    const choice=await askSaveChoice("Guardar partida",
+      "Ya guardaste «"+fileName+"» en esta sesión, pero este "+
+      "navegador no permite a la página sobrescribir la descarga "+
+      "anterior."+(canShare?
+        " Con «Compartir» puedes guardarlo en Archivos o Drive "+
+        "encima del anterior, si esa app te deja sustituirlo.":
+        " Si descargas otra vez, el navegador puede crear una "+
+        "copia con «(1)» en el nombre."),
+      buttons);
+    if(choice==="cancel"){ log("Guardado cancelado."); return; }
+    if(choice==="share"){
+      try{
+        await navigator.share({files:[file],title:fileName});
+        log("Partida compartida como "+fileName+".");
+        setStatus("Partida compartida como <b>"+esc(fileName)+"</b>");
+        return;
+      }catch(err){
+        if(err&&err.name==="AbortError"){ log("Guardado cancelado."); return; }
+        log("No se pudo compartir ("+(err&&err.message||err)+
+          "); se descarga el archivo.","warn");
+      }
+    }
+  }
+  downloadSaveBlob(blob,fileName);
+  lastSaveHandle=null; lastSaveFileName=fileName;
+  log("Partida exportada a archivo JSON ("+fileName+").");
 }
 /* ¿Es esta partida de Pokémon Cantabria? Se detecta por los
    metadatos del propio JSON (project: «Pokémon Cantabria») o por el
@@ -13483,25 +13696,25 @@ function battlePrompt(){
 }
 function battleSay(text,ms,opts){
   const B=G.battle; if(!B) return Promise.resolve();
-  /* Como en el original (pbDisplayPaused), el texto de batalla
-     espera a que el jugador pulse A/B o toque la pantalla; antes
-     avanzaba solo por temporizador y se perdían mensajes. Solo
-     avanza solo con un ms explícito (esperas automáticas) o en
-     avance rápido ×2/×3, donde la espera es de lectura breve.
-     Los mensajes de cambio de Pokémon (opts.waitA) esperan A
-     siempre, también en turbo: el relevo rival pasaba tan rápido
-     que no daba tiempo a enterarse de quién había entrado. */
+  /* Como en el original (pbDisplayPaused), TODO texto de batalla
+     espera a que el jugador pulse A/B o toque la pantalla, en
+     cualquier combate (salvaje, entrenador o doble) y a cualquier
+     velocidad: el turbo ×2/×3 acelera animaciones y esperas, pero
+     no pasa los mensajes solo. Antes en turbo avanzaban por
+     temporizador y la cadena tras un debilitado (debilitado →
+     experiencia → subida de nivel → ataque aprendido → relevo
+     rival) pasaba atropellada sin pulsar A. Solo avanza solo un
+     mensaje con ms explícito, que es la espera automática que el
+     propio original declara (pbDisplay con pausa); ningún mensaje
+     de fase lo usa. */
   if(B._msgResolve){ const r=B._msgResolve; B._msgResolve=null; r(); }
   B.msg=text; B.view="msg";
   return new Promise(res=>{
     B._msgResolve=res; B._msgAt=performance.now();
     renderBattle();
-    if((ms!=null||speedMul>1)&&!(opts&&opts.waitA)){
-      const ts=(G.ess&&G.ess.options&&G.ess.options.textSpeed)||14;
-      const wait=ms!=null?ms:
-        Math.max(280,Math.min(1400,text.length*17)*(ts/14));
+    if(ms!=null){
       setTimeout(()=>{ if(B._msgResolve===res) advanceBattleMsg(true); },
-        wait/speedMul);
+        ms/speedMul);
     }
   });
 }
@@ -20470,7 +20683,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
