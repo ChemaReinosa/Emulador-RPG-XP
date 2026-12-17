@@ -290,10 +290,20 @@ button{min-height:40px;cursor:pointer}
   filter:drop-shadow(0 .8cqw .6cqw rgba(0,0,0,.35))}
 .battleMon.enemy{left:56.25%;top:-5.6%}
 .battleMon.player{left:6.25%;top:38.9%}
-/* --- Animaciones de batalla (sistema simplificado por tipo) --- */
-.battleMon{animation:bob calc(2.6s/var(--ff)) ease-in-out infinite}
-.battleMon.enemy{animation-delay:calc(-1.3s/var(--ff))}
+/* --- Animaciones de batalla (sistema simplificado por tipo) ---
+   Sin vaivén en reposo: en el original los sprites están quietos
+   y el bob infinito, reiniciado en cada repintado, hacía que
+   «bailaran» y repintaba el sprite con su sombra cada fotograma. */
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.6%)}}
+/* Debilitado: sigue invisible aunque la animación de caída ya
+   haya terminado y la batalla se repinte (antes reaparecía). */
+.battleMon.fainted{opacity:0}
+.battleMon.recallP{animation:recallP calc(.45s/var(--ff)) ease-in forwards}
+.battleMon.recallE{animation:recallE calc(.45s/var(--ff)) ease-in forwards}
+@keyframes recallP{0%{transform:translate(0,0) scale(1);opacity:1}
+  100%{transform:translate(-38%,26%) scale(.15);opacity:0}}
+@keyframes recallE{0%{transform:translate(0,0) scale(1);opacity:1}
+  100%{transform:translate(38%,-14%) scale(.15);opacity:0}}
 .battleMon.lungeP{animation:lungeP calc(.55s/var(--ff)) ease-in-out}
 .battleMon.lungeE{animation:lungeE calc(.55s/var(--ff)) ease-in-out}
 @keyframes lungeP{0%{transform:translate(0,0)}35%{transform:translate(46%,-16%) scale(1.06)}100%{transform:translate(0,0)}}
@@ -592,6 +602,12 @@ button{min-height:40px;cursor:pointer}
   min-width:76px;min-height:38px;border-radius:999px;padding:7px 13px;
   font-family:"Chakra Petch",sans-serif;font-size:.78rem;letter-spacing:.08em;
 }
+/* Pantalla completa junto a los controles táctiles: el botón de
+   arriba se pierde al bajar a jugar en el móvil. */
+.systemBtns button.fsTouch{
+  min-height:44px;padding:9px 16px;font-size:.86rem;font-weight:700;
+  border-color:var(--accent);color:var(--accent);
+}
 .ab{display:flex;gap:10px;align-items:center;touch-action:none}
 .ab button{width:62px;height:62px;border-radius:50%;font-family:"Chakra Petch",sans-serif}
 .ab .zBtn{width:52px;height:52px;background:#2a3650}
@@ -851,6 +867,7 @@ body.fs-lock{overflow:hidden}
         </div>
         <div class="systemBtns" aria-label="Botones Select y Start">
           <button type="button" id="touchSpeed" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2">⏩ ×1</button>
+          <button type="button" id="touchFullscreen" class="fsTouch" aria-label="Pantalla completa">⛶ Pantalla completa</button>
           <button type="button" id="touchSelect" aria-label="Select: atajo a objetos">SELECT</button>
           <button type="button" id="touchStart" aria-label="Start: menú">START</button>
         </div>
@@ -964,7 +981,7 @@ body.fs-lock{overflow:hidden}
           <li><kbd>F</kbd> — <b>SELECT</b>: atajo a objetos</li>
           <li><b>Correr con las deportivas:</b> mantén <kbd>Z</kbd> mientras caminas. Un toque corto de <kbd>Z</kbd> confirma o habla; mantenido no habla ni abre nada, solo corre.</li>
           <li>En pantalla táctil: cruceta (puedes deslizar el pulgar para cambiar de dirección sin soltarla), <b>Z</b> mantenido para correr, <b>B</b> (cancelar/menú), <b>A</b> (confirmar), <b>SELECT</b> y <b>START</b>. En combate, los textos esperan a que pulses <b>A</b> (o toques la pantalla) para seguir.</li>
-          <li><b>Pantalla completa</b> (botón ⛶ junto a la pantalla): el juego ocupa todo el móvil, en vertical o apaisado, con los controles translúcidos encima; su opacidad se ajusta con el deslizador de la esquina. Los botones de cargar otro juego, la demo y la depuración están en <b>«Más opciones»</b>, debajo de la pantalla.</li>
+          <li><b>Pantalla completa</b> (botón ⛶ <b>«Pantalla completa»</b> entre los controles táctiles, junto a SELECT y START, y también arriba): el juego ocupa todo el móvil, en vertical o apaisado, con los controles translúcidos encima; su opacidad se ajusta con el deslizador de la esquina y se sale con el botón «✕ Salir» de esa misma esquina. Los botones de cargar otro juego, la demo y la depuración están en <b>«Más opciones»</b>, debajo de la pantalla.</li>
         </ul>
         <h3>Si es un juego de Pokémon Essentials</h3>
         <p>Al cargar verás primero las <b>pantallas de intro</b> y el <b>título</b> del propio juego, con su botón de <b>nueva partida</b>. Al pulsarlo entras al mapa inicial y se ejecuta su intro: diálogos con sus códigos de texto (<b>\n</b> es salto de línea, <b>\c[…]</b> color, <b>\PN</b> tu nombre…), la elección de personaje —el sprite sale de los datos del juego, de <b>PBS/metadata.txt</b> o de la metadata compilada en <b>Data/metadata.dat</b>, nunca inventado— y la entrada de nombre. En el registro queda anotado qué sprite se ha elegido y de qué archivo sale.</p>
@@ -1533,14 +1550,18 @@ function mapName(id){
   return String(name).replace(/\\PN\b/gi,actorName(G.party[0]||1))
     .replace(/\\[A-Za-z]+\[[^\]]*\]/g,"").replace(/\\[A-Za-z]/g,"");
 }
+function setHudText(id,value){
+  const el=$(id),text=String(value);
+  if(el.textContent!==text) el.textContent=text;
+}
 function updateHud(){
-  $("hudProject").textContent=G.projectName||"—";
-  $("hudMap").textContent=G.map?("#"+G.mapId+" "+mapName(G.mapId)):"—";
-  $("hudPos").textContent=G.player?(G.player.x+", "+G.player.y):"—";
-  $("hudGold").textContent=G.essentials&&G.ess?G.ess.money:G.gold;
+  setHudText("hudProject",G.projectName||"—");
+  setHudText("hudMap",G.map?("#"+G.mapId+" "+mapName(G.mapId)):"—");
+  setHudText("hudPos",G.player?(G.player.x+", "+G.player.y):"—");
+  setHudText("hudGold",G.essentials&&G.ess?G.ess.money:G.gold);
   let n=0; for(const v of G.inventory.values()) n+=v;
   if(G.essentials&&G.ess) for(const v of G.ess.bag.values()) n+=v;
-  $("hudItems").textContent=n;
+  setHudText("hudItems",n);
 }
 
 /* ---------------- Imágenes y audio del proyecto ---------------- */
@@ -4030,8 +4051,13 @@ let frameTime=0;
    hacía su búsqueda en caché con toLowerCase: cientos por frame). */
 let tileImgs=null;
 function resolveTileImgs(){
+  /* Cacheado entre fotogramas: solo se re-resuelve si cambia el
+     tileset o si aún faltaba algún gráfico por cargar. */
+  if(tileImgs&&tileImgs.tilesetRef===G.tileset&&tileImgs.complete)
+    return tileImgs;
   const names=G.tileset?asArr(iv(G.tileset,"autotile_names",[])):[];
   tileImgs={
+    tilesetRef:G.tileset,
     tileset:G.tileset?cachedImage("Graphics/Tilesets/"+iv(G.tileset,"tileset_name","")):null,
     autotiles:names.map(n=>n?cachedImage("Graphics/Autotiles/"+n):null),
     loaded:"",
@@ -4039,9 +4065,44 @@ function resolveTileImgs(){
   tileImgs.loaded=(G.tileset?iv(G.tileset,"tileset_name",""):"")+"|"+
     names.map((n,i)=>n&&tileImgs.autotiles[i]?"1":"0").join("")+
     "|"+(tileImgs.tileset?"1":"0");
+  tileImgs.complete=(!G.tileset||!iv(G.tileset,"tileset_name","")||
+      !!tileImgs.tileset)&&
+    names.every((n,i)=>!n||!!tileImgs.autotiles[i]);
   return tileImgs;
 }
-function drawTile(id,dx,dy,targetCtx){
+function autotileFrames(img){
+  if(!img||img._placeholder) return 1;
+  if(img.height===32) return Math.max(1,Math.floor(img.width/32));
+  return Math.max(1,Math.floor(img.width/96));
+}
+/* Atlas de autotile: las 48 variantes × fotogramas ya compuestas
+   en tiles de 32×32, para dibujar cada autotile con UN drawImage
+   en vez de cuatro subdibujos de 16×16 (la hierba de Ruta 1 son
+   cientos de autotiles: era el grueso de los ~270 drawImage por
+   fotograma caminando). Se construye una vez por gráfico. */
+function autotileAtlas(img){
+  if(img._atlas) return img._atlas;
+  const frames=autotileFrames(img);
+  const cv=document.createElement("canvas");
+  cv.width=48*32; cv.height=frames*32;
+  const c=cv.getContext("2d"); c.imageSmoothingEnabled=false;
+  if(img.height===32){
+    for(let f=0;f<frames;f++)
+      c.drawImage(img,f*32,0,32,32,0,f*32,32,32);
+  }else{
+    for(let f=0;f<frames;f++)for(let variant=0;variant<48;variant++){
+      const subs=AUTOTILES[Math.floor(variant/8)][variant%8];
+      for(let i=0;i<4;i++){
+        const pos=subs[i]-1;
+        c.drawImage(img,(pos%6)*16+f*96,Math.floor(pos/6)*16,16,16,
+          variant*32+(i%2)*16,f*32+Math.floor(i/2)*16,16,16);
+      }
+    }
+  }
+  img._atlas=cv;
+  return cv;
+}
+function drawTile(id,dx,dy,targetCtx,bucketOverride){
   const c=targetCtx||ctx;
   if(id<=0||!G.tileset) return;
   const imgs=tileImgs||resolveTileImgs();
@@ -4049,20 +4110,13 @@ function drawTile(id,dx,dy,targetCtx){
     const slot=Math.floor(id/48)-1; if(slot<0) return;
     const img=imgs.autotiles[slot];
     if(!img||img._placeholder) return; /* autotile ausente: no pintar damero */
-    const bucket=Math.floor(frameTime*40/15); /* Animated_Autotiles_Frames=15 a 40 fps, como Tilemap_XP */
-    if(img.height===32){ /* autotile de un solo tile / animado horizontal */
-      const frames=Math.max(1,Math.floor(img.width/32));
-      c.drawImage(img,(bucket%frames)*32,0,32,32,dx,dy,32,32); return;
-    }
-    const frames=Math.max(1,Math.floor(img.width/96));
-    const f=bucket%frames;
-    const variant=id%48;
-    const subs=AUTOTILES[Math.floor(variant/8)][variant%8];
-    for(let i=0;i<4;i++){
-      const pos=subs[i]-1;
-      const sx=(pos%6)*16+f*96, sy=Math.floor(pos/6)*16;
-      c.drawImage(img,sx,sy,16,16,dx+(i%2)*16,dy+Math.floor(i/2)*16,16,16);
-    }
+    /* Animated_Autotiles_Frames=15 a 40 fps, como Tilemap_XP */
+    const bucket=bucketOverride!=null?bucketOverride:
+      Math.floor(frameTime*40/15);
+    const frames=autotileFrames(img);
+    const variant=img.height===32?0:id%48;
+    c.drawImage(autotileAtlas(img),variant*32,(bucket%frames)*32,32,32,
+      dx,dy,32,32);
     return;
   }
   const img=imgs.tileset;
@@ -4070,36 +4124,108 @@ function drawTile(id,dx,dy,targetCtx){
   const n=id-384, sx=(n%8)*32, sy=Math.floor(n/8)*32;
   if(sy+32<=img.height) c.drawImage(img,sx,sy,32,32,dx,dy,32,32);
 }
-/* Capa estática del mapa (tiles sin prioridad) en un lienzo aparte:
-   solo se repinta al cambiar de zona visible, de frame de autotile
-   (4 fps) o al terminar de cargar un gráfico. Antes se redibujaban
-   ~500 tiles con drawImage en cada fotograma, y en mapas exteriores
-   como Fresno del Río eso ralentizaba mucho el móvil. */
-let tileLayer=null;
-function drawStaticTiles(data,priorities,x0,x1,y0,y1,camX,camY){
-  const bucket=Math.floor(frameTime*40/15); /* Animated_Autotiles_Frames=15 a 40 fps, como Tilemap_XP */
-  const key=[G.mapId,x0,y0,x1,y1,bucket,tileImgs.loaded].join("|");
-  if(!tileLayer||tileLayer.key!==key){
-    const w=(x1-x0+1)*32,h=(y1-y0+1)*32;
-    if(!tileLayer) tileLayer={canvas:document.createElement("canvas")};
-    const cv=tileLayer.canvas;
-    if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
-    const c=cv.getContext("2d");
-    c.imageSmoothingEnabled=false;
-    c.clearRect(0,0,w,h);
-    for(let z=0;z<3;z++)for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-      const id=tableGet(data,x,y,z); if(id<=0) continue;
-      const prio=priorities?tableGet(priorities,id,0,0):0;
-      if(prio===0) drawTile(id,(x-x0)*32,(y-y0)*32,c);
-    }
-    tileLayer.key=key;
+/* Mapa horneado en lienzos: el suelo (prioridad 0) en un lienzo
+   por fotograma de autotile animado y los tiles con prioridad en
+   tiras por fila de ordenación (y+prioridad), que se intercalan
+   con los personajes igual que antes tile a tile. Antes, caminando
+   por Ruta 1, cada fotograma eran ~270 drawImage (los tiles con
+   prioridad se redibujaban uno a uno y la capa de suelo se
+   repintaba entera al cruzar cada casilla y en cada fotograma de
+   autotile): en el móvil eso se notaba como falta de fluidez.
+   Ahora un fotograma caminando son ~30 drawImage y el horneado
+   solo se repite al cambiar de mapa o al llegar un gráfico que
+   faltaba. En mapas enormes se hornea la zona visible con margen
+   y se rehornea al salir de ella. */
+let mapBake=null;
+function bakeCanvas(w,h){
+  const cv=document.createElement("canvas");
+  cv.width=Math.max(1,w); cv.height=Math.max(1,h);
+  const c=cv.getContext("2d"); c.imageSmoothingEnabled=false;
+  return [cv,c];
+}
+function getMapBake(data,priorities,x0,x1,y0,y1){
+  const mapW=iv(G.map,"width",0),mapH=iv(G.map,"height",0);
+  const whole=mapW*mapH<=14000&&mapW*32<=4096&&mapH*32<=4096;
+  const rx0=whole?0:clamp(x0-10,0,Math.max(0,mapW-1));
+  const ry0=whole?0:clamp(y0-10,0,Math.max(0,mapH-1));
+  const rx1=whole?mapW-1:clamp(x1+10,0,mapW-1);
+  const ry1=whole?mapH-1:clamp(y1+10,0,mapH-1);
+  if(mapBake&&mapBake.dataRef===data&&mapBake.prioRef===priorities&&
+     mapBake.loaded===tileImgs.loaded&&
+     mapBake.rx0<=x0&&mapBake.ry0<=y0&&
+     mapBake.rx1>=x1&&mapBake.ry1>=y1)
+    return mapBake;
+  /* Autotiles animados usados en el suelo de la región: su ciclo
+     manda cuántas variantes de suelo se hornean. Si el ciclo es
+     largo (agua de 11 fotogramas) se excluyen del horneado y se
+     dibujan por fotograma solo los visibles. */
+  const gcd=(a,b)=>b?gcd(b,a%b):a;
+  let cycle=1; const animatedSlots=new Set();
+  const isAnimated=id=>{
+    if(id>=384) return false;
+    const slot=Math.floor(id/48)-1;
+    const img=slot>=0?tileImgs.autotiles[slot]:null;
+    return autotileFrames(img)>1;
+  };
+  for(let z=0;z<3;z++)for(let y=ry0;y<=ry1;y++)for(let x=rx0;x<=rx1;x++){
+    const id=tableGet(data,x,y,z); if(id<=0||id>=384) continue;
+    const prio=priorities?tableGet(priorities,id,0,0):0;
+    if(prio!==0||!isAnimated(id)) continue;
+    const slot=Math.floor(id/48)-1;
+    if(animatedSlots.has(slot)) continue;
+    animatedSlots.add(slot);
+    const frames=autotileFrames(tileImgs.autotiles[slot]);
+    cycle=cycle/gcd(cycle,frames)*frames;
   }
-  ctx.drawImage(tileLayer.canvas,Math.round(x0*32-camX),Math.round(y0*32-camY));
+  const regionPx=(rx1-rx0+1)*(ry1-ry0+1)*1024;
+  const bakeAnimated=cycle>1&&cycle<=12&&cycle*regionPx<=9000000;
+  const variants=bakeAnimated?cycle:1;
+  const grounds=[];
+  for(let v=0;v<variants;v++){
+    const [cv,c]=bakeCanvas((rx1-rx0+1)*32,(ry1-ry0+1)*32);
+    grounds.push({canvas:cv,ctx:c});
+  }
+  const stripTiles=new Map(); /* sortRow -> [{id,x,y}] */
+  const looseGround=[],looseUpper=[];
+  for(let z=0;z<3;z++)for(let y=ry0;y<=ry1;y++)for(let x=rx0;x<=rx1;x++){
+    const id=tableGet(data,x,y,z); if(id<=0) continue;
+    const prio=priorities?tableGet(priorities,id,0,0):0;
+    if(prio===0){
+      if(isAnimated(id)&&!bakeAnimated){ looseGround.push({id,x,y}); continue; }
+      for(let v=0;v<variants;v++)
+        drawTile(id,(x-rx0)*32,(y-ry0)*32,grounds[v].ctx,v);
+    }else if(isAnimated(id)){
+      looseUpper.push({id,x,y,prio});
+    }else{
+      const sortRow=y+prio;
+      if(!stripTiles.has(sortRow)) stripTiles.set(sortRow,[]);
+      stripTiles.get(sortRow).push({id,x,y});
+    }
+  }
+  const strips=[];
+  for(const [sortRow,tiles] of stripTiles){
+    let minY=Infinity,maxY=-Infinity;
+    for(const t of tiles){ if(t.y<minY)minY=t.y; if(t.y>maxY)maxY=t.y; }
+    const [cv,c]=bakeCanvas((rx1-rx0+1)*32,(maxY-minY+1)*32);
+    for(const t of tiles)
+      drawTile(t.id,(t.x-rx0)*32,(t.y-minY)*32,c,0);
+    strips.push({canvas:cv,minY,sortY:sortRow*32});
+  }
+  strips.sort((a,b)=>a.sortY-b.sortY);
+  mapBake={dataRef:data,prioRef:priorities,loaded:tileImgs.loaded,
+    rx0,ry0,rx1,ry1,grounds:grounds.map(g=>g.canvas),cycle:variants,
+    strips,looseGround,looseUpper};
+  return mapBake;
 }
 function drawCharacter(c,camX,camY){
   const dx=Math.round(c.px-camX), dy=Math.round(c.py-camY-(c.jumpOffset||0));
   if(c.tileId>0){ drawTile(c.tileId,dx,dy); return; }
-  const img=c.characterName?cachedImage("Graphics/Characters/"+c.characterName):null;
+  if(c._imgName!==c.characterName||!c._img||!c._img.width){
+    c._imgName=c.characterName;
+    c._img=c.characterName?
+      cachedImage("Graphics/Characters/"+c.characterName):null;
+  }
+  const img=c._img;
   ctx.save();
   ctx.globalAlpha=clamp((c.opacity==null?255:c.opacity)/255,0,1);
   if(c.blend===1) ctx.globalCompositeOperation="lighter";
@@ -4119,9 +4245,15 @@ function drawCharacter(c,camX,camY){
     const fw=Math.floor(img.width/cols), fh=Math.floor(img.height/rows);
     const row={2:0,4:1,6:2,8:3}[c.direction]||0;
     const col=clamp(charPattern(c),0,cols-1);
-    if(isBushTile(c.x,c.y)){
+    const bushKey=G.mapId+":"+c.x+","+c.y;
+    if(c._bushKey!==bushKey){
+      c._bushKey=bushKey;
+      c._bushCut=!isBushTile(c.x,c.y)?0:
+        terrainTagAt(c.x,c.y)===TERRAIN.TALLGRASS?16:10;
+    }
+    if(c._bushCut){
       /* Hierba alta: las piernas quedan tapadas por la hierba */
-      const cut=terrainTagAt(c.x,c.y)===TERRAIN.TALLGRASS?16:10;
+      const cut=c._bushCut;
       ctx.save();
       ctx.beginPath(); ctx.rect(dx-16,dy+32-fh,fw+32,fh-cut); ctx.clip();
       ctx.drawImage(img,col*fw,row*fh,fw,fh,dx+16-Math.floor(fw/2),dy+32-fh,fw,fh);
@@ -4213,6 +4345,34 @@ function drawMapAnimations(camX,camY){
   }
   G.mapAnimations=keep;
 }
+/* Tono día/noche por hora y «exterior» del mapa, cacheados: antes
+   se reconstruía la tabla de 24 tonos y se releía la metadata en
+   cada fotograma. */
+const DAY_TONES=[[-70,-70,11,68],[-70,-70,11,68],[-70,-70,11,68],
+  [-70,-70,11,68],[-70,-70,11,68],[-17,-51,-85,17],[-17,-51,-85,17],
+  [-17,-51,-85,17],[-17,-51,-85,17],[0,0,0,0],[0,0,0,0],[0,0,0,0],
+  [0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0],
+  [-30,-30,5,68],[-30,-30,5,68],[-35,-35,7,68],[-70,-70,11,68],
+  [-70,-70,11,68],[-70,-70,11,68]]
+  .map(t=>({red:t[0],green:t[1],blue:t[2],alpha:t[3]}));
+let dayToneCache={hour:-1,tone:null};
+function dayTone(){
+  const hour=new Date().getHours();
+  if(dayToneCache.hour!==hour)
+    dayToneCache={hour,tone:DAY_TONES[hour]};
+  return dayToneCache.tone;
+}
+let outdoorCache={mapId:null,value:false,snap:false};
+function mapMetaFlags(mapId){
+  if(outdoorCache.mapId!==mapId){
+    const meta=mapMetadata(mapId);
+    outdoorCache={mapId,
+      value:/true/i.test(String(meta.Outdoor||"")),
+      snap:/true/i.test(String(meta.SnapEdges||""))};
+  }
+  return outdoorCache;
+}
+function mapOutdoor(mapId){ return mapMetaFlags(mapId).value; }
 function render(){
   const VW=G.viewW, VH=G.viewH;
   ctx.fillStyle="#000"; ctx.fillRect(0,0,VW,VH);
@@ -4231,7 +4391,7 @@ function render(){
   /* SnapEdges (metadata): la cámara no enseña fuera del mapa.
      Sin él (interiores), Essentials centra al jugador aunque se vea
      el vacío negro alrededor de la habitación. */
-  const snap=/true/i.test(String(mapMetadata(G.mapId).SnapEdges||""));
+  const snap=mapMetaFlags(G.mapId).snap;
   if(snap||!G.essentials){
     camX=mw<=VW?(mw-VW)/2:clamp(camX,0,mw-VW);
     camY=mh<=VH?(mh-VH)/2:clamp(camY,0,mh-VH);
@@ -4261,21 +4421,38 @@ function render(){
   const priorities=G.tileset?iv(G.tileset,"priorities",null):null;
   const x0=Math.max(0,Math.floor(camX/32)), x1=Math.min(iv(G.map,"width",0)-1,Math.ceil((camX+VW)/32));
   const y0=Math.max(0,Math.floor(camY/32)), y1=Math.min(iv(G.map,"height",0)-1,Math.ceil((camY+VH)/32));
-  drawStaticTiles(data,priorities,x0,x1,y0,y1,camX,camY);
-  const upper=[];
-  for(let z=0;z<3;z++)for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    const id=tableGet(data,x,y,z); if(id<=0) continue;
-    const prio=priorities?tableGet(priorities,id,0,0):0;
-    if(prio>0) upper.push({id,x,y,prio});
-  }
+  const bake=getMapBake(data,priorities,x0,x1,y0,y1);
+  const bucket=Math.floor(frameTime*40/15);
+  ctx.drawImage(bake.grounds[bucket%bake.cycle],
+    Math.round(bake.rx0*32-camX),Math.round(bake.ry0*32-camY));
+  /* Autotiles animados excluidos del horneado (ciclo largo):
+     solo los visibles, ya con un drawImage por tile vía atlas. */
+  for(const t of bake.looseGround)
+    if(t.x>=x0&&t.x<=x1&&t.y>=y0&&t.y<=y1)
+      drawTile(t.id,Math.round(t.x*32-camX),Math.round(t.y*32-camY));
   const drawables=[];
-  for(const c of G.events) if(c.page&&(c.characterName||c.tileId))
-    drawables.push({sortY:c.py+(c.alwaysOnTop?100000:0),fn:()=>drawCharacter(c,camX,camY)});
+  for(const s of bake.strips){
+    if(s.minY>y1+6||s.sortY<(y0-2)*32) continue;
+    drawables.push({sortY:s.sortY,fn:()=>ctx.drawImage(s.canvas,
+      Math.round(bake.rx0*32-camX),Math.round(s.minY*32-camY))});
+  }
+  for(const u of bake.looseUpper)
+    if(u.x>=x0&&u.x<=x1&&u.y>=y0&&u.y<=y1)
+      drawables.push({sortY:u.y*32+u.prio*32,
+        fn:()=>drawTile(u.id,Math.round(u.x*32-camX),
+          Math.round(u.y*32-camY))});
+  /* Eventos fuera de pantalla: ni se encolan (antes se dibujaban
+     todos los del mapa en cada fotograma, visibles o no). */
+  for(const c of G.events){
+    if(!c.page||!(c.characterName||c.tileId)) continue;
+    if(c.px<camX-64||c.px>camX+VW+32||c.py<camY-96||c.py>camY+VH+32)
+      continue;
+    drawables.push({sortY:c.py+(c.alwaysOnTop?100000:0),
+      fn:()=>drawCharacter(c,camX,camY)});
+  }
   if(G.ess&&G.ess.follower.active&&G.ess.follower.visible&&G.ess.follower.characterName)
     drawables.push({sortY:G.ess.follower.py,fn:()=>drawCharacter(G.ess.follower,camX,camY)});
   if(!G.transparent) drawables.push({sortY:G.player.py,fn:()=>drawCharacter(G.player,camX,camY)});
-  for(const u of upper) drawables.push({sortY:u.y*32+u.prio*32,
-    fn:()=>drawTile(u.id,Math.round(u.x*32-camX),Math.round(u.y*32-camY))});
   drawables.sort((a,b)=>a.sortY-b.sortY);
   for(const d of drawables) d.fn();
   drawMapAnimations(camX,camY);
@@ -4309,7 +4486,8 @@ function render(){
       ctx.restore(); }
   }
   /* imágenes Show Picture */
-  const pics=[...G.pictures.entries()].sort((a,b)=>a[0]-b[0]);
+  const pics=G.pictures.size?
+    [...G.pictures.entries()].sort((a,b)=>a[0]-b[0]):[];
   for(const [,pic] of pics){
     if(pic._to){ /* interpolación de Move Picture */
       const k=clamp((vNow()-pic._t0)/pic._dur,0,1);
@@ -4355,15 +4533,9 @@ function render(){
     for(const key of ["red","green","blue","alpha"])
       tone[key]=(G.toneAnim.from[key]||0)+((G.toneAnim.to[key]||0)-(G.toneAnim.from[key]||0))*k;
     if(k>=1) G.toneAnim=null;
-  }else if(G.essentials&&/true/i.test(String(mapMetadata(G.mapId).Outdoor||""))&&
+  }else if(G.essentials&&mapOutdoor(G.mapId)&&
            !(tone&&(tone.red||tone.green||tone.blue))){
-    const tones=[[-70,-70,11,68],[-70,-70,11,68],[-70,-70,11,68],[-70,-70,11,68],
-      [-70,-70,11,68],[-17,-51,-85,17],[-17,-51,-85,17],[-17,-51,-85,17],
-      [-17,-51,-85,17],[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0],
-      [0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0],[-30,-30,5,68],[-30,-30,5,68],
-      [-35,-35,7,68],[-70,-70,11,68],[-70,-70,11,68],[-70,-70,11,68]];
-    const t=tones[new Date().getHours()];
-    tone={red:t[0],green:t[1],blue:t[2],alpha:t[3]};
+    tone=dayTone();
   }
   if(tone&&(tone.red||tone.green||tone.blue||tone.alpha)){
     /* Tono día/noche en UN solo relleno semitransparente. Antes eran
@@ -8164,7 +8336,9 @@ function checkTouchTriggers(mover){
   }
 }
 function onPlayerStepped(){
-  updateHud();
+  /* Sin updateHud por paso: reescribir las fichas bajo la pantalla
+     en cada casilla forzaba recálculo de layout caminando. El HUD
+     se refresca dos veces por segundo desde el bucle principal. */
   /* Al pisar tierra se deja de surfear y vuelve el sprite de andar
      y el Pokémon seguidor. */
   if(G.ess&&G.ess.surfing&&
@@ -9002,7 +9176,7 @@ function mainLoop(ts){
     autorunTimer+=dt;
     if(autorunTimer>0.3){ autorunTimer=0; if(!G.interpreter) checkAutorun(); }
     reportTimer+=dt;
-    if(reportTimer>2){ reportTimer=0; updateHud(); }
+    if(reportTimer>0.5){ reportTimer=0; updateHud(); }
   }
   /* Con la batalla abierta su capa opaca tapa el mapa: no dibujarlo */
   if(!G.battle) render();
@@ -9023,7 +9197,8 @@ function cloneForSave(v){
   if(v&&typeof v==="object"){
     const out={};
     for(const k of Object.keys(v)){
-      if(k==="moveResolve"||k==="page"||k==="event") continue;
+      if(k==="moveResolve"||k==="page"||k==="event"||k==="_img"||
+         k==="_imgName"||k==="_bushKey"||k==="_bushCut") continue;
       out[k]=cloneForSave(v[k]);
     }
     return out;
@@ -12445,6 +12620,74 @@ function openShop(stockInternals){
    4 capturado. Las dobles se resuelven con un activo por lado y
    cola de rivales, para no bloquear las escenas que las piden. */
 function battlerSpriteUrl(p,back){ return battlerSprite(p,back).url; }
+/* Rutas candidatas del sprite de un Pokémon (mismo orden que
+   battlerSprite), para precargarlo antes de que entre en campo.
+   Sin esto, con la descarga por demanda el primer rival (el Zubat
+   de la gitana) no se veía hasta que su gráfico llegaba por red,
+   y el relevo aparecía de golpe a mitad de mensaje. */
+function battlerSpritePaths(p,back){
+  if(!p) return [];
+  const sp=speciesData(p.internal||p.species);
+  const id=sp?sp.id:p.species;
+  const base=String(id).padStart(3,"0");
+  const suffixes=[];
+  if(p._mega&&p._mega.form) suffixes.push("_"+p._mega.form+(back?"b":""));
+  if(p.form) suffixes.push("_"+p.form+(back?"b":""));
+  if(p.shiny) suffixes.push(back?"sb":"s");
+  if(p.gender==="F") suffixes.push(back?"fb":"f");
+  suffixes.push(back?"b":"");
+  if(back) suffixes.push("");
+  const paths=suffixes.map(suf=>"Graphics/Battlers/"+base+suf);
+  paths.push("Graphics/Icons/icon"+base,"Graphics/Characters/"+base);
+  return paths;
+}
+async function preloadBattlerSprite(p,back){
+  for(const path of battlerSpritePaths(p,back)){
+    const entry=G.vfs?G.vfs.findByBasename(path,IMG_EXTS):null;
+    if(!entry) continue;
+    if(/Graphics\/Battlers\//i.test(path)&&!/battlers\//i.test(entry.path))
+      continue;
+    const img=await loadImage(path);
+    if(img&&img.decode){ try{ await img.decode(); }catch(e){} }
+    if(img&&img.src) return img;
+  }
+  return null;
+}
+/* Precarga de todo lo que la batalla va a enseñar: sprites de
+   ambos equipos enteros (relevos incluidos), fondo, bases, cajas
+   y paneles. Se espera con tope para no colgar la entrada si la
+   red va lenta; lo que falte llegará con el repintado de siempre. */
+function preloadBattleGraphics(enemyParty){
+  const jobs=[];
+  for(const p of enemyParty||[]) jobs.push(preloadBattlerSprite(p,false));
+  if(G.ess) for(const p of G.ess.party)
+    if(p&&!p.egg) jobs.push(preloadBattlerSprite(p,true));
+  const meta=mapMetadata(G.mapId);
+  const backName=meta.BattleBack?String(meta.BattleBack).trim():"field";
+  const cap=backName.charAt(0).toUpperCase()+backName.slice(1);
+  for(const path of [
+      "Graphics/Battlebacks/battlebg"+backName,
+      "Graphics/Battlebacks/battlebg"+backName.toLowerCase(),
+      "Graphics/Battlebacks/battlebgField",
+      "Graphics/Battlebacks/enemybase"+cap,
+      "Graphics/Battlebacks/playerbase"+cap,
+      "Graphics/Battlebacks/enemybaseFieldGrass",
+      "Graphics/Battlebacks/playerbaseFieldGrass",
+      "Graphics/Battlebacks/enemybaseField",
+      "Graphics/Battlebacks/playerbaseField",
+      "Graphics/Pictures/battleFoeBoxS","Graphics/Pictures/battlePlayerBoxS",
+      "Graphics/Pictures/battleFoeBoxD","Graphics/Pictures/battlePlayerBoxD",
+      "Graphics/Pictures/battleCommand","Graphics/Pictures/battleFight",
+      "Graphics/Pictures/battleMessage",
+      "Graphics/Pictures/battleCommandButtons",
+      "Graphics/Pictures/battleFightButtons",
+      "Graphics/Pictures/battleShadow"])
+    if(G.vfs&&G.vfs.findByBasename(path,IMG_EXTS))
+      jobs.push(loadImage(path));
+  return Promise.race([
+    Promise.all(jobs).catch(()=>{}),
+    new Promise(res=>setTimeout(res,3500))]);
+}
 /* Sprite con su tamaño natural: en el original se dibuja 1:1
    centrado en el punto del battler, así que un sprite de
    160×160 (Carpus) no se estira al hueco de uno de 192×192. */
@@ -13026,6 +13269,10 @@ async function battleTransition(){
     const ctx=cv.getContext("2d");
     ctx.clearRect(0,0,512,384);
     if(gameCv) ctx.drawImage(gameCv,0,0,512,384);
+    /* Esperar a los sprites (con el tope de la precarga) antes de
+       revelar el campo: si no, el rival entraba invisible y
+       aparecía de golpe cuando su gráfico llegaba por red. */
+    if(G.battle&&G.battle._preload) await G.battle._preload;
     /* La batalla ya está renderizada debajo de la foto. */
     renderBattle();
     if(!available.length){
@@ -13115,6 +13362,10 @@ function runBattle(cfg){
     };
     for(const p of [...G.ess.party,...cfg.enemyParty]) p._faintHandled=false;
     G.battle=B;
+    /* Sprites y gráficos de batalla en camino ya, en paralelo a
+       la transición de encuentro, para que al revelarse el campo
+       esté todo en pantalla (también los relevos). */
+    B._preload=preloadBattleGraphics(cfg.enemyParty);
     /* Precargar las hojas de animación de los movimientos de
        ambos equipos para que ningún turno espere a la red. */
     for(const [mons,side] of [[G.ess.party,"player"],
@@ -13138,6 +13389,7 @@ function runBattle(cfg){
       playAudio("bgm","BGM",bgmName,90,100);
     (async()=>{
       await battleTransition();
+      if(B._preload) await B._preload;
       setBattleAnim({kind:"enter",side:"both"});
       renderBattle();
       if(B.double){
@@ -13229,19 +13481,22 @@ function battlePrompt(){
     },900/speedMul);
   }
 }
-function battleSay(text,ms){
+function battleSay(text,ms,opts){
   const B=G.battle; if(!B) return Promise.resolve();
   /* Como en el original (pbDisplayPaused), el texto de batalla
      espera a que el jugador pulse A/B o toque la pantalla; antes
      avanzaba solo por temporizador y se perdían mensajes. Solo
      avanza solo con un ms explícito (esperas automáticas) o en
-     avance rápido ×2/×3, donde la espera es de lectura breve. */
+     avance rápido ×2/×3, donde la espera es de lectura breve.
+     Los mensajes de cambio de Pokémon (opts.waitA) esperan A
+     siempre, también en turbo: el relevo rival pasaba tan rápido
+     que no daba tiempo a enterarse de quién había entrado. */
   if(B._msgResolve){ const r=B._msgResolve; B._msgResolve=null; r(); }
   B.msg=text; B.view="msg";
   return new Promise(res=>{
     B._msgResolve=res; B._msgAt=performance.now();
     renderBattle();
-    if(ms!=null||speedMul>1){
+    if((ms!=null||speedMul>1)&&!(opts&&opts.waitA)){
       const ts=(G.ess&&G.ess.options&&G.ess.options.textSpeed)||14;
       const wait=ms!=null?ms:
         Math.max(280,Math.min(1400,text.length*17)*(ts/14));
@@ -13257,6 +13512,27 @@ function advanceBattleMsg(auto){
   if(!auto&&performance.now()-(B._msgAt||0)<280) return true;
   const r=B._msgResolve; B._msgResolve=null; r();
   return true;
+}
+/* Cambio de Pokémon legible: mensaje que espera A, retirada con
+   animación (el sprite se encoge hacia su entrenador) y entrada
+   del relevo con su animación y su mensaje esperando A. Antes el
+   sprite se sustituía de golpe entre dos mensajes y, si su
+   gráfico aún no había llegado, ni se veía quién entraba. */
+async function battleRecallMsg(side,msg){
+  if(msg) await battleSay(msg,null,{waitA:true});
+  setBattleAnim({kind:"recall",side});
+  renderBattle();
+  await sleep(480);
+}
+async function battleSendOutMsg(side,mon,msg){
+  await Promise.race([preloadBattlerSprite(mon,side==="player"),
+    new Promise(res=>setTimeout(res,2500))]);
+  if(G.battle) G.battle._animMon=mon;
+  setBattleAnim({kind:"enter",side});
+  renderBattle();
+  await sleep(420);
+  await battleSay(msg,null,{waitA:true});
+  playCry(mon);
 }
 function battleButtons(){
   const B=G.battle; if(!B||B.busy||B.view==="msg") return [];
@@ -13401,6 +13677,16 @@ function setBattleAnim(anim){
   const B=G.battle; if(!B) return;
   B.anim=Object.assign({id:(B._animId=(B._animId||0)+1),
     t0:Date.now()},anim);
+  /* Quién ya ha hecho su caída: su sprite queda invisible en los
+     repintados siguientes aunque la animación haya caducado. */
+  if(anim.kind==="faint"){
+    if(!B._faintShown) B._faintShown=new Set();
+    const mon=B.double?B._animMon:
+      anim.side==="enemy"?B.enemy:B.player;
+    if(mon) B._faintShown.add(mon);
+  }
+  if(anim.kind==="enter"&&B._faintShown&&B._animMon)
+    B._faintShown.delete(B._animMon);
 }
 function battleAnimClass(side){
   const B=G.battle,a=B&&B.anim; if(!a) return "";
@@ -13420,11 +13706,16 @@ function battleAnimClass(side){
     case "faint": return " faint";
     case "heal": return " healGlow";
     case "ball": return " ballGone";
+    case "recall": return P?" recallP":" recallE";
     default: return "";
   }
 }
 function battleFxHtml(){
   const B=G.battle,a=B&&B.anim; if(!a) return "";
+  /* Solo mientras dura: si no, cada repintado recreaba las
+     partículas y la explosión del golpe se repetía en cada
+     mensaje posterior. */
+  if(a.t0&&Date.now()-a.t0>900) return "";
   const col=TYPE_COLORS[a.type]||"#ffffff";
   const pos=side=>side==="enemy"?"left:72%;top:27%":"left:26%;top:52%";
   let html="";
@@ -14007,7 +14298,7 @@ function renderBattle(){
       const anim=(B._animMon===p)?battleAnimClass(side):"";
       return panel(p,side,cls)+
         (side==="enemy"?battleShadowHtml(p,cls):"")+
-        (spr.url?"<img class='battleMon "+cls+anim+
+        (spr.url?"<img class='battleMon "+cls+anim+(B._faintShown&&B._faintShown.has(p)?" fainted":"")+
         "' data-side='"+side+"' data-slot='"+i+
         "' style=\""+battleMonStyle(p,side,i,spr)+"\""+
         " alt='"+esc(pokemonName(p))+"' src='"+spr.url+"'>":"");
@@ -14023,8 +14314,8 @@ function renderBattle(){
     basesHtml+battleWeatherHtml()+
     panel(B.enemy,"enemy")+
     battleShadowHtml(B.enemy,"enemy")+
-    (eSpr.url?"<img class='battleMon enemy"+battleAnimClass("enemy")+"' data-side='enemy' data-slot='0' style=\""+battleMonStyle(B.enemy,"enemy",0,eSpr)+"\" alt='"+esc(pokemonName(B.enemy))+"' src='"+eSpr.url+"'>":"")+
-    (pSpr.url?"<img class='battleMon player"+battleAnimClass("player")+"' data-side='player' data-slot='0' style=\""+battleMonStyle(B.player,"player",0,pSpr)+"\" alt='"+esc(pokemonName(B.player))+"' src='"+pSpr.url+"'>":"")+
+    (eSpr.url?"<img class='battleMon enemy"+battleAnimClass("enemy")+(B._faintShown&&B._faintShown.has(B.enemy)?" fainted":"")+"' data-side='enemy' data-slot='0' style=\""+battleMonStyle(B.enemy,"enemy",0,eSpr)+"\" alt='"+esc(pokemonName(B.enemy))+"' src='"+eSpr.url+"'>":"")+
+    (pSpr.url?"<img class='battleMon player"+battleAnimClass("player")+(B._faintShown&&B._faintShown.has(B.player)?" fainted":"")+"' data-side='player' data-slot='0' style=\""+battleMonStyle(B.player,"player",0,pSpr)+"\" alt='"+esc(pokemonName(B.player))+"' src='"+pSpr.url+"'>":"")+
     battleFxHtml()+
     panel(B.player,"player")+
     "<canvas class='battleAnimCanvas front'></canvas>";
@@ -14078,7 +14369,7 @@ function renderBattle(){
       (b.disabled?" disabled":"")+">"+esc(b.label)+
       (b.sub?"<small>"+esc(b.sub)+"</small>":"")+"</button>";
   };
-  el.innerHTML=
+  const html=
     "<div class='battleBg'"+(bg?" style=\"background-image:url('"+bg+"')\"":"")+">"+
     fieldHtml+
     "</div>"+
@@ -14093,6 +14384,43 @@ function renderBattle(){
     (btns.length?"<div class='battleBtns'>"+
       btns.map(btnHtml).join("")+"</div>":"")+
     "</div>";
+  if(html===B._lastHtml&&el.classList.contains("show")) return;
+  B._lastHtml=html;
+  /* Nodos del campo que sobreviven al repintado: recrear los
+     <img> en cada mensaje reiniciaba sus animaciones CSS, los
+     hacía parpadear al re-decodificar y borraba los lienzos de
+     animación a mitad de movimiento («los sprites bailaban y
+     aparecían/desaparecían»). Se trasplantan los que siguen
+     representando lo mismo; si cambia el gráfico (relevo), entra
+     el nodo nuevo con su animación de entrada. */
+  const keep=new Map();
+  el.querySelectorAll(".battleMon,.battleBase,.battleShadow,"+
+    ".battleWeather,.battleAnimCanvas").forEach(node=>{
+      const key=node.classList.contains("battleMon")?
+        "mon:"+node.dataset.side+":"+node.dataset.slot+":"+node.src:
+        node.className+":"+(node.src||"");
+      if(!keep.has(key)) keep.set(key,node);
+    });
+  el.innerHTML=html;
+  el.querySelectorAll(".battleMon,.battleBase,.battleShadow,"+
+    ".battleWeather,.battleAnimCanvas").forEach(node=>{
+      const key=node.classList.contains("battleMon")?
+        "mon:"+node.dataset.side+":"+node.dataset.slot+":"+node.src:
+        node.className+":"+(node.src||"");
+      const old=keep.get(key);
+      if(!old||old===node) return;
+      keep.delete(key);
+      if(node.classList.contains("battleMon")){
+        /* Actualizar clase y posición sin tocar el estilo que la
+           animación original esté aplicando (transform/opacity). */
+        if(old.className!==node.className) old.className=node.className;
+        for(const prop of ["left","top","width","height"])
+          if(old.style[prop]!==node.style[prop])
+            old.style[prop]=node.style[prop];
+        old.alt=node.alt;
+      }
+      node.replaceWith(old);
+    });
   el.classList.add("show");
   /* La barra de PS baja animada desde el valor anterior. */
   requestAnimationFrame(()=>{
@@ -17846,11 +18174,9 @@ async function checkBattleFaints(){
       B.enemy=B.enemyParty[B.enemyIndex];
       B.stages.enemy=freshStages(); B.volatile.enemy={};
       registerSeenPokemon(B.enemy);
-      setBattleAnim({kind:"enter",side:"enemy"});
-      renderBattle();
-      await battleSay((B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
+      await battleSendOutMsg("enemy",B.enemy,
+        (B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
         pokemonName(B.enemy)+"!");
-      playCry(B.enemy);
       await battleSwitchIn("enemy");
       /* Si también cayó el del jugador (juicio de Arena, Destino),
          se sigue a su relevo en vez de continuar con él caído. */
@@ -18179,10 +18505,7 @@ async function doubleForceSwitch(i){
   B.participants.add(i);
   B.slotState.set(p,{stages:freshStages(),volatile:{}});
   bindPair(p,doubleAlive("enemy")[0]||B.enemy,"player");
-  setBattleAnim({kind:"enter",side:"player"});
-  renderBattle();
-  await battleSay("¡Adelante, "+pokemonName(p)+"!");
-  playCry(p);
+  await battleSendOutMsg("player",p,"¡Adelante, "+pokemonName(p)+"!");
   await battleSwitchIn("player");
   const next=B._forceQueue&&B._forceQueue.shift();
   if(next!=null){ B._forceSlot=next; B.busy=false; B.view="forceSwitch";
@@ -18230,11 +18553,9 @@ async function doubleCheckFaints(){
         B.slotState.set(next,{stages:freshStages(),volatile:{}});
         registerSeenPokemon(next);
         bindPair(next,doubleAlive("player")[0]||next,"enemy");
-        setBattleAnim({kind:"enter",side:"enemy"});
-        renderBattle();
-        await battleSay((B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
+        await battleSendOutMsg("enemy",next,
+          (B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
           pokemonName(next)+"!");
-        playCry(next);
         await battleSwitchIn("enemy");
       }else B.slots.enemy[i]=null;
     }
@@ -18314,11 +18635,9 @@ async function doubleProcessItemSwitches(){
     B.slotState.set(next,{stages:freshStages(),volatile:{}});
     registerSeenPokemon(next);
     bindPair(next,doubleAlive("player")[0]||next,"enemy");
-    setBattleAnim({kind:"enter",side:"enemy"});
-    renderBattle();
-    await battleSay((B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
+    await battleSendOutMsg("enemy",next,
+      (B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
       pokemonName(next)+"!");
-    playCry(next);
     await battleSwitchIn("enemy");
     if(!G.battle) return "ended";
   }
@@ -18432,16 +18751,15 @@ async function doubleTurn(skipPlayerActions){
       if(abilityOf(a.mon)==="REGENERATOR")
         a.mon.hp=Math.min(a.mon.maxHp,a.mon.hp+Math.floor(a.mon.maxHp/3));
       if(abilityOf(a.mon)==="NATURALCURE") a.mon.status=null;
-      await battleSay("¡Vuelve, "+pokemonName(a.mon)+"!");
+      await battleRecallMsg("player",
+        "¡Vuelve, "+pokemonName(a.mon)+"!");
       restoreFormOnSwitchOut(a.mon);
       B.slots.player[a.slot]=incoming; incoming._faintHandled=false;
       B.participants.add(a.partyIndex);
       B.slotState.set(incoming,{stages:freshStages(),volatile:{}});
       bindPair(incoming,doubleAlive("enemy")[0]||incoming,"player");
-      setBattleAnim({kind:"enter",side:"player"});
-      renderBattle();
-      await battleSay("¡Adelante, "+pokemonName(incoming)+"!");
-      playCry(incoming);
+      await battleSendOutMsg("player",incoming,
+        "¡Adelante, "+pokemonName(incoming)+"!");
       await battleSwitchIn("player");
       continue;
     }
@@ -18653,18 +18971,15 @@ async function battleTurn(playerAction){
       const switchIdx=aiTrainerSwitch();
       if(switchIdx>=0){
         B._aiSwitchTurn=B.turn;
-        restoreFormOnSwitchOut(B.enemy);
-        await battleSay(B.trainerLabel+" retiró a "+
+        await battleRecallMsg("enemy",B.trainerLabel+" retiró a "+
           pokemonName(B.enemy)+".");
+        restoreFormOnSwitchOut(B.enemy);
         B.enemyIndex=switchIdx;
         B.enemy=B.enemyParty[switchIdx];
         B.stages.enemy=freshStages(); B.volatile.enemy={};
         if(G.ess) registerSeenPokemon(B.enemy);
-        setBattleAnim({kind:"enter",side:"enemy"});
-        renderBattle();
-        await battleSay(B.trainerLabel+" envió a "+
-          pokemonName(B.enemy)+"!");
-        playCry(B.enemy);
+        await battleSendOutMsg("enemy",B.enemy,
+          B.trainerLabel+" envió a "+pokemonName(B.enemy)+"!");
         await battleSwitchIn("enemy");
         return;
       }
@@ -18698,16 +19013,15 @@ async function battleTurn(playerAction){
     B.volatile.enemy.forceSwitch=false;
     B.volatile.enemy.switchOut=false;
     if(others.length){
+      await battleRecallMsg("enemy",null);
       restoreFormOnSwitchOut(B.enemy);
       B.enemyIndex=others[Math.floor(Math.random()*others.length)];
       B.enemy=B.enemyParty[B.enemyIndex];
       B.stages.enemy=freshStages(); B.volatile.enemy={};
       if(G.ess) registerSeenPokemon(B.enemy);
-      setBattleAnim({kind:"enter",side:"enemy"});
-      renderBattle();
-      await battleSay((B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
+      await battleSendOutMsg("enemy",B.enemy,
+        (B.kind==="trainer"?B.trainerLabel+" envió a ":"")+
         pokemonName(B.enemy)+"!");
-      playCry(B.enemy);
       await battleSwitchIn("enemy");
     }
   }else{
@@ -18789,15 +19103,14 @@ async function battleSwitch(i){
       B.player.hp=Math.min(B.player.maxHp,
         B.player.hp+Math.floor(B.player.maxHp/3));
     if(abilityOf(B.player)==="NATURALCURE") B.player.status=null;
-    await battleSay("¡Vuelve, "+pokemonName(B.player)+"!");
+    await battleRecallMsg("player",
+      "¡Vuelve, "+pokemonName(B.player)+"!");
     restoreFormOnSwitchOut(B.player);
     B.player=G.ess.party[i];
     B.participants.add(i);
     B.stages.player=freshStages(); B.volatile.player={};
-    setBattleAnim({kind:"enter",side:"player"});
-    renderBattle();
-    await battleSay("¡Adelante, "+pokemonName(B.player)+"!");
-    playCry(B.player);
+    await battleSendOutMsg("player",B.player,
+      "¡Adelante, "+pokemonName(B.player)+"!");
     await battleSwitchIn("player");
   }});
 }
@@ -18807,10 +19120,8 @@ async function battleForceSwitch(i){
   B.player=G.ess.party[i];
   B.participants.add(i);
   B.stages.player=freshStages(); B.volatile.player={};
-  setBattleAnim({kind:"enter",side:"player"});
-  renderBattle();
-  await battleSay("¡Adelante, "+pokemonName(B.player)+"!");
-  playCry(B.player);
+  await battleSendOutMsg("player",B.player,
+    "¡Adelante, "+pokemonName(B.player)+"!");
   await battleSwitchIn("player");
   if(B.afterSwitch){ const f=B.afterSwitch; B.afterSwitch=null;
     await f(); if(!G.battle) return;
@@ -19476,8 +19787,13 @@ function isFullscreen(){
 function syncFullscreenUi(){
   const on=isFullscreen();
   document.body.classList.toggle("fs-lock",on);
-  $("btnFullscreen").setAttribute("aria-label",on?"Salir de pantalla completa":"Pantalla completa");
-  $("btnFullscreen").title=on?"Salir de pantalla completa":"Pantalla completa";
+  const label=on?"Salir de pantalla completa":"Pantalla completa";
+  $("btnFullscreen").setAttribute("aria-label",label);
+  $("btnFullscreen").title=label;
+  const touch=$("touchFullscreen");
+  if(touch){ touch.setAttribute("aria-label",label);
+    touch.title=label;
+    touch.textContent=on?"⛶ Salir":"⛶ Pantalla completa"; }
 }
 async function toggleFullscreen(){
   if(isFullscreen()){
@@ -19498,6 +19814,7 @@ async function toggleFullscreen(){
   syncFullscreenUi();
 }
 $("btnFullscreen").addEventListener("click",toggleFullscreen);
+$("touchFullscreen").addEventListener("click",toggleFullscreen);
 $("btnExitFs").addEventListener("click",toggleFullscreen);
 document.addEventListener("fullscreenchange",syncFullscreenUi);
 document.addEventListener("keydown",e=>{
@@ -20153,7 +20470,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
