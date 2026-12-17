@@ -2317,8 +2317,12 @@ async function loadPbs(vfs){
     const mv=String(f.Moves||"").split(",").map(x=>x.trim()).filter(Boolean);
     for(let i=0;i+1<mv.length;i+=2) learn.push({level:+mv[i]||1,move:mv[i+1]});
     const evos=[];
-    const ev=String(f.Evolutions||"").split(",").map(x=>x.trim()).filter(Boolean);
-    for(let i=0;i+2<ev.length;i+=3) evos.push({species:ev[i],method:ev[i+1],param:ev[i+2]});
+    /* Sin filter(Boolean): el parámetro puede ir vacío
+       (TOGETIC,Happiness,) y filtrarlo rompía los tríos y
+       borraba las evoluciones por amistad/intercambio. */
+    const ev=String(f.Evolutions||"").split(",").map(x=>x.trim());
+    for(let i=0;i+1<ev.length;i+=3)
+      if(ev[i]&&ev[i+1]) evos.push({species:ev[i],method:ev[i+1],param:ev[i+2]||""});
     const sp={id:+sec.id||pbs.species.size+1,internal,name:f.Name||internal,
       type1:f.Type1||"NORMAL",type2:f.Type2||"",baseStats:nums(f.BaseStats),
       genderRate:f.GenderRate||"",growthRate:f.GrowthRate||"Medium",
@@ -3228,6 +3232,10 @@ function evalScriptSwitchExpr(expr,eventId){
   else if(/cooledDown/.test(s)) result=true;
   else if(/pbInSafari\?/.test(s)) result=!!(G.ess&&G.ess.safari);
   else if(/pbInChallenge\?/.test(s)) result=!!(G.ess&&G.ess.challenge);
+  else if(/pbBugContestUndecided\?/.test(s))
+    result=!!(G.ess&&G.ess.bugContest&&!G.ess.bugContest.decided);
+  else if(/pbBugContestDecided\?/.test(s))
+    result=!!(G.ess&&G.ess.bugContest&&G.ess.bugContest.decided);
   else if(/pbBugContest/.test(s)) result=!!(G.ess&&G.ess.bugContest);
   else if(/pbNextMysteryGiftID/.test(s)) result=false;
   else if(m=s.match(/\$game_switches\[(\d+)\]/)) result=!!G.switches[+m[1]];
@@ -5026,12 +5034,16 @@ function parseTrainerBattleCall(src){
   const type=argSymbol(call.args[0]);
   const nameArg=rubyString(call.args[1],0);
   const name=nameArg?nameArg.value:String(argSymbol(call.args[1]));
-  let partyId=0,canLose=false;
-  for(const a of call.args.slice(2)){
-    if(/^\d+$/.test(a)) partyId=+a;
-    if(a==="true") canLose=true;
-  }
-  return {type:String(type).toUpperCase(),name,partyId,canLose};
+  /* Firma Essentials: pbTrainerBattle(tipo,"NOMBRE",despedida,
+     doble=false,idEquipo=0,puedePerder=false,variable=nil).
+     Antes cualquier "true" se leía como puedePerder y cualquier
+     número como idEquipo: las 42 batallas dobles del juego
+     (parejas, dúos Fracking…) se jugaban individuales. */
+  const a=call.args;
+  const isDouble=a[3]==="true";
+  const partyId=a[4]&&/^\d+$/.test(a[4])?+a[4]:0;
+  const canLose=a[5]==="true";
+  return {type:String(type).toUpperCase(),name,partyId,canLose,double:isDouble};
 }
 function findDoubleTrainerPartner(currentEventId){
   if(!G.player||ableParty().length<=1) return null;
@@ -5061,7 +5073,8 @@ async function doTrainerBattle(src,eventId){
   const parsed=parseTrainerBattleCall(src);
   if(!parsed) return false;
   let doubleParty=null,partner=null;
-  partner=findDoubleTrainerPartner(eventId);
+  /* Compañero por visión solo si la propia llamada no es ya doble. */
+  if(!parsed.double) partner=findDoubleTrainerPartner(eventId);
   if(partner){
     const key=partner.parsed.type+"|"+partner.parsed.name.toUpperCase()+"|"+partner.parsed.partyId;
     const trainer=G.pbs&&G.pbs.trainers.get(key);
@@ -5070,7 +5083,7 @@ async function doTrainerBattle(src,eventId){
        shiny:tp.shiny,nature:tp.nature,iv:tp.iv})).filter(Boolean);
   }
   const decision=await startTrainerBattle(parsed.type,parsed.name,parsed.partyId,
-    {doubleParty});
+    {doubleParty,double:parsed.double,canLose:parsed.canLose});
   if(decision===1&&partner){
     G.selfSwitches.set(G.mapId+":"+partner.event.eventId+":A",true);
     refreshEventPages();
@@ -5340,7 +5353,7 @@ function evalScriptCondition(src,eventId){
   if(/pbBoxesFull\?/.test(s))
     return !!(G.ess&&G.ess.pcBoxes.length&&
       G.ess.pcBoxes.every(box=>box.every(slot=>slot)));
-  if(/PBDayNight\.|pbIsWeekday|cooledDown|pbInSafari|pbInChallenge|pbBugContest|pbNextMysteryGiftID/.test(s))
+  if(/PBDayNight\.|pbIsWeekday|cooledDown|pbInSafari|pbInChallenge|pbBugContest(?!State\.place)|pbNextMysteryGiftID/.test(s))
     return evalScriptSwitchExpr(s,eventId);
   if(/pbTrainerCheck\s*\(/.test(s))
     return !!G.selfSwitches.get(G.mapId+":"+eventId+":A");
@@ -5378,6 +5391,9 @@ function evalScriptCondition(src,eventId){
   if(/pbBugContestState\.pbContestHeld\?|pbContestHeld\?/.test(s)) return true;
   if(/pbInBugContest\?|pbBugContestState\.pbInContest\?/.test(s))
     return !!(G.ess&&G.ess.bugContest);
+  if(m=s.match(/pbBugContestState\.place\s*(==|>=|<=|>|<|!=)\s*(-?\d+)/))
+    return compareValues(G.ess&&G.ess.bugContest&&G.ess.bugContest.place!=null
+      ?G.ess.bugContest.place:3,m[1],+m[2]);
   if(/pbInChallenge\?/.test(s)) return !!(G.ess&&G.ess.challenge);
   if(m=s.match(/pbBattleChallenge\.decision\s*(==|>=|<=|>|<|!=)\s*(-?\d+)/))
     return compareValues(G.ess&&G.ess.challenge?G.ess.challenge.decision||0:0,
@@ -6787,6 +6803,18 @@ async function runScriptCommand(src,interp,eventId){
   }
   if(/Scene_Credits/.test(s)){
     await showMessage("Créditos\n"+G.projectName+"\nGracias por jugar.");
+    if(G.ess) G.ess.creditsPlayed=true;
+    /* Anti-softlock: si los créditos salen de una página autorun
+       condicionada a un switch y el evento no lo apaga (Fresno:
+       switch 84 «DerrotaFracking»), cada entrada al mapa repetía
+       créditos y devolvía al jugador a su habitación, sin poder
+       salir de casa. Al apagarlo, la escena se ve una vez. */
+    const cev=(G.events||[]).find(c=>c.eventId===evId);
+    const ccond=cev&&cev.page?cev.page["@condition"]:null;
+    if(ccond&&ccond["@switch1_valid"]){
+      G.switches[ccond["@switch1_id"]]=false;
+      refreshEventPages();
+    }
     handled=true;
   }
   if(m=s.match(/(?:Kernel\.)?pbPokemonMart\s*\(/)){
@@ -6849,13 +6877,30 @@ async function runScriptCommand(src,interp,eventId){
     handled=true;
   }
   if(m=s.match(/(?:Kernel\.)?pbPhoneRegisterBattle\s*\(/)){
-    const parsed=parseTrainerBattleCall(s.replace("pbPhoneRegisterBattle","pbTrainerBattle"));
-    if(parsed&&G.ess) G.ess.phone.push({type:parsed.type,name:parsed.name,
-      partyId:parsed.partyId,battles:0});
+    /* Firma real: pbPhoneRegisterBattle(_I("mensaje"),get_character(0),
+       PBTrainers::TIPO,"NOMBRE",idEquipo). Antes se parseaba como
+       pbTrainerBattle y el contacto quedaba con tipo/nombre basura,
+       así que pbPhoneBattleCount nunca lo encontraba. */
+    const call=callArgs(s,/(?:Kernel\.)?pbPhoneRegisterBattle\s*\(/);
+    const args=call?call.args:[];
+    const ti=args.findIndex(x=>/^(?:PBTrainers::|:)[A-Za-z_]/.test(x));
+    if(ti>=0&&G.ess){
+      const type=String(argSymbol(args[ti])).toUpperCase();
+      const nameArg=rubyString(args[ti+1]||"",0);
+      const name=nameArg?nameArg.value:String(argSymbol(args[ti+1]||""));
+      const partyId=args[ti+2]&&/^\d+$/.test(args[ti+2])?+args[ti+2]:0;
+      if(!G.ess.phone.some(x=>x.type===type&&
+          String(x.name).toUpperCase()===name.toUpperCase()))
+        G.ess.phone.push({type,name,partyId,battles:0});
+    }
     handled=true;
   }
-  if(/(?:Kernel\.)?pbPhoneIncrement\b/.test(s)){
-    if(G.ess) for(const ph of G.ess.phone) ph.battles++;
+  if(m=s.match(/(?:Kernel\.)?pbPhoneIncrement\s*\(\s*(?:PBTrainers::|:)?(\w+)\s*,\s*"([^"]*)"/)){
+    if(G.ess){
+      const ph=G.ess.phone.find(x=>x.type===m[1].toUpperCase()&&
+        String(x.name).toUpperCase()===m[2].toUpperCase());
+      if(ph) ph.battles++;
+    }
     handled=true;
   }
   /* ---- Campo: cuevas, bayas, rocas, arbustos, cabezazos ---- */
@@ -7260,40 +7305,66 @@ async function runScriptCommand(src,interp,eventId){
       G.ess.phone.push({type:"NPC",name:m[1],partyId:0,battles:0});
     handled=true;
   }
-  if(/pbBugContestState\.pbSet(Reception|ContestMap|JudgingPoint|Pokemon)\b/.test(s)){
+  if(m=s.match(/pbBugContestState\.pbSetJudgingPoint\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/)){
+    if(G.ess){ G.ess.bugContest=G.ess.bugContest||{balls:20,caught:null};
+      G.ess.bugContest.judging=[+m[1],+m[2],+m[3]]; }
+    handled=true;
+  }
+  if(/pbBugContestState\.pbSet(Reception|ContestMap|Pokemon)\b/.test(s)){
     handled=true;
   }
   if(m=s.match(/pbBugContestState\.pbStart\s*\(\s*(\d+)?\s*\)/)){
     /* Concurso Cazabichos simplificado: 20 Pasiega Balls en la
-       mochila y el último bicho capturado se presenta al jurado. */
+       mochila y el último bicho capturado se presenta al jurado.
+       Se conserva el punto de calificación fijado antes. */
     if(G.ess){
-      G.ess.bugContest={balls:m[1]?+m[1]:20,caught:null};
+      const prev=G.ess.bugContest||{};
+      G.ess.bugContest={balls:m[1]?+m[1]:20,caught:null,decided:false,
+        place:null,judging:prev.judging||null};
       bagAdd("SPORTBALL",G.ess.bugContest.balls);
     }
     handled=true;
   }
-  if(m=s.match(/pbBugContestState\.pbStartJudging\b/)){
-    const caught=G.ess&&G.ess.bugContest?G.ess.bugContest.caught:null;
-    if(caught){
-      const score=caught.level*10+((speciesData(caught.internal)||{}).rareness||0);
-      await showMessage("El jurado examina tu "+pokemonName(caught)+
-        " (Nv."+caught.level+").\nPuntuación: "+score+" puntos.");
-      /* Clasificación para pbGetPlaceInfo: el evento anuncia los
-         tres puestos con \v[1]=nombre, \v[2]=especie, \v[3]=puntos. */
-      const place=score>=500?0:score>=350?1:2;
+  /* «pbStartJudg» truncado aparece tal cual en un evento de
+     Pokémon Cantabria (Entrada del Parque): sin aceptarlo, el
+     automático de «¿quieres terminar?» se repetía sin fin. */
+  if(m=s.match(/pbBugContestState\.pbStartJudg/)){
+    const bc=G.ess?G.ess.bugContest:null;
+    const caught=bc?bc.caught:null;
+    if(bc&&!bc.decided){
+      const score=caught?caught.level*10+
+        ((speciesData(caught.internal)||{}).rareness||0):0;
+      /* Clasificación para pbGetPlaceInfo: el evento del pabellón
+         anuncia los tres puestos con \v[1]=nombre, \v[2]=especie,
+         \v[3]=puntos y entrega el premio según .place. Aquí solo
+         se decide (interruptor Decided) y se va al pabellón; el
+         concurso se cierra en pbEnd, no antes. */
+      const place=!caught?3:score>=500?0:score>=350?1:2;
       const rival=()=>({name:"otro participante",
-        species:pokemonName(caught),
+        species:caught?pokemonName(caught):"—",
         score:Math.max(10,score+(Math.random()<0.5?-1:1)*
           (30+Math.floor(Math.random()*120)))});
       const results=[rival(),rival(),rival()];
-      results[place]={name:G.playerName||"tú",
+      if(place<3) results[place]={name:G.playerName||"tú",
         species:pokemonName(caught),score};
       results.sort((a,b)=>b.score-a.score);
       G.ess.bugContestResults=results;
-      const prize=score>=500?"SUNSTONE":score>=350?"EVERSTONE":"SITRUSBERRY";
-      if(itemData(prize)) await receiveItem(prize,1);
+      bc.place=place;
+      bc.decided=true;
+      refreshEventPages();
+      if(bc.judging&&G.mapId!==bc.judging[0])
+        await transferTo(bc.judging[0],bc.judging[1],bc.judging[2],8);
+    }
+    handled=true;
+  }
+  if(/pbBugContestState\.pbEnd\b/.test(s)){
+    if(G.ess&&G.ess.bugContest){
+      const left=bagQuantity("SPORTBALL");
+      if(left>0) bagRemove("SPORTBALL",left);
       G.ess.bugContest=null;
-    }else await showMessage("No capturaste ningún Pokémon en el concurso.");
+      G.ess.bugContestResults=null;
+      refreshEventPages();
+    }
     handled=true;
   }
   if(m=s.match(/pbTilePuzzle\s*\(\s*\d+\s*,\s*"([^"]+)"/)){
@@ -7886,6 +7957,15 @@ function onPlayerStepped(){
      (POISONINFIELD del juego): 1 PS cada 4 pasos, sin debilitar. */
   if(G.ess){
     daycareStep();
+    /* Felicidad al caminar (Essentials): +1 a todo el equipo
+       cada 128 pasos. Sin esto, una evolución por amistad
+       (Togepi) solo avanzaba subiendo de nivel. */
+    G._happySteps=(G._happySteps||0)+1;
+    if(G._happySteps>=128){
+      G._happySteps=0;
+      for(const p of G.ess.party)
+        if(!p.egg) p.happiness=Math.min(255,(p.happiness||0)+1);
+    }
     if(G.ess.berryPlants) for(const plant of G.ess.berryPlants.values())
       if(plant.steps>0) plant.steps--;
     G._poisonSteps=(G._poisonSteps||0)+1;
@@ -10756,7 +10836,9 @@ function useItemOnPokemon(internal,p){
   /* Piedras evolutivas y similares */
   const sp=speciesData(p.internal);
   if(sp) for(const ev of sp.evolutions){
-    if(/^Item/.test(ev.method)&&ev.param===internal){
+    if(/^Item/.test(ev.method)&&ev.param===internal&&
+       (ev.method!=="ItemMale"||p.gender==="M")&&
+       (ev.method!=="ItemFemale"||p.gender==="F")){
       p._oldMaxHp=p.maxHp;
       const msg=evolvePokemon(p,ev.to);
       if(msg) return {used:true,msg};
@@ -10867,7 +10949,18 @@ async function applyLevelUps(p,say){
         (ev.method==="LevelDarkInParty"&&p.level>=+ev.param&&
           G.ess.party.some(q=>q!==p&&
             ((speciesData(q.internal)||{}).type1==="DARK"||
-             (speciesData(q.internal)||{}).type2==="DARK")));
+             (speciesData(q.internal)||{}).type2==="DARK")))||
+        /* Tyrogue: según Ataque/Defensa al nivel indicado. */
+        (ev.method==="AttackGreater"&&p.level>=+ev.param&&st.atk>st.def)||
+        (ev.method==="DefenseGreater"&&p.level>=+ev.param&&st.def>st.atk)||
+        (ev.method==="AtkDefEqual"&&p.level>=+ev.param&&st.atk===st.def)||
+        /* Wurmple: rama según su valor de personalidad (IVs). */
+        ((ev.method==="Silcoon"||ev.method==="Cascoon")&&p.level>=+ev.param&&
+          (((p.ivs||[]).reduce((a,b)=>a+b,0)%10<5)===(ev.method==="Silcoon")))||
+        (ev.method==="Ninjask"&&p.level>=+ev.param)||
+        /* Mantyke: con un Remoraid en el equipo. */
+        (ev.method==="HasInParty"&&
+          G.ess.party.some(q=>q!==p&&q.internal===ev.param));
       if(canEvolve){
         p._oldMaxHp=p.maxHp;
         const msg=evolvePokemon(p,ev.to);
@@ -12346,7 +12439,8 @@ async function startTrainerBattle(typeInternal,name,partyId,opts){
   }
   return runBattle({kind:"trainer",enemyParty,canRun:false,canCatch:false,
     trainerLabel:label,trainerType:type,trainerItems:trainer.items||[],
-    double:enemySplit!=null,enemySplit});
+    double:enemySplit!=null||!!opts.double,enemySplit,
+    canLose:!!opts.canLose});
 }
 /* Transición de encuentro como pbBattleAnimation del juego:
    la música de batalla entra de golpe, la pantalla destella en
@@ -12447,6 +12541,7 @@ function runBattle(cfg){
       view:"main",sel:0,busy:true,msg:"",resolve,turn:0,runAttempts:0,
       safari:cfg.kind==="wild"&&!!(G.ess&&G.ess.safari),safariStage:0,
       noExp:!!cfg.noExp,noPrize:!!cfg.noPrize,autoPlayer:!!cfg.autoPlayer,
+      canLose:!!cfg.canLose,
       /* Arena del Frente: juicio tras 3 turnos por Pokémon. */
       arena:cfg.arena?{turns:0,pair:null,score:new Map()}:null,
     };
@@ -12662,6 +12757,22 @@ function battleButtons(){
     });
     btns.push({label:"No aprenderlo",
       action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(-1); }});
+    return btns;
+  }
+  if(B.view==="itemTarget"){
+    /* Objetivo del objeto: sin esto Revivir en batalla siempre
+       caía en el activo («no está debilitado») y no se podía
+       curar a nadie del banquillo. */
+    const internal=B._itemInternal;
+    const revive=/REVIVE/.test(internal||"");
+    const activeOnly=/^(X|DIREHIT|GUARDSPEC|BLUEFLUTE|YELLOWFLUTE|REDFLUTE)/.test(internal||"");
+    const btns=G.ess.party.map((p,i)=>({
+      label:pokemonName(p)+"  Nv."+p.level+"  "+p.hp+"/"+p.maxHp+" PS"+
+        (p.hp<=0?" debilitado":""),
+      disabled:p.egg||(revive?p.hp>0:p.hp<=0)||(activeOnly&&p!==B.player),
+      action:()=>battleUseItemOn(internal,i),
+    }));
+    btns.push({label:"Volver",action:()=>{ B.view="bag"; B.sel=0; renderBattle(); }});
     return btns;
   }
   if(B.view==="forceSwitch"||B.view==="switch"){
@@ -13474,7 +13585,7 @@ async function endBattle(decision){
   refreshFollower(); updateHud();
   /* Restaurar BGM del mapa */
   playMapBgm();
-  if(decision===2) await blackout();
+  if(decision===2&&!B.canLose) await blackout();
   /* Sin Safari Balls se acaba la partida: vuelta con el encargado. */
   if(B.safari&&G.ess.safari&&G.ess.safari.balls<=0&&
      G.ess.safari.entrance&&G.mapId!==G.ess.safari.entrance.mapId){
@@ -14153,6 +14264,20 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       await battleSay(pokemonName(attacker)+" se despertó!");
     }
   }
+  if(["SNORE","SLEEPTALK"].includes(md.internal)){
+    /* Ronquido/Sonámbulo solo funcionan dormido; el contador de
+       sueño también baja en esos turnos y al despertar fallan. */
+    if(attacker.status!=="SLP"){
+      await battleSay("¡Pero falló!");
+      return;
+    }
+    attacker.sleepTurns=(attacker.sleepTurns||1)-1;
+    if(attacker.sleepTurns<=0){
+      attacker.status=null;
+      await battleSay(pokemonName(attacker)+" se despertó!");
+      return;
+    }
+  }
   if(attacker.status==="FRZ"){
     if(Math.random()<0.2||md.type==="FIRE"){ attacker.status=null;
       await battleSay(pokemonName(attacker)+" se descongeló!"); }
@@ -14515,7 +14640,8 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   if(ovol.protect&&fx.target!=="self"&&md.category!=="Status"&&
      code!=="0AD"&&code!=="147"&&code!=="13B"&&
      (ovol.protectKind!=="quick"||movePriority(attacker,md)>0)&&
-     (ovol.protectKind!=="wide"||moveTargetKind(md)==="spread")){
+     (ovol.protectKind!=="wide"||
+      ["spread","spreadAll"].includes(moveTargetKind(md)))){
     if(B.arena) arenaNote(attacker,"skill",-1);
     await battleSay(pokemonName(defender)+" se protegió!");
     if(ovol.protectKind==="spiky"&&md.category==="Physical"){
@@ -15816,7 +15942,9 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       const base=Math.floor(Math.floor(Math.floor(2*attacker.level/5+2)*
         power*atk/def)/50)+2;
       dmg=Math.max(1,Math.floor(base*stab*eff*weatherMult*itemMult*
-        (crit?1.5:1)*(0.85+Math.random()*0.15)));
+        (crit?1.5:1)*(0.85+Math.random()*0.15)*
+        /* Movimiento de área en dobles: 75 % a cada objetivo. */
+        (opts&&opts.spread?0.75:1)));
       /* Amigo Defensa: el aliado reduce el daño recibido. */
       {
         const ally=allyOf(defender);
@@ -16490,7 +16618,8 @@ function enemyChooseMove(){
     !(volE.disable>0&&x.m.internal===volE.disableMove)&&
     !(volE.torment&&x.m.internal===volE.lastMove)&&
     !(volE.taunt>0&&(moveData(x.m.internal)||{}).category==="Status")&&
-    !(volE.throatChop>0&&/k/.test((moveData(x.m.internal)||{}).flags||"")));
+    !(volE.throatChop>0&&/k/.test((moveData(x.m.internal)||{}).flags||""))&&
+    !(p.status!=="SLP"&&["SNORE","SLEEPTALK"].includes(x.m.internal)));
   if(!usable.length) return -1;
   const foeHpFrac=foe.hp/Math.max(1,foe.maxHp);
   const myHpFrac=p.hp/Math.max(1,p.maxHp);
@@ -17084,6 +17213,8 @@ async function checkBattleFaints(){
     await battleSay("¡"+pokemonName(B.player)+" se debilitó!");
     playCry(B.player);
     restoreBattleForm(B.player);
+    /* Debilitarse resta felicidad (Essentials: -1). */
+    B.player.happiness=Math.max(0,(B.player.happiness||0)-1);
     if(G.ess&&G.ess.nuzlocke&&G.ess.nuzlocke.rules.permadeath&&!B.player.dead){
       B.player.dead=true;
       await battleSay(pokemonName(B.player)+" ha muerto…");
@@ -17140,7 +17271,8 @@ function moveTargetKind(md){
     return "any";
   /* Códigos de objetivo del PBS de Essentials. */
   const t=String(md&&md.target||"00");
-  if(["04","08"].includes(t)) return "spread";   /* todos los rivales / todos menos el usuario */
+  if(t==="04") return "spread";      /* todos los rivales */
+  if(t==="08") return "spreadAll";   /* todos menos el usuario (incluye al aliado) */
   if(["01","10","20","40","80","100","200"].includes(t)) return "self";
   if(t==="02") return "random";
   return "foe";
@@ -17303,6 +17435,18 @@ function doubleBattleButtons(){
     btns.push({label:"Volver",action:()=>{ B.view="main"; B.sel=0; battlePrompt(); }});
     return btns;
   }
+  if(B.view==="itemTarget"){
+    const internal=B._itemInternal;
+    const revive=/REVIVE/.test(internal||"");
+    const btns=G.ess.party.map((p,i)=>({
+      label:pokemonName(p)+"  Nv."+p.level+"  "+p.hp+"/"+p.maxHp+" PS"+
+        (p.hp<=0?" debilitado":""),
+      disabled:p.egg||(revive?p.hp>0:p.hp<=0),
+      action:()=>doubleUseItemOn(internal,i),
+    }));
+    btns.push({label:"Volver",action:()=>{ B.view="bag"; B.sel=0; renderBattle(); }});
+    return btns;
+  }
   return [];
 }
 function doubleUseItem(internal){
@@ -17321,7 +17465,18 @@ function doubleUseItem(internal){
     doubleSetAction({type:"ball",internal,mon:me});
     return;
   }
-  const r=useItemOnPokemon(internal,me);
+  B._itemInternal=internal;
+  B.view="itemTarget"; B.sel=0;
+  B.msg="¿En quién quieres usar "+it.name+"?";
+  renderBattle();
+}
+function doubleUseItemOn(internal,partyIndex){
+  const B=G.battle,it=itemData(internal);
+  if(!B||!it) return;
+  const me=B.slots.player[B.choiceSlot];
+  const target=G.ess.party[partyIndex];
+  if(!target) return;
+  const r=useItemOnPokemon(internal,target);
   if(!r.used){ B.msg=r.msg; B.view="main"; renderBattle(); return; }
   bagRemove(internal,1);
   doubleSetAction({type:"item",internal,msg:r.msg,mon:me});
@@ -17439,6 +17594,7 @@ async function doubleCheckFaints(){
       await battleSay("¡"+pokemonName(p)+" se debilitó!");
       playCry(p);
       restoreBattleForm(p);
+      p.happiness=Math.max(0,(p.happiness||0)-1);
       if(B._lastAttacker&&B._lastAttacker.defender===p&&
          B._lastAttacker.attacker.hp>0&&
          String(B._lastAttacker.attacker.internal||"").toUpperCase()==="GRENINJA"&&
@@ -17673,6 +17829,9 @@ async function doubleTurn(skipPlayerActions){
     const kind=md?moveTargetKind(md):"foe";
     let targets;
     if(kind==="spread") targets=doubleAlive(foeSide);
+    else if(kind==="spreadAll")
+      targets=[...doubleAlive(foeSide),
+        ...doubleAlive(a.side).filter(p=>p!==a.mon)];
     else if(kind==="self") targets=[a.mon];
     else if(kind==="random"){
       const foes=doubleAlive(foeSide);
@@ -17714,7 +17873,7 @@ async function doubleTurn(skipPlayerActions){
         if(t.hp<=0) continue;
         bindPair(a.mon,t,a.side);
         await battleAttack(a.mon,t,a.index,a.side,
-          first?null:{noPp:true});
+          {noPp:!first,spread:targets.length>1});
         first=false;
       }
     }
@@ -18070,8 +18229,17 @@ async function battleUseItem(internal){
     await endBattle(3);
     return;
   }
-  /* Objeto curativo: elegir objetivo si hay varios */
-  const target=B.player;
+  /* Objeto curativo: elegir objetivo entre todo el equipo */
+  B._itemInternal=internal;
+  B.view="itemTarget"; B.sel=0;
+  B.msg="¿En quién quieres usar "+it.name+"?";
+  renderBattle();
+}
+async function battleUseItemOn(internal,partyIndex){
+  const B=G.battle,it=itemData(internal);
+  if(!B||!it) return;
+  const target=G.ess.party[partyIndex];
+  if(!target) return;
   const r=useItemOnPokemon(internal,target);
   if(!r.used){ B.msg=r.msg; B.view="main"; renderBattle(); return; }
   bagRemove(internal,1);
