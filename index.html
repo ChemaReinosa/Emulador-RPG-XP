@@ -94,7 +94,9 @@ button{min-height:40px;cursor:pointer}
 /* Cajita con el nombre de quien habla, encima de la caja de texto
    como en el script de nombre del juego original. */
 .msgbox .msgname{
-  position:absolute;left:14px;top:-1.05em;display:none;
+  position:absolute;left:14px;top:-1.05em;display:none;z-index:2;
+  max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis;
+  pointer-events:none;
   background:rgba(8,16,38,.96);border:2px solid rgba(210,225,255,.85);
   border-radius:8px;padding:1px 12px;font-weight:700;font-size:.92em;
   line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap;
@@ -776,7 +778,7 @@ body.fs-lock{overflow:hidden}
     <div class="statusline" id="statusLine">Sin proyecto cargado · carga tu juego en «Más opciones», debajo de la pantalla, o arrástralo a ella</div>
     <div class="iconbtns">
       <button class="btn icon" id="btnMute" type="button" aria-pressed="false" aria-label="Sonido activado; pulsa para silenciar" title="Sonido">🔊</button>
-      <button class="btn icon" id="btnSpeed" type="button" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2" title="Velocidad del juego (tecla T)">⏩ ×1</button>
+      <button class="btn icon" id="btnSpeed" type="button" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2" title="Velocidad del juego / turbo (teclas Alt o T)">⏩ ×1</button>
       <button class="btn icon" id="btnRestart" type="button" aria-label="Reiniciar: volver a la pantalla de título" title="Reiniciar">↺</button>
       <button class="btn icon fsbtn" id="btnFullscreen" type="button" aria-label="Pantalla completa" title="Pantalla completa">⛶ Pantalla completa</button>
     </div>
@@ -806,7 +808,7 @@ body.fs-lock{overflow:hidden}
         <div class="msgbox" id="msgbox"><div class="msgname" id="msgname"></div><span id="msgtext"></span><span class="more" id="msgmore">▼</span></div>
         <div class="choices" id="choices"></div>
         <div class="titleMenu" id="titleMenu" role="menu" aria-label="Menú del juego"></div>
-        <div class="titleHint" id="titleHint">Pulsa A / Intro para continuar</div>
+        <div class="titleHint" id="titleHint">Pulsa A / Espacio para continuar</div>
         <div class="nameOverlay" id="nameOverlay"><div class="nameCard">
           <h3 id="nameTitle">¿Cómo te llamas?</h3>
           <input id="nameInput" type="text" maxlength="12" autocomplete="off">
@@ -942,9 +944,10 @@ body.fs-lock{overflow:hidden}
         <h3>Controles</h3>
         <ul>
           <li><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> o <kbd>WASD</kbd> — moverse</li>
-          <li><kbd>Z</kbd> / <kbd>Espacio</kbd> — hablar, examinar, confirmar (botones Z/A)</li>
+          <li><kbd>Espacio</kbd> / <kbd>Z</kbd> — aceptar, continuar, hablar y examinar (botones A/Z)</li>
           <li><kbd>X</kbd> / <kbd>Esc</kbd> — cancelar / menú (botón B)</li>
-          <li><kbd>Intro</kbd> — <b>START</b>: menú en el mapa y confirmar en título y diálogos</li>
+          <li><kbd>Intro</kbd> — <b>START</b>: abrir y cerrar el menú (no confirma diálogos; para eso, <kbd>Espacio</kbd>)</li>
+          <li><kbd>Alt</kbd> — <b>turbo</b>: alterna la velocidad del juego ×1 → ×2 → ×3 (también con <kbd>T</kbd> o el botón ⏩)</li>
           <li><kbd>F</kbd> — <b>SELECT</b>: atajo a objetos</li>
           <li><b>Correr con las deportivas:</b> mantén <kbd>Z</kbd> mientras caminas. Un toque corto de <kbd>Z</kbd> confirma o habla; mantenido no habla ni abre nada, solo corre.</li>
           <li>En pantalla táctil: cruceta (puedes deslizar el pulgar para cambiar de dirección sin soltarla), <b>Z</b> mantenido para correr, <b>B</b> (cancelar/menú), <b>A</b> (confirmar), <b>SELECT</b> y <b>START</b>. En combate, los textos esperan a que pulses <b>A</b> (o toques la pantalla) para seguir.</li>
@@ -2947,23 +2950,43 @@ function typeEffectiveness(moveType,defender){
    los trcharNNN del proyecto metía charsets de entrenadores NPC en la
    lista y el jugador podía acabar con el sprite de otro personaje. */
 async function findPlayerChoices(vfs){
-  const choices=[]; const seen=new Set();
-  const add=(charset,label)=>{
+  const choices=[]; const seen=new Map();
+  /* Cada elegible lleva también sus charsets de correr/bici/surf
+     de la metadata (boy_run/girl_run…): sin ellos el personaje
+     corría con el gráfico de andar. */
+  const add=(charset,label,variants)=>{
     const cs=graphicBase(String(charset||"").replace(/^["']|["']$/g,""));
-    if(!cs||seen.has(cs.toLowerCase())) return;
-    seen.add(cs.toLowerCase()); choices.push({charset:cs,label:label||cs});
+    if(!cs) return;
+    const clean=v=>graphicBase(String(v||"").replace(/^["']|["']$/g,""))||"";
+    const vars={};
+    if(variants) for(const k of ["run","bike","surf"])
+      if(clean(variants[k])) vars[k]=clean(variants[k]);
+    const prev=seen.get(cs.toLowerCase());
+    if(prev){ Object.assign(prev,vars); return; }
+    const choice=Object.assign({charset:cs,label:label||cs},vars);
+    seen.set(cs.toLowerCase(),choice); choices.push(choice);
   };
   const metaEntry=vfs.get("PBS/metadata.txt")||vfs.get("PBS/Metadata.txt");
   if(metaEntry){
     try{
       const text=await vfs.text(metaEntry);
       let section="";
+      /* Formato moderno: [PlayerA] WalkCharset/RunCharset/
+         CycleCharset/SurfCharset en líneas sueltas; se juntan por
+         sección antes de añadir el elegible. */
+      const modern=new Map();
       for(const rawLine of text.split(/\r?\n/)){
         const line=rawLine.trim();
         const sec=line.match(/^\[(.+)\]$/);
         if(sec){ section=sec[1].trim(); continue; }
-        let m=line.match(/^(?:WalkCharset|walk_charset|Charset|Character)\s*=\s*(.+)$/i);
-        if(m&&/^Player/i.test(section)) add(m[1].split(",")[0],section);
+        let m=line.match(/^(WalkCharset|walk_charset|Charset|Character|RunCharset|run_charset|CycleCharset|cycle_charset|BikeCharset|bike_charset|SurfCharset|surf_charset)\s*=\s*(.+)$/i);
+        if(m&&/^Player/i.test(section)){
+          const key=/run/i.test(m[1])?"run":/cycle|bike/i.test(m[1])?"bike"
+            :/surf/i.test(m[1])?"surf":"walk";
+          if(!modern.has(section)) modern.set(section,{});
+          modern.get(section)[key]=m[2].split(",")[0];
+          continue;
+        }
         m=line.match(/^Player([A-D])\s*=\s*(.+)$/i);
         if(m){
           /* Formato antiguo de Essentials:
@@ -2982,9 +3005,14 @@ async function findPlayerChoices(vfs){
               vfs.findByBasename("Graphics/Characters/"+graphicBase(f),IMG_EXTS));
             if(existing) charset=existing;
           }
-          add(charset,"Player"+m[1].toUpperCase());
+          /* Campos tras el de andar: bici, surf, correr, buceo,
+             pesca… (PlayerA=…,trchar000,boy_bike,boy_surf,boy_run) */
+          add(charset,"Player"+m[1].toUpperCase(),
+            {bike:fields[2],surf:fields[3],run:fields[4]});
         }
       }
+      for(const [sec,vars] of modern)
+        if(vars.walk) add(vars.walk,sec,vars);
     }catch(e){ log("PBS/metadata.txt no legible: "+e.message,"warn"); }
   }
   if(!choices.length){
@@ -3002,7 +3030,8 @@ async function findPlayerChoices(vfs){
           for(let i=8;i<16;i++){
             const meta=data[0][i];
             if(Array.isArray(meta)&&typeof meta[1]==="string"&&meta[1])
-              add(meta[1],"metadata.dat");
+              add(meta[1],"metadata.dat",
+                {bike:meta[2],surf:meta[3],run:meta[4]});
           }
           if(choices.length){
             log("Personajes elegibles desde Data/metadata.dat: "+
@@ -3027,13 +3056,19 @@ async function findPlayerChoices(vfs){
           }
           if(Array.isArray(o)){ for(const v of o) walk(v,depth+1); return; }
           if(typeof o==="object"){
-            const cs=o["@walk_charset"]||o["@WalkCharset"]||o.walk_charset||o.WalkCharset;
-            if(typeof cs==="string"&&cs) found.push(cs);
+            const pick=(...keys)=>{ for(const k of keys)
+              if(typeof o[k]==="string"&&o[k]) return o[k]; return ""; };
+            const cs=pick("@walk_charset","@WalkCharset","walk_charset","WalkCharset");
+            if(cs) found.push({charset:cs,
+              run:pick("@run_charset","@RunCharset","run_charset","RunCharset"),
+              bike:pick("@cycle_charset","@CycleCharset","cycle_charset","CycleCharset",
+                        "@bike_charset","@BikeCharset","bike_charset","BikeCharset"),
+              surf:pick("@surf_charset","@SurfCharset","surf_charset","SurfCharset")});
             for(const v of Object.values(o)) walk(v,depth+1);
           }
         };
         walk(data,0);
-        for(const cs of found) add(cs,"metadata.dat");
+        for(const f of found) add(f.charset,"metadata.dat",f);
         if(choices.length) log("Personajes elegibles desde Data/metadata.dat: "+
           choices.map(c=>c.charset).join(", "));
       }catch(e){ log("Data/metadata.dat no legible: "+e.message,"warn"); }
@@ -3186,6 +3221,24 @@ function resetGameState(){
 function graphicExists(name){
   return !!(name&&G.vfs&&G.vfs.findByBasename("Graphics/Characters/"+name,IMG_EXTS));
 }
+function graphicUsable(name){
+  if(!name) return false;
+  const cached=cachedImage("Graphics/Characters/"+name);
+  return graphicExists(name)||!!(cached&&!cached._placeholder);
+}
+/* ¿Está corriendo el jugador ahora mismo? Z mantenido (o la opción
+   de correr sin mantener) con las deportivas, moviéndose o con la
+   cruceta mantenida entre casilla y casilla. Sin esto el charset
+   de correr (boy_run/girl_run de la metadata) nunca se ponía:
+   corría a velocidad de correr pero con el gráfico de andar. */
+function playerIsRunning(){
+  const p=G.player;
+  if(!p||p.routeRunning||!input.run) return false;
+  if(!p.moving&&!input.dirs.length) return false;
+  if(G.ess&&(G.ess.surfing||G.ess.diving||G.ess.bicycle)) return false;
+  if(G.essentials) return !!(G.ess&&G.ess.runningShoes);
+  return true;
+}
 function refreshPlayerGraphic(){
   if(!G.player) return;
   const actor=G.actors[G.party[0]];
@@ -3218,14 +3271,32 @@ function refreshPlayerGraphic(){
     G._graphicFallbackWarned=true;
     log("El gráfico «"+candidates[0]+"» no está en el proyecto; uso «"+chosen+"», que sí está.","warn");
   }
-  /* Surfeando se usa el charset de surf de metadata (PlayerA:
-     boy_surf, PlayerB: girl_surf), no el de andar sobre el agua. */
-  if(chosen&&G.ess&&G.ess.surfing){
+  /* Variantes de la metadata según el estado: surfeando el charset
+     de surf (boy_surf/girl_surf) y corriendo con las deportivas el
+     de correr (boy_run/girl_run); al parar o soltar Z vuelve el de
+     andar. Los candidatos de reserva solo se usan si el gráfico
+     base es un elegible conocido, para no ponerle boy_run a un
+     gráfico que un script haya asignado a mano. */
+  if(chosen){
     const idx=G.playerChoices.findIndex(c=>c.charset===chosen);
-    const surfCandidates=[chosen+"_surf",idx===1?"girl_surf":"boy_surf",
-      "girl_surf","boy_surf","base_surf"];
-    const surf=surfCandidates.find(n=>graphicExists(n));
-    if(surf) chosen=surf;
+    const choice=idx>=0?G.playerChoices[idx]:null;
+    if(G.ess&&G.ess.surfing){
+      const surfCandidates=[choice&&choice.surf,chosen+"_surf",
+        idx===1?"girl_surf":"boy_surf","girl_surf","boy_surf","base_surf"];
+      const surf=surfCandidates.find(n=>graphicUsable(n));
+      if(surf) chosen=surf;
+    }else if(playerIsRunning()){
+      const runCandidates=[choice&&choice.run,chosen+"_run",
+        choice?(idx===1?"girl_run":"boy_run"):""];
+      const run=runCandidates.find(n=>graphicUsable(n));
+      if(run) chosen=run;
+    }
+    /* Precargar el charset de correr para que el primer paso
+       corriendo no salga con el cuadradito de aviso. */
+    const runName=(choice&&choice.run)||
+      (choice?(idx===1?"girl_run":"boy_run"):"");
+    if(runName&&graphicExists(runName))
+      loadImage("Graphics/Characters/"+runName);
   }
   const changed=G.player.characterName!==chosen;
   G.player.characterName=chosen;
@@ -3604,7 +3675,7 @@ function startMove(c,dir,opts){
   if(jump) c.jumpH=20;
   const dist=Math.hypot(c.moveToX-c.moveFromX,c.moveToY-c.moveFromY);
   c.moveDur=Math.max(0.05,dist/speedPxPerSec(c)); c.moveT=0;
-  if(c.isPlayer) followerStepTo(fromX,fromY,dir);
+  if(c.isPlayer){ followerStepTo(fromX,fromY,dir); refreshPlayerGraphic(); }
   return new Promise(res=>{ c.moveResolve=res; });
 }
 function updateCharacter(c,dt){
@@ -3618,7 +3689,10 @@ function updateCharacter(c,dt){
     if(c.moveT>=1){
       c.moving=false; c.jumpH=0; c.jumpOffset=0; syncPixels(c);
       const r=c.moveResolve; c.moveResolve=null;
-      if(c.isPlayer){ G.steps++; onPlayerStepped(); }
+      /* Al parar vuelve el gráfico de andar (si sigue con Z y la
+         cruceta mantenidos, playerIsRunning lo mantiene corriendo
+         entre casilla y casilla, sin parpadeo). */
+      if(c.isPlayer){ G.steps++; refreshPlayerGraphic(); onPlayerStepped(); }
       else if(G.player&&c.x===G.player.x&&c.y===G.player.y) checkTouchTriggers(c);
       if(r) r(true);
     }
@@ -4347,17 +4421,23 @@ function parseMessage(text){
   /* Nombre del hablante al principio: «\rMamá: …», «Hermana: …».
      Se saca del cuerpo y va a la cajita sobre el diálogo. Solo
      nombres cortos (1-3 palabras, sin verbos de frase): «Nivel
-     máximo del líder:» o «Racha previa:» no son hablantes. */
+     máximo del líder:» o «Racha previa:» no son hablantes.
+     Formatos reales de Pokémon Cantabria que antes se escapaban
+     y dejaban el nombre dentro del texto sin cajita: «\bB.C.: …»,
+     «\bDr. Footstep: …», «\c[7]?????: …», «???: …» y
+     «\bJuanjo:Hola» (sin espacio tras los dos puntos). */
   {
-    const m=s.match(/^(\\[bBrR]|\\[Cc]\[\d+\])?\s*([A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+(?: [A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+){0,2}):\s+/);
+    const m=s.match(/^(?:\\(?:l|w|ts|fn|fs)\[[^\]]*\]\s*)*(\\[bBrR]|\\[Cc]\[(\d+)\])?\s*(\?{2,}|(?:[A-ZÁÉÍÓÚÑ]\.)+|[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ]*\.?(?: (?:de|del|la|los|las) [A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ]*\.?| [A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ]*\.?){0,2}):(?=\s|\\n|[A-ZÁÉÍÓÚÑ¡¿])(?:\s|\\n)*/);
     /* «Modo Nuzlocke:» seguido de una lista con ·, o «Arena Batalla:»,
-       son cabeceras del emulador, no hablantes: no van a la cajita. */
-    if(m&&!/^(Nivel|Racha|Dinero|Monedas|Objetivo|Controles|Créditos|Equipo|Mochila|Modo Nuzlocke|Arena Batalla|Primera|Segunda)$/.test(m[2])
+       son cabeceras del emulador, no hablantes: no van a la cajita.
+       «Pone:», «Firmado:» o «Hay una nota:» son carteles/notas. */
+    if(m&&!/^(Nivel|Racha|Dinero|Monedas|Objetivo|Controles|Créditos|Equipo|Mochila|Modo Nuzlocke|Arena Batalla|Primera|Segunda|Pone|Firmado|Nota|Cartel|Pistas|Antes|Hay)$/.test(m[3])
        &&!/^\s*[·•]/.test(s.slice(m[0].length))){
-      speaker={name:m[2],
-        cls:/^\\[bB]$/.test(m[1]||"")?"c1":/^\\[rR]$/.test(m[1]||"")?"c2":""};
-      if(m[1]&&/^\\[bB]$/.test(m[1])) cls="c1";
-      else if(m[1]&&/^\\[rR]$/.test(m[1])) cls="c2";
+      const colorCls=/^\\[bB]$/.test(m[1]||"")?"c1"
+        :/^\\[rR]$/.test(m[1]||"")?"c2"
+        :(m[2]!==undefined?(TEXT_COLORS[+m[2]]||""):"");
+      speaker={name:m[3],cls:colorCls};
+      if(colorCls) cls=colorCls;
       s=s.slice(m[0].length);
     }
   }
@@ -6520,11 +6600,13 @@ async function runScriptCommand(src,interp,eventId){
       await loadImage("Graphics/Pictures/helpbg");
     }
     await showMessage("Controles:\nCruceta / flechas: moverse y elegir.\n"+
-      "A o Z: confirmar, hablar y examinar.\n"+
-      "B o X: cancelar y abrir el menú.\n"+
-      "START: menú. SELECT: objetos.\n"+
-      "Correr: mantén Z mientras caminas\n"+
-      "mientras caminas, con las zapatillas.");
+      "Espacio, A o Z: aceptar, continuar,\n"+
+      "hablar y examinar.\n"+
+      "Intro o START: abrir el menú.\n"+
+      "B o X: cancelar. SELECT: objetos.\n"+
+      "Correr: mantén Z mientras caminas,\n"+
+      "con las zapatillas deportivas.\n"+
+      "Alt: turbo ×2/×3 en PC.");
     if(hasHelp) G.pictures.delete(99);
     handled=true; }
   /* Desplazar personajes por script: la forma habitual en Essentials
@@ -8382,7 +8464,7 @@ function setRunHolder(id,on){
   const before=input.run;
   if(on) runHolders.add(id); else runHolders.delete(id);
   input.run=runHolders.size>0;
-  if(before!==input.run) refreshRunSpeed();
+  if(before!==input.run){ refreshRunSpeed(); refreshPlayerGraphic(); }
 }
 function setActionHolder(id,on){
   if(on) actionHolders.add(id); else actionHolders.delete(id);
@@ -8409,6 +8491,7 @@ function pressDir(d,holder){
   for(const st of zPointers.values()) st.usedRun=true;
   if(input._zDownAt) input._zUsedRun=true;
   refreshDpadHeld();
+  refreshPlayerGraphic();
 }
 function releaseDir(d,holder){
   holder=holder||"keyboard";
@@ -8421,6 +8504,7 @@ function releaseDir(d,holder){
     }
   }
   refreshDpadHeld();
+  refreshPlayerGraphic();
 }
 function zOnFreeMap(){
   return G.screen==="game"&&!!G.map&&!G.interpreter&&!G.menuOpen&&
@@ -8451,15 +8535,14 @@ function cancelButton(){
   if(G.map&&!G.interpreter) openMenu();
 }
 function startButton(){
-  /* START: en el título y en diálogos confirma; en el mapa abre el menú. */
+  /* START / Intro: solo abrir y cerrar el menú, como pide Chema.
+     Aceptar y continuar es Espacio (o A/Z): Intro ya no confirma
+     en título, diálogos, elecciones ni batalla. */
   resumeAudio();
-  if(G.nameResolve){ G.nameResolve(); return; }
-  if(G.screen==="title"){ titleSelect(); return; }
-  if(G.choiceResolve){ G.choiceResolve.accept(); return; }
-  if(G.messageResolve){ G.messageResolve(); return; }
-  if(G.battle){ advanceBattleMsg(); return; }
   if(G.menuOpen){ closeMenu(); return; }
-  if(G.map&&!G.interpreter&&!G.player.routeRunning) openMenu();
+  if(G.screen==="game"&&G.map&&!G.interpreter&&!G.battle&&
+     !G.messageResolve&&!G.choiceResolve&&!G.nameResolve&&
+     G.player&&!G.player.routeRunning) openMenu();
 }
 function selectButton(){
   /* SELECT: atajo a objetos en el mapa; en el título mueve la selección. */
@@ -8525,6 +8608,12 @@ document.addEventListener("keydown",e=>{
   else if(e.code==="Space"){ e.preventDefault(); setActionHolder("Space",true);
     if(!e.repeat) actionButton(); }
   else if(e.code==="Enter"){ e.preventDefault(); if(!e.repeat) startButton(); }
+  /* Alt: turbo en PC, alterna ×1→×2→×3 como el botón ⏩ (y la T).
+     preventDefault para que no active la barra de menús del
+     navegador al soltarla. */
+  else if(e.code==="AltLeft"||e.code==="AltRight"){
+    e.preventDefault(); if(!e.repeat) cycleSpeed();
+  }
   else if(e.code==="KeyF"){ e.preventDefault(); if(!e.repeat) selectButton(); }
   else if(e.code==="KeyT"){ e.preventDefault(); if(!e.repeat) cycleSpeed(); }
   else if(["KeyX","Escape","KeyC"].includes(e.code)){
@@ -8533,6 +8622,7 @@ document.addEventListener("keydown",e=>{
   }
 });
 document.addEventListener("keyup",e=>{
+  if(e.code==="AltLeft"||e.code==="AltRight") e.preventDefault();
   if(KEYDIR[e.code]) releaseDir(KEYDIR[e.code],e.code);
   if(e.code==="ShiftLeft"||e.code==="ShiftRight") setRunHolder(e.code,false);
   if(e.code==="KeyZ"){
@@ -8718,6 +8808,7 @@ function clearHeldInput(){
   document.querySelectorAll(".touch button.held")
     .forEach(b=>b.classList.remove("held"));
   refreshRunSpeed();
+  refreshPlayerGraphic();
 }
 window.addEventListener("blur",clearHeldInput);
 document.addEventListener("visibilitychange",()=>{
@@ -12920,6 +13011,25 @@ async function battleTransition(){
     ctx.clearRect(0,0,512,384);
   }
 }
+/* Transición de salida de combate, como el fundido del original
+   al volver al mapa (pbFadeOutIn): la batalla se funde a negro,
+   se retira bajo el negro y el mapa reaparece fundiendo. Antes
+   la pantalla cambiaba de golpe a donde estabas. Si la pantalla
+   ya estaba en negro por un evento, se respeta y no se aclara. */
+async function battleExitTransition(hideBattle){
+  const fade=$("fade");
+  const reduced=window.matchMedia&&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(!fade||reduced){ hideBattle(); if(!reduced) await sleep(60); return; }
+  const wasBlack=!!G.fadeBlack;
+  fade.style.opacity=1;
+  await sleep(300);
+  hideBattle();
+  if(!wasBlack){
+    fade.style.opacity=0;
+    await sleep(300);
+  }
+}
 function runBattle(cfg){
   return new Promise(resolve=>{
     const able=ableParty();
@@ -13159,7 +13269,7 @@ function battleButtons(){
         action:()=>{ B.ultraUsed=true; applyMega(B.player,ultra);
           renderBattle();
           playCommonAnimation("MegaEvolution",B.player,"player"); }});
-    btns.push({label:"Volver",action:()=>{ B.view="main"; B.sel=0; battlePrompt(); }});
+    /* Sin cuadrito «Volver» en la rejilla de ataques: ya está el botón B. */
     return btns;
   }
   if(B.view==="bag"){
@@ -13989,6 +14099,7 @@ function battleBack(){
 }
 async function endBattle(decision){
   const B=G.battle; if(!B) return;
+  B.busy=true; /* sin entrada durante la transición de salida */
   /* Essentials guarda el resultado en la variable 1 (1 ganar,
      2 perder, 3 huir, 4 capturar): los eventos lo consultan para
      retirar al Pokémon que bloqueaba el paso (Kecleon invisible,
@@ -14058,14 +14169,16 @@ async function endBattle(decision){
     healAllPokemon();
     log(G.ess.partner.name+" curó a tu equipo tras el combate.");
   }
-  G.battle=null;
-  $("battleOverlay").classList.remove("show");
-  $("battleOverlay").innerHTML="";
-  const wrap=$("screenWrap");
-  if(wrap) wrap.classList.remove("in-battle");
-  refreshFollower(); updateHud();
-  /* Restaurar BGM del mapa */
-  playMapBgm();
+  await battleExitTransition(()=>{
+    G.battle=null;
+    $("battleOverlay").classList.remove("show");
+    $("battleOverlay").innerHTML="";
+    const wrap=$("screenWrap");
+    if(wrap) wrap.classList.remove("in-battle");
+    refreshFollower(); updateHud();
+    /* Restaurar BGM del mapa */
+    playMapBgm();
+  });
   if(decision===2&&!B.canLose) await blackout();
   /* Sin Safari Balls se acaba la partida: vuelta con el encargado. */
   if(B.safari&&G.ess.safari&&G.ess.safari.balls<=0&&
@@ -17888,7 +18001,7 @@ function doubleBattleButtons(){
         (ultra.name||("Ultra "+pokemonName(me))),
         action:()=>{ B.ultraUsed=true; applyMega(me,ultra);
           renderBattle(); }});
-    btns.push({label:"Volver",action:()=>{ B.view="main"; B.sel=0; battlePrompt(); }});
+    /* Sin cuadrito «Volver» en la rejilla de ataques: ya está el botón B. */
     return btns;
   }
   if(B.view==="target"){
