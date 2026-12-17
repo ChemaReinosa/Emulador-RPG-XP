@@ -486,6 +486,8 @@ button{min-height:40px;cursor:pointer}
   font-weight:600;line-height:1.12;white-space:pre-wrap;
   text-shadow:.35cqw .35cqw 0 #b0b0b0;overflow:hidden}
 .battlePanel.view-msg .battleMsg{left:5%;right:5%;top:12%;bottom:8%}
+.battleMsg .msgNext{position:absolute;right:0;bottom:0;font-size:.72em;
+  animation:bob .55s infinite alternate}
 .battlePanel.view-main .battleMsg{left:4%;width:42%;top:10%;bottom:6%}
 .battlePanel.view-moves .battleMsg{right:2.5%;width:20.5%;top:12%;
   bottom:6%;font-size:4.2cqw;padding-left:1.6cqw;box-sizing:border-box}
@@ -559,23 +561,26 @@ button{min-height:40px;cursor:pointer}
   border:1px solid var(--line);border-radius:999px;padding:5px 11px;background:rgba(0,0,0,.22);
 }
 .chip b{color:var(--ink)}
-.touch{display:none;margin-top:12px;user-select:none;-webkit-user-select:none}
+.touch{display:none;margin-top:12px;user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;touch-action:none}
 @media (max-width:820px),(pointer:coarse){
   .touch{display:grid;grid-template-columns:auto 1fr auto;align-items:end;gap:10px 12px}
 }
-.dpad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px 52px;gap:4px}
+.dpad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px 52px;gap:4px;touch-action:none}
 .dpad button,.ab button,.systemBtns button{
   background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:12px;
-  font-size:1.15rem;font-weight:700;touch-action:none;
+  font-size:1.15rem;font-weight:700;touch-action:none;user-select:none;
+  -webkit-user-select:none;-webkit-touch-callout:none;
 }
-.dpad button:active,.ab button:active,.systemBtns button:active{background:var(--accent);color:#1c1503}
+.dpad button:active,.ab button:active,.systemBtns button:active,
+.dpad button.held,.ab button.held,.systemBtns button.held{background:var(--accent);color:#1c1503}
 .dpad .up{grid-column:2}.dpad .left{grid-column:1;grid-row:2}.dpad .right{grid-column:3;grid-row:2}.dpad .down{grid-column:2;grid-row:3}
 .systemBtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-self:end;padding-bottom:8px}
 .systemBtns button{
   min-width:76px;min-height:38px;border-radius:999px;padding:7px 13px;
   font-family:"Chakra Petch",sans-serif;font-size:.78rem;letter-spacing:.08em;
 }
-.ab{display:flex;gap:10px;align-items:center}
+.ab{display:flex;gap:10px;align-items:center;touch-action:none}
 .ab button{width:62px;height:62px;border-radius:50%;font-family:"Chakra Petch",sans-serif}
 .ab .zBtn{width:52px;height:52px;background:#2a3650}
 .ab .aBtn{background:var(--accent);color:#1c1503;border-color:var(--accent)}
@@ -733,7 +738,8 @@ body.fs-lock{overflow:hidden}
 .screenWrap:fullscreen .ab .aBtn,.screenWrap.pseudo-fs .ab .aBtn{
   background:rgba(242,179,61,var(--touch-alpha));color:#1c1503;text-shadow:none;
 }
-.screenWrap:fullscreen .touch button:active,.screenWrap.pseudo-fs .touch button:active{
+.screenWrap:fullscreen .touch button:active,.screenWrap.pseudo-fs .touch button:active,
+.screenWrap:fullscreen .touch button.held,.screenWrap.pseudo-fs .touch button.held{
   background:var(--accent);color:#1c1503;text-shadow:none;
 }
 @media (min-width:561px){
@@ -832,9 +838,9 @@ body.fs-lock{overflow:hidden}
           <button type="button" id="touchStart" aria-label="Start: menú">START</button>
         </div>
         <div class="ab">
-          <button type="button" id="touchZ" class="zBtn" aria-label="Z: confirmar; mantener para correr">Z</button>
-          <button type="button" id="touchB" aria-label="B o X: cancelar">B</button>
-          <button type="button" class="aBtn" id="touchA" aria-label="A: mantener para correr">A</button>
+          <button type="button" id="touchZ" class="zBtn" aria-label="Z: toque para confirmar; mantener mientras caminas para correr con las deportivas">Z</button>
+          <button type="button" id="touchB" aria-label="B o X: cancelar o abrir el menú">B</button>
+          <button type="button" class="aBtn" id="touchA" aria-label="A: confirmar">A</button>
         </div>
       </div>
       </div>
@@ -940,8 +946,8 @@ body.fs-lock{overflow:hidden}
           <li><kbd>X</kbd> / <kbd>Esc</kbd> — cancelar / menú (botón B)</li>
           <li><kbd>Intro</kbd> — <b>START</b>: menú en el mapa y confirmar en título y diálogos</li>
           <li><kbd>F</kbd> — <b>SELECT</b>: atajo a objetos</li>
-          <li><b>Correr:</b> mantén <kbd>Mayús</kbd> (botón A de Essentials) o <kbd>Z</kbd> mientras caminas, una vez tengas las zapatillas de correr</li>
-          <li>En pantalla táctil: cruceta, <b>Z</b> (confirmar; mantenido, correr), <b>B</b> (cancelar), <b>A</b> (mantenido, correr), <b>SELECT</b> y <b>START</b></li>
+          <li><b>Correr con las deportivas:</b> mantén <kbd>Z</kbd> mientras caminas. Un toque corto de <kbd>Z</kbd> confirma o habla; mantenido no habla ni abre nada, solo corre.</li>
+          <li>En pantalla táctil: cruceta (puedes deslizar el pulgar para cambiar de dirección sin soltarla), <b>Z</b> mantenido para correr, <b>B</b> (cancelar/menú), <b>A</b> (confirmar), <b>SELECT</b> y <b>START</b>. En combate, los textos esperan a que pulses <b>A</b> (o toques la pantalla) para seguir.</li>
           <li><b>Pantalla completa</b> (botón ⛶ junto a la pantalla): el juego ocupa todo el móvil, en vertical o apaisado, con los controles translúcidos encima; su opacidad se ajusta con el deslizador de la esquina. Los botones de cargar otro juego, la demo y la depuración están en <b>«Más opciones»</b>, debajo de la pantalla.</li>
         </ul>
         <h3>Si es un juego de Pokémon Essentials</h3>
@@ -1599,6 +1605,30 @@ function repaintMenuWhenLoaded(path){
 function repaintBattleWhenLoaded(path){
   loadImageThen(path,repaintBattleIfOpen);
 }
+/* Un ME (melodía de encuentro, objeto conseguido…) suena sobre
+   el BGM atenuado, como en el original que lo pausa; sin esto la
+   melodía del entrenador se mezclaba con la música del mapa. */
+let bgmDuckTimer=0;
+function duckBgmForMe(){
+  const bgm=audioEls.bgm;
+  if(bgm&&bgm.src&&!bgm.paused&&!bgm._midi)
+    bgm.volume=(G.bgmVolume==null?1:G.bgmVolume)*0.12;
+  const p=midiPlayers.bgm;
+  if(p&&audioCtx)
+    p.gain.gain.setTargetAtTime(p.baseGain*(G.bgmVolume==null?1:G.bgmVolume)*0.12,
+      audioCtx.currentTime,0.08);
+  clearTimeout(bgmDuckTimer);
+  bgmDuckTimer=setTimeout(unduckBgm,15000);
+}
+function unduckBgm(){
+  clearTimeout(bgmDuckTimer);
+  const bgm=audioEls.bgm;
+  if(bgm&&bgm.src&&!bgm._midi) bgm.volume=G.bgmVolume==null?1:G.bgmVolume;
+  const p=midiPlayers.bgm;
+  if(p&&audioCtx)
+    p.gain.gain.setTargetAtTime(p.baseGain*(G.bgmVolume==null?1:G.bgmVolume),
+      audioCtx.currentTime,0.15);
+}
 async function playAudio(kind,folder,name,volume,pitch){
   if(!name) return;
   if(G.muted) return;
@@ -1616,6 +1646,8 @@ async function playAudio(kind,folder,name,volume,pitch){
       el.pause(); el.removeAttribute("src");
       if(midiPlay(kind,name,bytes,volume,pitch,kind==="bgm"||kind==="bgs")){
         el._name=name; el._folder=folder; el._midi=true;
+        if(kind==="me"){ duckBgmForMe();
+          const mp=midiPlayers.me; if(mp) mp.onended=unduckBgm; }
         if(!G.missing.has("midi-ok:"+entry.path)){ G.missing.add("midi-ok:"+entry.path);
           log("MIDI «"+name+"» con el sintetizador integrado (timbres propios, no los de Windows)"); }
       }else if(!G.missing.has("midi-bad:"+entry.path)){
@@ -1637,6 +1669,7 @@ async function playAudio(kind,folder,name,volume,pitch){
       (kind==="bgm"?(G.bgmVolume==null?1:G.bgmVolume):1);
     el.playbackRate=clamp((pitch==null?100:pitch)/100,0.5,2);
     el._name=name; el._folder=folder;
+    if(kind==="me"){ duckBgmForMe(); el.onended=unduckBgm; }
     await el.play();
   }catch(e){ /* autoplay bloqueado hasta el primer gesto */ }
 }
@@ -4014,6 +4047,19 @@ function drawCharacter(c,camX,camY){
      está nombrado pero el archivo falta, loadImage pone el patrón de aviso. */
   ctx.restore();
 }
+/* Exclamación sobre el entrenador que te ve (pbExclaim de
+   Essentials, animación 3 «Exclaim bubble» de los datos del
+   juego). Antes solo se guardaba G.exclaim y nunca se dibujaba,
+   así que no saltaba nada. Si el juego no trae esa animación,
+   se dibuja el bocadillo con «!» en render(). */
+async function showExclaim(target){
+  if(!target) return;
+  const anim=G.animations&&G.animations[3];
+  const started=anim&&startMapAnimation(target,3);
+  if(!started) G.exclaim={x:target.x,y:target.y,until:vNow()+900};
+  playSe("Exclaim");
+  await sleep(500);
+}
 function startMapAnimation(character,animationId){
   const anim=G.animations&&G.animations[animationId];
   if(!character||!anim) return false;
@@ -4146,6 +4192,20 @@ function render(){
   drawables.sort((a,b)=>a.sortY-b.sortY);
   for(const d of drawables) d.fn();
   drawMapAnimations(camX,camY);
+  /* Bocadillo de exclamación de reserva (sin animación en datos) */
+  if(G.exclaim&&vNow()<G.exclaim.until){
+    const ex=G.exclaim.x*32-camX+16, ey=G.exclaim.y*32-camY-14;
+    ctx.save();
+    ctx.fillStyle="#fff"; ctx.strokeStyle="#222"; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.ellipse(ex,ey,11,13,0,0,Math.PI*2);
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ex-4,ey+11); ctx.lineTo(ex+1,ey+20);
+    ctx.lineTo(ex+5,ey+11); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle="#d42a2a"; ctx.font="bold 18px sans-serif";
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillText("!",ex,ey+1);
+    ctx.restore();
+  }
   /* niebla */
   const fog=G.fogOverride||(G.tileset&&iv(G.tileset,"fog_name","")?{
     name:iv(G.tileset,"fog_name",""),opacity:iv(G.tileset,"fog_opacity",64),
@@ -6463,7 +6523,7 @@ async function runScriptCommand(src,interp,eventId){
       "A o Z: confirmar, hablar y examinar.\n"+
       "B o X: cancelar y abrir el menú.\n"+
       "START: menú. SELECT: objetos.\n"+
-      "Correr: mantén A o Z (Mayús en teclado)\n"+
+      "Correr: mantén Z mientras caminas\n"+
       "mientras caminas, con las zapatillas.");
     if(hasHelp) G.pictures.delete(99);
     handled=true; }
@@ -6664,16 +6724,24 @@ async function runScriptCommand(src,interp,eventId){
   if(m=s.match(/(?:Kernel\.)?pbExclaim\s*\(/)){
     const call=callArgs(s,/(?:Kernel\.)?pbExclaim\s*\(/);
     const target=call?resolveScriptCharacter(call.args[0],evId):charById(0,evId);
-    if(target){ G.exclaim={x:target.x,y:target.y,until:vNow()+900};
-      playSe("Exclaim"); await sleep(450); }
+    if(target) await showExclaim(target);
     handled=true;
   }
   /* ---- Entrenadores: intro, aviso y fin ---- */
   if(m=s.match(/(?:Kernel\.)?pbTrainerIntro\s*\(/)){
     const call=callArgs(s,/(?:Kernel\.)?pbTrainerIntro\s*\(/);
     const type=call?G.pbs&&G.pbs.trainerTypes.get(String(argSymbol(call.args[0])).toUpperCase()):null;
-    if(type&&type.introBgm&&G.vfs&&G.vfs.getAny("Audio/ME/"+type.introBgm,AUD_EXTS))
-      playAudio("me","ME",type.introBgm,90,100);
+    /* Melodía de enfrentamiento: la del tipo de entrenador si la
+       define; si no, las «Encuentro …» del propio juego según el
+       sexo del tipo (en Pokémon Cantabria el campo introME viene
+       vacío y la melodía no sonaba nunca). */
+    const introName=type&&type.introBgm?type.introBgm:
+      type&&/female/i.test(type.gender||"")?"Encuentro Femenino":
+      "Encuentro Normal";
+    if(G.vfs&&G.vfs.getAny("Audio/ME/"+introName,AUD_EXTS))
+      playAudio("me","ME",introName,90,100);
+    else if(G.vfs&&G.vfs.getAny("Audio/ME/Trainer intro",AUD_EXTS))
+      playAudio("me","ME","Trainer intro",90,100);
     else playSe("Trainer intro");
     handled=true;
   }
@@ -6681,15 +6749,13 @@ async function runScriptCommand(src,interp,eventId){
     const call=callArgs(s,/(?:Kernel\.)?pbNoticePlayer\s*\(/);
     const target=call?resolveScriptCharacter(call.args[0],evId):charById(0,evId);
     if(target&&G.player){
-      const dx=G.player.x-target.x,dy=G.player.y-target.y;
-      const facing=(target.direction===2&&dy>0&&dx===0)||
-        (target.direction===8&&dy<0&&dx===0)||
-        (target.direction===4&&dx<0&&dy===0)||
-        (target.direction===6&&dx>0&&dy===0);
-      if(!facing){
-        G.exclaim={x:target.x,y:target.y,until:vNow()+900};
-        playSe("Exclaim"); await sleep(500);
-      }
+      /* pbNoticePlayer exclaim solo si NO están frente a frente:
+         el entrenador te ve de lado o por la espalda. Antes se
+         miraba solo si el entrenador miraba al jugador (siempre
+         cierto al verte) y la exclamación no salía nunca. */
+      const facingEachOther=
+        G.player.direction==={2:8,8:2,4:6,6:4}[target.direction];
+      if(!facingEachOther) await showExclaim(target);
       G.player.direction={2:8,8:2,4:6,6:4}[target.direction]||G.player.direction;
       /* Acercarse hasta quedar frente al jugador */
       let guard=0;
@@ -8292,9 +8358,74 @@ function stopEverything(){
 
 /* ---------------- Entrada y bucle principal ---------------- */
 const input={dirs:[],run:false,queuedDir:0,queuedAt:0,actionHeld:false,cancelHeld:false};
-function pressDir(d){ if(!input.dirs.includes(d)) input.dirs.push(d);
-  input.queuedDir=d; input.queuedAt=performance.now(); }
-function releaseDir(d){ input.dirs=input.dirs.filter(x=>x!==d); }
+/* Quién mantiene cada entrada (dedos y teclas a la vez): soltar
+   uno no debe apagar correr, confirmar o una dirección si otro
+   dedo/tecla sigue manteniéndolos. */
+const runHolders=new Set(),actionHolders=new Set(),cancelHolders=new Set();
+const dirHolders=new Map(); /* dirección -> Set de titulares */
+const zPointers=new Map(); /* pointerId -> estado del Z táctil */
+function refreshRunSpeed(){
+  /* Pulsar/soltar Z a mitad de casilla acelera/frena ese mismo
+     paso, no solo el siguiente: moveT es fracción recorrida, así
+     que cambiar moveDur no hace saltar el sprite. */
+  if(!G.player||!G.player.moving) return;
+  const dist=Math.hypot(G.player.moveToX-G.player.moveFromX,
+    G.player.moveToY-G.player.moveFromY);
+  if(dist>0) G.player.moveDur=Math.max(0.05,dist/speedPxPerSec(G.player));
+  const f=G.ess&&G.ess.follower;
+  if(f&&f.moving){
+    const fd=Math.hypot(f.moveToX-f.moveFromX,f.moveToY-f.moveFromY);
+    if(fd>0) f.moveDur=Math.max(0.05,fd/speedPxPerSec(G.player));
+  }
+}
+function setRunHolder(id,on){
+  const before=input.run;
+  if(on) runHolders.add(id); else runHolders.delete(id);
+  input.run=runHolders.size>0;
+  if(before!==input.run) refreshRunSpeed();
+}
+function setActionHolder(id,on){
+  if(on) actionHolders.add(id); else actionHolders.delete(id);
+  input.actionHeld=actionHolders.size>0;
+}
+function setCancelHolder(id,on){
+  if(on) cancelHolders.add(id); else cancelHolders.delete(id);
+  input.cancelHeld=cancelHolders.size>0;
+}
+function refreshDpadHeld(){
+  document.querySelectorAll(".dpad button").forEach(b=>
+    b.classList.toggle("held",dirHolders.has(+b.dataset.dir)));
+}
+function pressDir(d,holder){
+  holder=holder||"keyboard";
+  let holders=dirHolders.get(d);
+  if(!holders){ holders=new Set(); dirHolders.set(d,holders); }
+  holders.add(holder);
+  /* La última dirección tocada manda, aunque otra siga mantenida. */
+  input.dirs=input.dirs.filter(x=>x!==d); input.dirs.push(d);
+  input.queuedDir=d; input.queuedAt=performance.now();
+  /* Si Z ya estaba mantenido, este gesto es correr: al soltar Z
+     no debe convertirse en hablar/confirmar. */
+  for(const st of zPointers.values()) st.usedRun=true;
+  if(input._zDownAt) input._zUsedRun=true;
+  refreshDpadHeld();
+}
+function releaseDir(d,holder){
+  holder=holder||"keyboard";
+  const holders=dirHolders.get(d);
+  if(holders){
+    holders.delete(holder);
+    if(!holders.size){
+      dirHolders.delete(d);
+      input.dirs=input.dirs.filter(x=>x!==d);
+    }
+  }
+  refreshDpadHeld();
+}
+function zOnFreeMap(){
+  return G.screen==="game"&&!!G.map&&!G.interpreter&&!G.menuOpen&&
+    !G.battle&&!G.messageResolve&&!G.choiceResolve&&!G.nameResolve;
+}
 function actionButton(){
   /* Botones A y Z: confirmar / hablar / examinar. */
   resumeAudio();
@@ -8326,7 +8457,7 @@ function startButton(){
   if(G.screen==="title"){ titleSelect(); return; }
   if(G.choiceResolve){ G.choiceResolve.accept(); return; }
   if(G.messageResolve){ G.messageResolve(); return; }
-  if(G.battle) return;
+  if(G.battle){ advanceBattleMsg(); return; }
   if(G.menuOpen){ closeMenu(); return; }
   if(G.map&&!G.interpreter&&!G.player.routeRunning) openMenu();
 }
@@ -8375,36 +8506,106 @@ document.addEventListener("keydown",e=>{
     else if(G.battle&&(d===4||d===6)) { if(!e.repeat) battleMoveSel(d===6?1:-1); }
     else if(G.menuOpen&&(d===2||d===8)) { if(!e.repeat) menuMove(d===2?1:-1); }
     else if(G.menuOpen&&(d===4||d===6)) { if(!e.repeat) menuSide(d===6?1:-1); }
-    else pressDir(d);
+    else pressDir(d,e.code);
   }
-  else if(e.code==="ShiftLeft"||e.code==="ShiftRight") input.run=true;
-  else if(e.code==="KeyZ"){ e.preventDefault(); input.run=true; input.actionHeld=true;
+  else if(e.code==="ShiftLeft"||e.code==="ShiftRight") setRunHolder(e.code,true);
+  else if(e.code==="KeyZ"){
+    e.preventDefault(); setRunHolder("KeyZ",true); setActionHolder("KeyZ",true);
+    if(!e.repeat){
+      /* En el mapa libre, Z es el botón de las deportivas: no
+         habla al pulsarlo. Si es un toque corto sin caminar,
+         confirma al soltar; mantenido, solo corre. En diálogo,
+         menú, batalla o título confirma al instante. */
+      input._zDownAt=performance.now();
+      input._zDefer=zOnFreeMap();
+      input._zUsedRun=input.dirs.length>0;
+      if(!input._zDefer) actionButton();
+    }
+  }
+  else if(e.code==="Space"){ e.preventDefault(); setActionHolder("Space",true);
     if(!e.repeat) actionButton(); }
-  else if(e.code==="Space"){ e.preventDefault(); input.actionHeld=true; if(!e.repeat) actionButton(); }
   else if(e.code==="Enter"){ e.preventDefault(); if(!e.repeat) startButton(); }
   else if(e.code==="KeyF"){ e.preventDefault(); if(!e.repeat) selectButton(); }
   else if(e.code==="KeyT"){ e.preventDefault(); if(!e.repeat) cycleSpeed(); }
-  else if(["KeyX","Escape","KeyC"].includes(e.code)){ e.preventDefault(); input.cancelHeld=true; if(!e.repeat) cancelButton(); }
+  else if(["KeyX","Escape","KeyC"].includes(e.code)){
+    e.preventDefault(); setCancelHolder(e.code,true);
+    if(!e.repeat) cancelButton();
+  }
 });
 document.addEventListener("keyup",e=>{
-  if(KEYDIR[e.code]) releaseDir(KEYDIR[e.code]);
-  if(e.code==="ShiftLeft"||e.code==="ShiftRight"||e.code==="KeyZ") input.run=false;
-  if(e.code==="KeyZ"||e.code==="Space") input.actionHeld=false;
-  if(["KeyX","Escape","KeyC"].includes(e.code)) input.cancelHeld=false;
+  if(KEYDIR[e.code]) releaseDir(KEYDIR[e.code],e.code);
+  if(e.code==="ShiftLeft"||e.code==="ShiftRight") setRunHolder(e.code,false);
+  if(e.code==="KeyZ"){
+    setRunHolder("KeyZ",false); setActionHolder("KeyZ",false);
+    const tap=input._zDefer&&input._zDownAt&&
+      performance.now()-input._zDownAt<400&&!input._zUsedRun&&
+      !input.dirs.length&&zOnFreeMap();
+    input._zDownAt=0; input._zDefer=false; input._zUsedRun=false;
+    if(tap) actionButton();
+  }
+  if(e.code==="Space") setActionHolder("Space",false);
+  if(["KeyX","Escape","KeyC"].includes(e.code)) setCancelHolder(e.code,false);
 });
+/* Cruceta multitáctil: cada dedo lleva su dirección y puede
+   deslizarse de un botón a otro sin levantar el pulgar (con Z
+   mantenido en la otra mano). Antes el dedo quedaba capturado
+   por el primer botón: al deslizar para girar, la dirección no
+   cambiaba y parecía que las deportivas no funcionaban. */
+const dpadPointers=new Map(); /* pointerId -> {dir,ui} */
+function dpadDirAt(x,y,fallback){
+  const el=document.elementFromPoint(x,y);
+  const btn=el&&el.closest?el.closest(".dpad button"):null;
+  if(btn) return +btn.dataset.dir;
+  const pad=document.querySelector(".dpad");
+  if(!pad) return fallback;
+  const r=pad.getBoundingClientRect();
+  /* Fuera de la cruceta (pulgar que se sale un poco): conservar
+     la dirección. En los huecos/centro: eje dominante. */
+  if(x<r.left-28||x>r.right+28||y<r.top-28||y>r.bottom+28) return fallback;
+  const dx=x-(r.left+r.width/2),dy=y-(r.top+r.height/2);
+  if(Math.max(Math.abs(dx),Math.abs(dy))<14) return fallback;
+  return Math.abs(dx)>Math.abs(dy)?(dx>0?6:4):(dy>0?2:8);
+}
+function dpadUiAction(d){
+  if(G.screen==="title"&&(d===2||d===8)){ titleMove(d===2?1:-1); return true; }
+  if(G.choiceResolve&&(d===2||d===8)){ G.choiceResolve.move(d===2?1:-1); return true; }
+  if(G.battle){ battleMoveSel(d===2||d===6?1:-1); return true; }
+  if(G.menuOpen){
+    if(d===4||d===6) menuSide(d===6?1:-1); else menuMove(d===2?1:-1);
+    return true;
+  }
+  return false;
+}
 document.querySelectorAll(".dpad button").forEach(b=>{
   const d=+b.dataset.dir;
-  const on=e=>{ e.preventDefault(); resumeAudio();
-    if(G.screen==="title"&&(d===2||d===8)) titleMove(d===2?1:-1);
-    else if(G.choiceResolve&&(d===2||d===8)) G.choiceResolve.move(d===2?1:-1);
-    else if(G.battle) battleMoveSel(d===2||d===6?1:-1);
-    else if(G.menuOpen){ if(d===4||d===6) menuSide(d===6?1:-1); else menuMove(d===2?1:-1); }
-    else pressDir(d); };
-  const off=e=>{ e.preventDefault(); releaseDir(d); };
-  b.addEventListener("pointerdown",on);
+  const off=e=>{
+    e.preventDefault();
+    const st=dpadPointers.get(e.pointerId);
+    if(!st) return;
+    dpadPointers.delete(e.pointerId);
+    if(!st.ui) releaseDir(st.dir,"pointer:"+e.pointerId);
+  };
+  b.addEventListener("pointerdown",e=>{
+    e.preventDefault(); resumeAudio();
+    try{ b.setPointerCapture(e.pointerId); }catch(err){}
+    const ui=dpadUiAction(d);
+    dpadPointers.set(e.pointerId,{dir:d,ui});
+    if(!ui) pressDir(d,"pointer:"+e.pointerId);
+  });
+  b.addEventListener("pointermove",e=>{
+    const st=dpadPointers.get(e.pointerId);
+    if(!st||st.ui) return;
+    e.preventDefault();
+    const nd=dpadDirAt(e.clientX,e.clientY,st.dir);
+    if(nd!==st.dir){
+      releaseDir(st.dir,"pointer:"+e.pointerId);
+      st.dir=nd;
+      pressDir(nd,"pointer:"+e.pointerId);
+    }
+  });
   b.addEventListener("pointerup",off);
   b.addEventListener("pointercancel",off);
-  b.addEventListener("pointerleave",off);
+  b.addEventListener("lostpointercapture",off);
   b.addEventListener("contextmenu",e=>e.preventDefault());
 });
 function bindPress(el,fn){
@@ -8414,43 +8615,123 @@ function bindPress(el,fn){
   el.addEventListener("pointerdown",e=>{
     e.preventDefault(); suppressUntil=Date.now()+700; fn();
   });
+  /* El click llega tras soltar: si el dedo estuvo mantenido más
+     de 700 ms, renovar la supresión al soltar o se duplicaría. */
+  const suppressClick=()=>{ suppressUntil=Date.now()+700; };
+  el.addEventListener("pointerup",suppressClick);
+  el.addEventListener("pointercancel",suppressClick);
   el.addEventListener("click",e=>{
     if(Date.now()<suppressUntil){ e.preventDefault(); return; }
     fn();
   });
   el.addEventListener("contextmenu",e=>e.preventDefault());
 }
-/* Correr: en Essentials se corre manteniendo el botón A
-   (Input::A = Mayús en teclado) con las zapatillas de correr.
-   Los botones táctiles A y Z deben mantener input.run mientras
-   se tocan; antes solo disparaban la acción al tocar y en el
-   móvil no había forma de correr. Z además confirma al tocar. */
-function bindHoldRun(el,fn){
+/* A confirma y B cancela/menú al tocar. No corren: el botón de
+   las deportivas es Z, como dice el propio juego. */
+function bindHeldButton(el,fn,kind){
   let suppressUntil=0;
-  const off=e=>{ input.run=false; input.actionHeld=false; };
+  const pointers=new Set();
+  const setHeld=on=>{
+    if(kind==="action") setActionHolder(el.id,on);
+    else setCancelHolder(el.id,on);
+    el.classList.toggle("held",on);
+  };
+  const off=e=>{
+    e.preventDefault(); suppressUntil=Date.now()+700;
+    if(!pointers.delete(e.pointerId)) return;
+    if(!pointers.size) setHeld(false);
+  };
   el.addEventListener("pointerdown",e=>{
     e.preventDefault(); resumeAudio();
     suppressUntil=Date.now()+700;
-    input.run=true; input.actionHeld=true;
-    if(fn) fn();
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    const first=!pointers.size;
+    pointers.add(e.pointerId); setHeld(true);
+    if(first) fn();
   });
   el.addEventListener("pointerup",off);
   el.addEventListener("pointercancel",off);
-  el.addEventListener("pointerleave",off);
+  el.addEventListener("lostpointercapture",off);
   el.addEventListener("click",e=>{
     if(Date.now()<suppressUntil){ e.preventDefault(); return; }
-    if(fn) fn();
+    fn();
   });
   el.addEventListener("contextmenu",e=>e.preventDefault());
 }
-bindHoldRun($("touchA"),actionButton);
-bindHoldRun($("touchZ"),actionButton);
-bindPress($("touchB"),cancelButton);
+/* Z táctil: en el mapa libre no habla al pulsarlo. Toque corto
+   sin caminar = confirmar al soltar; mantenido (con la cruceta
+   en la otra mano, deslizando para girar) = correr con las
+   deportivas, sin disparar acción ni menú. En diálogo, menú,
+   batalla o título confirma al instante. */
+function bindZButton(el){
+  let suppressUntil=0;
+  const finish=(e,cancelled)=>{
+    e.preventDefault(); suppressUntil=Date.now()+700;
+    const st=zPointers.get(e.pointerId);
+    if(!st) return;
+    zPointers.delete(e.pointerId);
+    if(zPointers.size) return;
+    setRunHolder(el.id,false); setActionHolder(el.id,false);
+    el.classList.remove("held");
+    if(!cancelled&&st.defer&&performance.now()-st.downAt<400&&
+       !st.usedRun&&!input.dirs.length&&zOnFreeMap())
+      actionButton();
+  };
+  el.addEventListener("pointerdown",e=>{
+    e.preventDefault(); resumeAudio();
+    suppressUntil=Date.now()+700;
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    const defer=zOnFreeMap();
+    zPointers.set(e.pointerId,{downAt:performance.now(),defer,
+      usedRun:input.dirs.length>0});
+    setRunHolder(el.id,true); setActionHolder(el.id,true);
+    el.classList.add("held");
+    if(!defer&&zPointers.size===1) actionButton();
+  });
+  el.addEventListener("pointermove",e=>{
+    const st=zPointers.get(e.pointerId);
+    if(st&&input.dirs.length) st.usedRun=true;
+  });
+  el.addEventListener("pointerup",e=>finish(e,false));
+  el.addEventListener("pointercancel",e=>finish(e,true));
+  el.addEventListener("lostpointercapture",e=>finish(e,true));
+  el.addEventListener("click",e=>{
+    if(Date.now()<suppressUntil){ e.preventDefault(); return; }
+    actionButton();
+  });
+  el.addEventListener("contextmenu",e=>e.preventDefault());
+}
+bindHeldButton($("touchA"),actionButton,"action");
+bindZButton($("touchZ"));
+bindHeldButton($("touchB"),cancelButton,"cancel");
 bindPress($("touchStart"),startButton);
 bindPress($("touchSelect"),selectButton);
+/* Si la app pasa a segundo plano con dedos/teclas mantenidos,
+   los pointerup/keyup pueden no llegar: soltar todo para que
+   no quede corriendo o caminando solo al volver. */
+function clearHeldInput(){
+  runHolders.clear(); actionHolders.clear(); cancelHolders.clear();
+  dirHolders.clear(); dpadPointers.clear(); zPointers.clear();
+  input.dirs=[]; input.queuedDir=0; input.run=false;
+  input.actionHeld=false; input.cancelHeld=false;
+  input._zDownAt=0; input._zDefer=false; input._zUsedRun=false;
+  document.querySelectorAll(".touch button.held")
+    .forEach(b=>b.classList.remove("held"));
+  refreshRunSpeed();
+}
+window.addEventListener("blur",clearHeldInput);
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden) clearHeldInput();
+});
 canvas.addEventListener("pointerdown",()=>{ resumeAudio();
   if(G.screen==="title"&&G.title.phase==="splash") titleSelect();
   else if(G.messageResolve||G.choiceResolve) actionButton(); });
+/* Tocar la pantalla de batalla avanza el texto que espera. */
+$("battleOverlay").addEventListener("pointerdown",e=>{
+  resumeAudio();
+  if(G.battle&&G.battle._msgResolve&&
+     !e.target.closest("button")) advanceBattleMsg();
+});
 
 function updateNPCs(dt){
   if(!G.map||G.battle||G.menuOpen) return;
@@ -8773,8 +9054,14 @@ function exportSaveFile(slot){
   const blob=new Blob([JSON.stringify(s)],{type:"application/json"});
   const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
-  a.download=(G.projectName||"partida").replace(/[^\wáéíóúñ -]+/gi,"")+
-    " - partida"+(slot!=null?" "+(slot+1):"")+".json";
+  /* Nombre pedido: Save_NombreDelJuego.json, con el nombre del
+     juego junto, sin espacios, acentos ni caracteres especiales
+     («Pokémon Cantabria» → Save_PokemonCantabria.json). */
+  const gameName=String(G.projectName||"Partida")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .split(/[^A-Za-z0-9]+/).filter(Boolean)
+    .map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join("")||"Partida";
+  a.download="Save_"+gameName+".json";
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
   log("Partida exportada a archivo JSON.");
@@ -12735,6 +13022,9 @@ function runBattle(cfg){
 }
 function battlePrompt(){
   const B=G.battle; if(!B) return;
+  /* Un mensaje sin esperar (p. ej. «X usó Y» con animación) no
+     debe quedarse pendiente tapando la elección. */
+  if(B._msgResolve){ const r=B._msgResolve; B._msgResolve=null; r(); }
   B.msg=B.safari?"¿Qué quieres hacer? Te quedan "+
     (G.ess.safari?G.ess.safari.balls:0)+" Safari Balls.":
     B.double?"¿Qué debe hacer "+
@@ -12779,15 +13069,32 @@ function battlePrompt(){
 }
 function battleSay(text,ms){
   const B=G.battle; if(!B) return Promise.resolve();
-  B.msg=text; B.view="msg"; renderBattle();
-  /* La velocidad de texto de Opciones también manda en batalla:
-     lenta 26, media 14, rápida 4 (ms por carácter en diálogos). */
-  const ts=(G.ess&&G.ess.options&&G.ess.options.textSpeed)||14;
-  const factor=ts/14;
-  /* El texto aparece entero (sin máquina de escribir), así que
-     la espera es solo de lectura: 17 ms/carácter. Con 28 el
-     combate se sentía atascado entre mensaje y animación. */
-  return sleep(ms||Math.max(280,Math.min(1400,text.length*17)*factor));
+  /* Como en el original (pbDisplayPaused), el texto de batalla
+     espera a que el jugador pulse A/B o toque la pantalla; antes
+     avanzaba solo por temporizador y se perdían mensajes. Solo
+     avanza solo con un ms explícito (esperas automáticas) o en
+     avance rápido ×2/×3, donde la espera es de lectura breve. */
+  if(B._msgResolve){ const r=B._msgResolve; B._msgResolve=null; r(); }
+  B.msg=text; B.view="msg";
+  return new Promise(res=>{
+    B._msgResolve=res; B._msgAt=performance.now();
+    renderBattle();
+    if(ms!=null||speedMul>1){
+      const ts=(G.ess&&G.ess.options&&G.ess.options.textSpeed)||14;
+      const wait=ms!=null?ms:
+        Math.max(280,Math.min(1400,text.length*17)*(ts/14));
+      setTimeout(()=>{ if(B._msgResolve===res) advanceBattleMsg(true); },
+        wait/speedMul);
+    }
+  });
+}
+function advanceBattleMsg(auto){
+  const B=G.battle; if(!B||!B._msgResolve) return false;
+  /* La pulsación que eligió el movimiento no debe saltarse el
+     primer mensaje: se consume si llega demasiado pronto. */
+  if(!auto&&performance.now()-(B._msgAt||0)<280) return true;
+  const r=B._msgResolve; B._msgResolve=null; r();
+  return true;
 }
 function battleButtons(){
   const B=G.battle; if(!B||B.busy||B.view==="msg") return [];
@@ -13618,7 +13925,9 @@ function renderBattle(){
     "<div class='battleMsg'>"+esc(viewCls==="view-moves"&&btns[B.sel]?
       ((btns[B.sel].label.match(/PP\s+\S+/)||[""])[0]+
        (btns[B.sel].sub?"\n"+btns[B.sel].sub:"")||
-       btns[B.sel].label):B.msg)+"</div>"+
+       btns[B.sel].label):B.msg)+
+      (B._msgResolve&&viewCls==="view-msg"?
+        "<span class='msgNext' aria-hidden='true'>▼</span>":"")+"</div>"+
     (btns.length?"<div class='battleBtns'>"+
       btns.map(btnHtml).join("")+"</div>":"")+
     "</div>";
@@ -13657,14 +13966,18 @@ function battleMoveSel(d){
   B.sel=i; playSe("Choose"); renderBattle();
 }
 function battleAccept(){
-  const B=G.battle; if(!B||B.busy) return;
+  const B=G.battle; if(!B) return;
+  if(advanceBattleMsg()) return;
+  if(B.busy) return;
   const btn=(B._buttons||[])[B.sel];
   if(!btn||btn.disabled) return;
   playSe("Decision");
   btn.action();
 }
 function battleBack(){
-  const B=G.battle; if(!B||B.busy) return;
+  const B=G.battle; if(!B) return;
+  if(advanceBattleMsg()) return;
+  if(B.busy) return;
   if(B.view==="learnMove") return; /* hay que elegir qué olvidar */
   if(B.double&&B.view==="main"&&B.choiceSlot>0){
     B.choiceSlot--; B.pendingActions[B.choiceSlot]=null;
@@ -19674,7 +19987,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
 </script>
