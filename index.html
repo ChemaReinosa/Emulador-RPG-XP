@@ -237,7 +237,7 @@ button{min-height:40px;cursor:pointer}
    es la condensada libre más parecida a esa escala. */
 .kind-summary .menuCard,.kind-dex .menuCard,.kind-storage .menuCard,
 .kind-encounters .menuCard,.kind-quests .menuCard,.kind-party .menuCard,
-.kind-card .menuCard{
+.kind-card .menuCard,.kind-diary .menuCard{
   overflow:hidden;padding:0;position:relative;background:#101418}
 .scr{position:absolute;inset:0;
   font-family:"Barlow Semi Condensed","IBM Plex Sans",sans-serif;font-weight:600}
@@ -289,6 +289,9 @@ button{min-height:40px;cursor:pointer}
 .hpbar>i,.hpbar>span{display:block;height:100%;background:var(--accent2);border-radius:99px}
 .hpbar.low>i,.hpbar.low>span{background:var(--danger)} .hpbar.mid>i,.hpbar.mid>span{background:var(--accent)}
 .battleOverlay{position:absolute;inset:0;z-index:23;display:none;background:#79a6d8;overflow:hidden}
+.battlePartyScr{position:absolute;inset:0;z-index:9;background:#101418}
+.battlePartyScr .partyHelp{width:74%}
+.battlePartyScr .partyHelp .scrCmdMsg{font-size:4.1cqw;white-space:nowrap}
 .battleOverlay.show{display:block}
 .chainOverlay{position:absolute;inset:0;z-index:24;display:none;background:rgba(6,12,28,.88);color:#eef4ff;padding:18px;box-sizing:border-box;text-align:center}
 .chainOverlay.show{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
@@ -360,6 +363,20 @@ button{min-height:40px;cursor:pointer}
 @keyframes enterE{0%{transform:translateX(70%) scale(.6);opacity:0}100%{transform:translateX(0) scale(1);opacity:1}}
 .battleMon.healGlow{animation:healGlow calc(.8s/var(--ff)) ease-in-out}
 @keyframes healGlow{0%,100%{filter:none}45%{filter:brightness(1.7) drop-shadow(0 0 14px #7dff9a)}}
+/* Celebración al subir de nivel o aprender un ataque: resplandor
+   dorado del sprite y chispas doradas que salen de él y suben. */
+.battleMon.celebrateGlow{animation:celebrateGlow calc(1.6s/var(--ff)) ease-in-out}
+@keyframes celebrateGlow{0%,100%{filter:none}
+  30%,65%{filter:brightness(1.55) drop-shadow(0 0 18px #ffd83d)}}
+.goldSparkles{position:absolute;z-index:7;width:0;height:0;pointer-events:none}
+.goldSparkles i{position:absolute;left:-1.1cqw;top:-1.1cqw;width:2.2cqw;height:2.2cqw;
+  background:linear-gradient(180deg,#fff3a0,#ffc400);
+  clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%);
+  filter:drop-shadow(0 0 6px #ffd83d);
+  animation:goldRise calc(1.5s/var(--ff)) ease-out forwards;opacity:0}
+@keyframes goldRise{0%{transform:translate(0,2cqw) scale(.4) rotate(0);opacity:0}
+  18%{opacity:1}
+  100%{transform:translate(var(--dx),var(--dy)) scale(var(--s,1)) rotate(160deg);opacity:0}}
 .battleMon.ballGone{animation:ballGone calc(.5s/var(--ff)) ease-in forwards}
 @keyframes ballGone{0%{transform:scale(1);opacity:1}100%{transform:scale(.08) translateY(30%);opacity:0}}
 .battleFx{position:absolute;width:0;height:0;z-index:5;pointer-events:none}
@@ -569,9 +586,9 @@ button{min-height:40px;cursor:pointer}
   background:linear-gradient(#3060d8 0 50%,#4890f8 50%)}
 .battleHp{position:absolute;right:14.62%;white-space:nowrap;
   font-size:.9em;text-shadow:.35cqw .35cqw 0 #b0b0b0}
-.battleStatus{position:absolute;font-style:normal;color:#c03028;
-  font-weight:700;font-size:.85em;
-  text-shadow:.35cqw .35cqw 0 #b0b0b0}
+.battleStatus{position:absolute;width:16.9%;aspect-ratio:44/16;
+  background-size:100% 700%;background-repeat:no-repeat;
+  image-rendering:pixelated;pointer-events:none}
 .battleBox.player .battleStatus,.battleBox.slotP0 .battleStatus,
 .battleBox.slotP1 .battleStatus{left:22.31%}
 .battleBox.enemy .battleStatus,.battleBox.slotE0 .battleStatus,
@@ -1129,7 +1146,7 @@ const $ = id => document.getElementById(id);
 /* Versión del emulador: subir este número en cada tanda que se suba
    a GitHub, para no confundir una entrega con la anterior. Se pinta
    arriba a la derecha, con ChemaJuveGames arriba a la izquierda. */
-const EMULATOR_VERSION="v1.01";
+const EMULATOR_VERSION="v1.02";
 $("emuVersion").textContent=EMULATOR_VERSION;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1818,8 +1835,9 @@ function loadImageThen(relNoExt,fn){
    multiplicación de callbacks que congelaba el PC. */
 function repaintMenuIfOpen(){ if(G.menuOpen) renderMenu(); }
 function repaintBattleIfOpen(){ if(G.battle) renderBattle(); }
+function repaintMenuOrBattle(){ repaintMenuIfOpen(); repaintBattleIfOpen(); }
 function repaintMenuWhenLoaded(path){
-  loadImageThen(path,repaintMenuIfOpen);
+  loadImageThen(path,repaintMenuOrBattle);
 }
 function repaintBattleWhenLoaded(path){
   loadImageThen(path,repaintBattleIfOpen);
@@ -3683,6 +3701,24 @@ function applyPageToCharacter(c,page){
   c.walkAnime=iv(page,"walk_anime",true);
   c.stepAnime=iv(page,"step_anime",false);
   c.directionFix=iv(page,"direction_fix",false);
+  /* Objetos fijos con gráfico apañado en un charset (la máquina de
+     encuentros de las rutas vive en la hoja «obras» de Bulbasaur,
+     dirección 2 patrón 2; igual puertas y cuadros con patrón 2-3):
+     no son NPC, así que no deben girarse al hablarles ni animarse,
+     o la máquina se convierte en un Bulbasaur de lado o de espaldas.
+     En los datos del juego, patrón >=2 con movimiento fijo y sin
+     animación en el sitio solo aparece en objetos, nunca en NPC;
+     y un evento fijo con las dos animaciones apagadas tampoco es
+     un personaje. Se les trata como direction_fix y se les deja
+     siempre en la dirección y el frame que declara su página. Las
+     órdenes explícitas de giro en una ruta sí se respetan. */
+  c.staticObject=iv(page,"move_type",0)===0&&!c.stepAnime&&
+    (!c.walkAnime||pagePattern>=2);
+  if(c.staticObject){
+    c.directionFix=true;
+    c.direction=pageDir;
+    c.pattern=pagePattern;
+  }
   c.through=iv(page,"through",false);
   c.alwaysOnTop=iv(page,"always_on_top",false);
   if(c._facePlayer) faceTowardPlayer(c);
@@ -5799,6 +5835,7 @@ async function doTrainerBattle(src,eventId){
      jugador hasta que empieza la transición de combate. */
   lockFacingPlayer(charById(0,eventId));
   if(partner) lockFacingPlayer(partner.event);
+  facePlayerToward(charById(0,eventId));
   const decision=await startTrainerBattle(parsed.type,parsed.name,parsed.partyId,
     {doubleParty,double:parsed.double,canLose:parsed.canLose});
   if(partner) unlockFacingPlayer(partner.event);
@@ -5810,6 +5847,7 @@ async function doTrainerBattle(src,eventId){
 }
 async function doDoubleTrainerBattle(src,eventId){
   lockFacingPlayer(charById(0,eventId));
+  facePlayerToward(charById(0,eventId));
   /* pbDoubleTrainerBattle(tipo1,"NOMBRE",id1,"derrota",tipo2,...):
      el motor es individual, así que los dos equipos rivales se
      encadenan en una sola batalla (como las dobles por visión).
@@ -7366,16 +7404,19 @@ async function runScriptCommand(src,interp,eventId){
       const facingEachOther=
         G.player.direction==={2:8,8:2,4:6,6:4}[target.direction];
       if(!facingEachOther) await showExclaim(target);
-      G.player.direction={2:8,8:2,4:6,6:4}[target.direction]||G.player.direction;
-      /* Acercarse hasta quedar frente al jugador */
+      facePlayerToward(target);
+      /* Acercarse hasta quedar frente al jugador, que le sigue
+         con la mirada durante todo el acercamiento. */
       let guard=0;
       while(Math.abs(G.player.x-target.x)+Math.abs(G.player.y-target.y)>1&&guard++<12){
         const ddx=G.player.x-target.x,ddy=G.player.y-target.y;
         const dir=Math.abs(ddx)>Math.abs(ddy)?(ddx>0?6:4):(ddy>0?2:8);
         const ok=await startMove(target,dir);
+        facePlayerToward(target);
         if(!ok) break;
       }
       faceTowardPlayer(target);
+      facePlayerToward(target);
     }
     handled=true;
   }
@@ -8810,6 +8851,15 @@ function faceTowardPlayer(c){
   if(!dx&&!dy) return;
   c.direction=Math.abs(dx)>Math.abs(dy)?(dx>0?6:4):(dy>0?2:8);
 }
+/* El jugador también se gira hacia el entrenador que le ha visto
+   y se acerca (individual y doble), como en el juego: no se queda
+   mirando a otro lado mientras le hablan. */
+function facePlayerToward(c){
+  if(!c||!G.player) return;
+  const dx=c.x-G.player.x,dy=c.y-G.player.y;
+  if(!dx&&!dy) return;
+  G.player.direction=Math.abs(dx)>Math.abs(dy)?(dx>0?6:4):(dy>0?2:8);
+}
 function lockFacingPlayer(c){
   if(!c||c.isPlayer) return;
   c._facePlayer=true;
@@ -8846,6 +8896,7 @@ function checkTrainerSight(onlyEvent){
       if(x===G.player.x&&y===G.player.y){
         G.trainerBusy=true;
         lockFacingPlayer(c);
+        facePlayerToward(c);
         startEvent(c,"sight").then(()=>{ G.trainerBusy=false; });
         return true;
       }
@@ -10115,7 +10166,7 @@ function renderMenu(){
         action:()=>{ closeMenu(); showMessage("El Rider no se puede usar desde aquí todavía."); }});
     if(G.ess&&bagQuantity("DIARIO")>0)
       shortcuts.push({label:"[D] Diario",icon:"Graphics/Icons/item711",top:28.9,
-        action:()=>openQuestLog()});
+        action:()=>openDiary()});
     if(shortcuts.length){
       html+="<div class='pauseShortcuts'>";
       shortcuts.forEach((sc,i)=>{
@@ -10171,6 +10222,8 @@ function renderMenu(){
     html=encounterListHtml(st);
   }else if(st.kind==="quests"){
     html=questLogHtml(st);
+  }else if(st.kind==="diary"){
+    html=diaryHtml(st);
   }else{
     const money=G.essentials&&G.ess?G.ess.money:G.gold;
     html="<h3>"+esc(st.title)+"</h3>"+
@@ -10204,6 +10257,7 @@ function renderMenu(){
 }
 function scrAction(st,act){
   if(st.kind==="encounters") closeMenu();
+  else if(st.kind==="diary"){ playSe("Cancel"); if(st.back) st.back(); else closeMenu(); }
   else if(st.kind==="quests") questAction(st,act);
   else if(st.kind==="summary") summaryAction(st,act);
   else if(st.kind==="dex") dexAction(st,act);
@@ -10263,6 +10317,7 @@ function menuMove(d){
 }
 async function menuAccept(){
   const st=G.menuState; if(!st) return;
+  if(st.kind==="diary"){ playSe("Cancel"); if(st.back) return st.back(); return closeMenu(); }
   if(st.kind==="quests") return questAccept(st);
   if(st.kind==="summary") return summaryAccept(st);
   if(st.kind==="dex") return dexAccept(st);
@@ -10469,7 +10524,8 @@ function trainerCardHtml(st){
 }
 function openTrainerCard(){
   const items=[
-    {label:"Diario",action:()=>openQuestLog()},
+    {label:"Diario",action:()=>openDiary(()=>openTrainerCard())},
+    {label:"Misiones",action:()=>openQuestLog()},
     {label:"Logros",action:()=>openAchievements()},
     {label:"Salir",action:()=>openEssMenuRoot()},
   ];
@@ -10502,12 +10558,43 @@ function questEnrich(q){
   }
   return q;
 }
+/* El diario es otra cosa que el listado de misiones: el objeto
+   DIARIO (script «FotoRemington») muestra el fondo fondodiario
+   («LECTURA DEL DIARIO») con el texto de la variable 40 envuelto
+   a 60 caracteres, fuente 24, líneas cada 28px desde y=20, y se
+   cierra con A. El listado de misiones es el Questlog del script
+   «Misiones», que se abre desde los NPC de misiones/logros. */
+function openDiary(back){
+  const text=String(G.variables[40]||"").replace(/\\n/g," ")
+    .replace(/\s+/g," ").trim();
+  setMenu("diary",[{label:"",disabled:true}],"Diario",
+    back||(()=>openEssMenuRoot()),"",{kind:"diary",diaryText:text});
+}
+function diaryHtml(st){
+  /* Envoltura como el wrap_text del script: líneas de hasta 60
+     caracteres por palabras. */
+  const words=String(st.diaryText||"").split(" ").filter(Boolean);
+  const lines=[]; let cur="";
+  for(const w of words){
+    if((cur+w).length>52){ lines.push(cur.trim()); cur=w+" "; }
+    else cur+=w+" ";
+  }
+  if(cur.trim()) lines.push(cur.trim());
+  let html="<div class='scr'>"+scrBg("Graphics/Pictures/fondodiario");
+  lines.forEach((line,i)=>{
+    html+="<div class='scrTxt' style='left:"+PX(20)+";top:"+
+      PY(20+i*28)+";width:"+PX(472)+";font-size:3.55cqw;color:#fff;"+
+      "text-shadow:.39cqw .39cqw 0 #000'>"+esc(line)+"</div>";
+  });
+  html+="<button type='button' class='scrBtn' data-act='diary' "+
+    "aria-label='Cerrar el diario' style='left:0;top:0;width:100%;"+
+    "height:100%'></button>";
+  return html+"</div>";
+}
 function openQuestLog(){
   for(const q of G.ess.quests) questEnrich(q);
-  const objective=String(G.variables[40]||"").replace(/\\n/g," ")
-    .replace(/\s+/g," ").trim();
-  setMenu("quests",[{label:"",disabled:true}],"Diario",
-    ()=>openEssMenuRoot(),"",{kind:"quests",objective,
+  setMenu("quests",[{label:"",disabled:true}],"Misiones",
+    ()=>openEssMenuRoot(),"",{kind:"quests",
       quest:{scene:0,sel:0,tab:0,listSel:0,scroll:0,page:0}});
 }
 function questLists(st){
@@ -10532,10 +10619,6 @@ function questLogHtml(st){
     html+=questBtn(84,186,q.sel===1,"qmain1");
     html+=scrT("En proceso: "+ongoing.length,256,142,2,SCR_WHITE,"#000");
     html+=scrT("Completadas: "+completed.length,256,198,2,SCR_WHITE,"#000");
-    if(st.objective)
-      html+="<div class='scrTxt wrap' style='left:"+PX(36)+";top:"+PY(250)+
-        ";width:"+PX(440)+";text-align:center;font-size:3.9cqw;color:#fff;"+
-        "text-shadow:.39cqw .39cqw 0 #000'>"+esc(st.objective)+"</div>";
   }else if(q.scene===1){
     const list=q.tab===0?ongoing:completed;
     html+=scrBg("Graphics/Pictures/pokegearbg");
@@ -10946,12 +11029,32 @@ function ballIconHtml(p,x,y){
   return scrImg("Graphics/Pictures/summaryball"+
     String(idx).padStart(2,"0"),x,y,32,32);
 }
+/* Símbolo de estado de la hoja statuses del juego (44×16 por
+   estado: DOR, ENV, QUE, PAR, CON, DEB), nunca el texto
+   «Envenenado» y demás. */
+function statusRow(p){
+  if(p.hp<=0&&!p.egg) return 5;
+  if(p.status){
+    const row={SLP:0,PSN:1,TOX:1,BRN:2,PAR:3,FRZ:4}[p.status];
+    return row==null?-1:row;
+  }
+  return -1;
+}
 function statusIconHtml(p,x,y){
-  let row=-1;
-  if(p.hp<=0&&!p.egg) row=5;
-  else if(p.status) row={SLP:0,PSN:1,TOX:1,BRN:2,PAR:3,FRZ:4}[p.status];
-  if(row==null||row<0) return "";
+  const row=statusRow(p);
+  if(row<0) return "";
   return scrSheet("Graphics/Pictures/statuses",x,y,44,16,44,112,0,row*16);
+}
+function statusIconInline(p){
+  const row=statusRow(p);
+  if(row<0) return "";
+  const url=picUrl("Graphics/Pictures/statuses");
+  if(!url) return "";
+  return "<span title='"+esc(statusName(p.status)||"Debilitado")+
+    "' style='display:inline-block;width:38px;height:14px;"+
+    "vertical-align:-2px;image-rendering:pixelated;"+
+    "background-image:url("+url+");background-size:100% 700%;"+
+    "background-position:0 "+(row/6*100)+"%'></span>";
 }
 function genderHtml(p,x,y){
   if(p.gender==="M") return scrT("♂",x,y,0,SCR_BLUE,SCR_BLUESH);
@@ -12077,7 +12180,7 @@ function partyItemHtml(p){
   return {label:pokemonName(p),icon:iconImg("pokemon",sp?sp.id:p.species),
     right:"Nv. "+p.level,
     sub:hpBarHtml(p)+" "+p.hp+"/"+p.maxHp+" PS"+
-      (p.status?" · "+statusName(p.status):"")+
+      (statusRow(p)>=0?" "+statusIconInline(p):"")+
       (p.heldItem?" · "+esc((itemData(p.heldItem)||{}).name||p.heldItem):"")+
       (p.expShare?" · "+(picUrl("Graphics/Pictures/expicon")?
         "<img alt='Repartir Exp' title='Repartir Exp activado' "+
@@ -12544,6 +12647,34 @@ function learnMovesAtLevel(p){
   }
   return learned;
 }
+/* Celebración al subir de nivel o aprender un ataque: chispas
+   doradas saliendo del sprite (si está en el campo), una pausa
+   para asimilarlo y el mensaje esperando su A, sin avanzar solo
+   ni en turbo (pausa mínima real en battleSay). Fuera de combate
+   solo la pausa y el mensaje de siempre. */
+async function celebrateSay(p,say,text){
+  const B=G.battle;
+  if(B){
+    let side=null,slot=0;
+    if(B.double&&B.slots){
+      for(const s of ["player","enemy"]){
+        const i=(B.slots[s]||[]).indexOf(p);
+        if(i>=0){ side=s; slot=i; break; }
+      }
+    }else if(B.player===p) side="player";
+    else if(B.enemy===p) side="enemy";
+    if(side){
+      B._animMon=p;
+      setBattleAnim({kind:"celebrate",side,slot,dur:1750});
+      renderBattle();
+      await sleep(600);
+    }
+    await battleSay(text,null,{minMs:1400});
+    return;
+  }
+  await sleep(450);
+  await say(text);
+}
 /* Aprender un movimiento con los 4 huecos llenos: el jugador elige
    cuál olvidar o no aprenderlo, como en Essentials. say(texto) es la
    función de mensajes del contexto (batalla o mapa). */
@@ -12553,7 +12684,7 @@ async function learnMoveInteractive(p,moveInternal,say){
   if(p.moves.some(m=>m.internal===moveInternal)) return false;
   if(p.moves.length<4){
     p.moves.push({internal:moveInternal,pp:md.pp,maxPp:md.pp,ppUp:0});
-    await say(name+" aprendió "+md.name+"!");
+    await celebrateSay(p,say,name+" aprendió "+md.name+"!");
     return true;
   }
   await say(name+" quiere aprender "+md.name+", pero ya conoce 4 movimientos.");
@@ -12579,7 +12710,7 @@ async function learnMoveInteractive(p,moveInternal,say){
   }
   const old=p.moves[idx],oldMd=moveData(old.internal);
   p.moves[idx]={internal:moveInternal,pp:md.pp,maxPp:md.pp,ppUp:0};
-  await say(name+" olvidó "+(oldMd?oldMd.name:old.internal)+" y aprendió "+md.name+"!");
+  await celebrateSay(p,say,name+" olvidó "+(oldMd?oldMd.name:old.internal)+" y aprendió "+md.name+"!");
   return true;
 }
 /* Subidas de nivel pendientes por experiencia acumulada, con
@@ -12601,9 +12732,10 @@ async function applyLevelUps(p,say){
     const st=pokemonStats(p); p.maxHp=st.hp;
     p.hp=Math.min(p.maxHp,p.hp+Math.max(0,st.hp-before));
     playSe("Level up"); if(G.battle) renderBattle();
-    await say("¡"+pokemonName(p)+" subió al nivel "+p.level+"!");
+    await celebrateSay(p,say,"¡"+pokemonName(p)+" subió al nivel "+p.level+"!");
     for(const learned of learnMovesAtLevel(p)){
-      if(typeof learned==="string") await say(pokemonName(p)+" aprendió "+learned+"!");
+      if(typeof learned==="string")
+        await celebrateSay(p,say,pokemonName(p)+" aprendió "+learned+"!");
       else if(learned&&learned.pending) await learnMoveInteractive(p,learned.pending,say);
     }
     const psp=speciesData(p.internal);
@@ -12654,7 +12786,7 @@ async function fieldUseItem(internal){
      (it.pocket===2||it.pocket===5)&&internal!=="NUZLOCKEREVIVE")
     return {keepMenu:true,msg:"No puedes usar consumibles fuera de combate (Nuzlocke)."};
   /* Objetos clave del juego con pantalla propia */
-  if(internal==="DIARIO"){ openQuestLog(); return {}; }
+  if(internal==="DIARIO"){ openDiary(); return {}; }
   if(internal==="TOWNMAP"){ openTownMap(); return {}; }
   if(internal==="DIPLOMA"){
     closeMenu();
@@ -14505,6 +14637,9 @@ function battleSay(text,ms,opts){
      de fase lo usa. */
   if(B._msgResolve){ const r=B._msgResolve; B._msgResolve=null; r(); }
   B.msg=text; B.view="msg";
+  /* Pausa mínima de asimilación (subida de nivel, ataque
+     aprendido): ni machacando A ni en turbo pasa antes. */
+  B._msgMinMs=(opts&&opts.minMs)||0;
   return new Promise(res=>{
     B._msgResolve=res; B._msgAt=performance.now();
     renderBattle();
@@ -14518,7 +14653,8 @@ function advanceBattleMsg(auto){
   const B=G.battle; if(!B||!B._msgResolve) return false;
   /* La pulsación que eligió el movimiento no debe saltarse el
      primer mensaje: se consume si llega demasiado pronto. */
-  if(!auto&&performance.now()-(B._msgAt||0)<280) return true;
+  if(!auto&&performance.now()-(B._msgAt||0)<Math.max(280,B._msgMinMs||0))
+    return true;
   const r=B._msgResolve; B._msgResolve=null; r();
   return true;
 }
@@ -14708,7 +14844,7 @@ function battleAnimClass(side){
   /* Solo mientras dura: si no, cada repintado de la batalla
      recrea el <img> y la animación CSS (entrada, golpe…) se
      repite en cada mensaje. */
-  if(a.t0&&Date.now()-a.t0>900) return "";
+  if(a.t0&&Date.now()-a.t0>(a.dur||900)) return "";
   const P=side==="player";
   if(a.kind==="enter"&&(a.side===side||a.side==="both"))
     return P?" enterP":" enterE";
@@ -14720,6 +14856,7 @@ function battleAnimClass(side){
     case "dodge": return P?" dodgeP":" dodgeE";
     case "faint": return " faint";
     case "heal": return " healGlow";
+    case "celebrate": return " celebrateGlow";
     case "ball": return " ballGone";
     case "recall": return P?" recallP":" recallE";
     default: return "";
@@ -14753,7 +14890,7 @@ function battleFxHtml(){
   /* Solo mientras dura: si no, cada repintado recreaba las
      partículas y la explosión del golpe se repetía en cada
      mensaje posterior. */
-  if(a.t0&&Date.now()-a.t0>900) return cap;
+  if(a.t0&&Date.now()-a.t0>(a.dur||900)) return cap;
   const col=TYPE_COLORS[a.type]||"#ffffff";
   const pos=side=>side==="enemy"?"left:72%;top:27%":"left:26%;top:52%";
   let html=cap;
@@ -14765,6 +14902,22 @@ function battleFxHtml(){
   }
   if(a.kind==="ballThrow"){
     html+="<div class='battleBall' style='left:26%;top:52%;--tx:46vw;--ty:-25vh'></div>";
+  }
+  if(a.kind==="celebrate"){
+    /* Chispas doradas saliendo del sprite y subiendo, sobre el
+       centro real del Pokémon (también en dobles, por hueco). */
+    const cx=B.double?(a.side==="player"?(a.slot?31.25:15.6):(a.slot?68.75:84.4))
+      :(a.side==="player"?25:75);
+    const cy=a.side==="player"?(B.double&&a.slot?60:55):(B.double&&a.slot?20:27);
+    let parts="";
+    for(let i=0;i<26;i++){
+      const dx=((i*53)%17-8)*1.15,dy=-(9+((i*37)%13));
+      parts+="<i style='--dx:"+dx.toFixed(1)+"cqw;--dy:"+dy+
+        "cqw;--s:"+(0.7+((i*29)%7)/10).toFixed(1)+
+        ";animation-delay:"+((i%9)*110)+"ms'></i>";
+    }
+    html+="<div class='goldSparkles' data-celebrate='"+a.side+
+      "' style='left:"+cx+"%;top:"+cy+"%'>"+parts+"</div>";
   }
   if(a.kind==="hit"||a.kind==="sparkle"||a.kind==="heal"){
     const n=a.crit?22:14,base=a.kind==="heal"?"#7dff9a":col;
@@ -15262,6 +15415,68 @@ function sheetBgStyle(url,sheetW,sheetH,cellW,cellH,srcX,srcY){
 const CMD_GFX_ROW=[[/^Luchar/,0],[/^Pokémon/,1],[/^(Bolsa|Mochila)/,2],
   [/^Huir/,3],[/^Llamar/,4],[/Safari Ball|Poké Ball/,5],[/^Roca/,6],
   [/^Cebo/,7]];
+/* Pantalla de cambio en combate fiel a PScreen_Party del juego
+   (la misma vista de equipo: partybg, paneles partyPanelRound,
+   bola, icono, nivel, género, objeto, barra partyHP y símbolo de
+   estado), con el texto de ayuda abajo. Antes era una lista
+   genérica de botones sobre el campo. Vale para cambiar,
+   relevo tras debilitado y elegir objetivo de un objeto. */
+function battlePartyHtml(B,btns){
+  const party=G.ess?G.ess.party:[];
+  const help=B.view==="itemTarget"?(B.msg||"¿En quién quieres usarlo?")
+    :"¿A qué Pokémon cambiar?";
+  let html="<div class='scr battlePartyScr'>"+
+    scrBg("Graphics/Pictures/partybg");
+  party.forEach((p,i)=>{
+    const y=24+50*i,sel=i===B.sel;
+    const disabled=btns[i]&&btns[i].disabled;
+    html+=scrImg("Graphics/Pictures/partyPanelRound"+(sel?"Sel":""),
+      0,y,512,66);
+    html+=scrImg("Graphics/Pictures/partyBall"+(sel?"Sel":""),
+      10,y,44,56);
+    html+=scrIcon(p,0,y-15);
+    html+=scrT(esc(pokemonName(p)),60,y+16,0,"#f8f8f8","#282828");
+    if(!p.egg){
+      if(p.gender==="M")
+        html+=scrT("♂",185,y+16,0,"#0070f8","#78b8e8");
+      else if(p.gender==="F")
+        html+=scrT("♀",185,y+16,0,"#e82010","#f8a8b8");
+      html+=scrT("Nv."+p.level,225,y+20,0,"#f8f8f8","#282828","small");
+      if(p.heldItem)
+        html+=scrImg("Graphics/Pictures/"+(p.mail?"mail":"item"),
+          205,y+25,16,16);
+      if(p.expShare)
+        html+=scrImg("Graphics/Pictures/expicon",276,y+25,19,17);
+      html+=scrImg("Graphics/Pictures/partyHP"+
+        (p.hp<=0?"fnt":""),300,y+30,138,14);
+      const gauge=p.maxHp?Math.max(p.hp>0?1:0,
+        Math.floor(p.hp*96/p.maxHp)):0;
+      const zone=p.hp<=Math.floor(p.maxHp/4)?2:
+        p.hp<=Math.floor(p.maxHp/2)?1:0;
+      html+="<div class='partyGauge g"+zone+"' style='left:"+PX(332)+
+        ";top:"+PY(y+32)+";width:"+PX(96)+"'><i style='width:"+
+        (gauge/96*100)+"%'></i></div>";
+      html+=statusIconHtml(p,445,y+27);
+    }
+    html+="<button type='button' class='scrBtn' data-b='"+i+
+      "' aria-label='"+esc(pokemonName(p))+"'"+
+      (disabled?" disabled":"")+
+      " style='left:0;top:"+PY(y)+";width:100%;height:"+PY(50)+
+      "'></button>";
+  });
+  html+="<div class='scrCmd partyHelp'><div class='scrCmdMsg'>"+
+    esc(help)+"</div></div>";
+  if(btns.length>party.length){
+    const cancelSel=B.sel>=party.length;
+    html+=scrImg("Graphics/Pictures/partyCancel"+
+      (cancelSel?"Sel":""),398,345,112,36);
+    html+="<button type='button' class='scrBtn' data-b='"+
+      party.length+"' aria-label='Volver' style='left:"+PX(398)+
+      ";top:"+PY(345)+";width:"+PX(112)+";height:"+PY(36)+
+      "'></button>";
+  }
+  return html+"</div>";
+}
 function renderBattle(){
   const B=G.battle,el=$("battleOverlay");
   const wrap=$("screenWrap");
@@ -15313,8 +15528,12 @@ function renderBattle(){
      p.gender==="F"?"<span class='gF'>♀</span>":"")+
     "<span class='lv'>Nv. "+p.level+"</span></div>"+
     hpBarHtml(p,from)+
-    (p.status?"<em class='battleStatus'>"+statusName(p.status)+
-      "</em>":"")+
+    (statusRow(p)>=0&&picUrl("Graphics/Pictures/statuses")?
+      "<span class='battleStatus' title='"+
+      esc(statusName(p.status)||"Debilitado")+
+      "' style='background-image:url("+
+      picUrl("Graphics/Pictures/statuses")+
+      ");background-position:0 "+(statusRow(p)/6*100)+"%'></span>":"")+
     (side==="player"&&!slotCls?
       "<div class='battleHp'>"+p.hp+"/"+p.maxHp+" PS</div>":"")+
     expHtml+"</div>";};
@@ -15407,7 +15626,7 @@ function renderBattle(){
       (b.disabled?" disabled":"")+">"+esc(b.label)+
       (b.sub?"<small>"+esc(b.sub)+"</small>":"")+"</button>";
   };
-  const html=
+  let html=
     "<div class='battleBg'"+(bg?" style=\"background-image:url('"+bg+"')\"":"")+">"+
     fieldHtml+
     "</div>"+
@@ -15422,6 +15641,8 @@ function renderBattle(){
     (btns.length?"<div class='battleBtns'>"+
       btns.map(btnHtml).join("")+"</div>":"")+
     "</div>";
+  if(["party","forceSwitch","switch","itemTarget"].includes(B.view))
+    html=battlePartyHtml(B,btns);
   if(html===B._lastHtml&&el.classList.contains("show")) return;
   B._lastHtml=html;
   /* Nodos del campo que sobreviven al repintado: recrear los
@@ -15510,9 +15731,12 @@ function battleMoveSel(dir){
   const B=G.battle; if(!B||B.busy) return;
   const btns=B._buttons||[];
   if(!btns.length) return;
-  /* Comandos, ataques y listas de combate van en rejilla de
-     2 columnas: S baja en la misma columna, D cambia de columna. */
-  const i=gridMove(btns.length,2,B.sel,dir,j=>btns[j].disabled);
+  /* Comandos y ataques van en rejilla de 2 columnas: S baja en
+     la misma columna, D cambia de columna. La pantalla de equipo
+     en combate es una lista vertical, como en el juego. */
+  const cols=["party","forceSwitch","switch","itemTarget"]
+    .includes(B.view)?1:2;
+  const i=gridMove(btns.length,cols,B.sel,dir,j=>btns[j].disabled);
   if(i!==B.sel){ B.sel=i; playSe("Choose"); renderBattle(); }
 }
 function battleAccept(){
@@ -20354,6 +20578,17 @@ async function tryCapture(ballInternal){
   if(caught){
     B._capture.phase="done";
     playSe("Battle ball shake");
+    /* Captura completada como en el juego: para la música de
+       combate y suena la melodía de captura (ME «Battle capture
+       success»); la del mapa vuelve al salir del combate
+       (endBattle -> playMapBgm). Si se escapa, la música de
+       combate sigue sonando. */
+    stopAudio("bgm"); G.currentBgmName="";
+    const meName=["Battle capture success","Battle capture",
+      "Capture success","Battle victory wild"]
+      .find(n=>G.vfs&&G.vfs.getAny("Audio/ME/"+n,AUD_EXTS))||
+      "Battle capture success";
+    playAudio("me","ME",meName,100,100);
     renderBattle();
     await sleep(900);
   }else{
@@ -21616,7 +21851,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openDiary,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,tryCapture,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,ledgeJumpDirs,startMove,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,
 audioState:()=>({muted:G.muted,masterVolume:G.masterVolume,
