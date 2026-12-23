@@ -238,13 +238,17 @@ button{min-height:40px;cursor:pointer}
 .kind-summary .menuCard,.kind-dex .menuCard,.kind-storage .menuCard,
 .kind-encounters .menuCard,.kind-quests .menuCard,.kind-party .menuCard,
 .kind-card .menuCard,.kind-diary .menuCard,.kind-achievements .menuCard,
-.kind-mart .menuCard,.kind-townmap .menuCard{
+.kind-mart .menuCard,.kind-townmap .menuCard,.kind-options .menuCard,
+.kind-save .menuCard,.kind-pokegear .menuCard,.kind-phone .menuCard,
+.kind-pcmenu .menuCard{overflow:hidden;padding:0;position:relative;background:transparent}
+.kind-pcmenu-x .menuCard,
+.kind-jukebox .menuCard,.kind-dexsearch .menuCard{
   overflow:hidden;padding:0;position:relative;background:#101418}
 .scr{position:absolute;inset:0;
   font-family:"Barlow Semi Condensed","IBM Plex Sans",sans-serif;font-weight:600}
 .scrBg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;
   image-rendering:pixelated;pointer-events:none}
-.scrTxt{position:absolute;white-space:nowrap;line-height:1.02;
+.scrTxt{position:absolute;z-index:6;white-space:nowrap;line-height:1.02;
   font-size:5.15cqw;letter-spacing:-.01em;pointer-events:none}
 .scrTxt.small{font-size:4.3cqw}
 .scrTxt.tiny{font-size:3.95cqw;white-space:pre}
@@ -279,10 +283,41 @@ button{min-height:40px;cursor:pointer}
 .partyGauge.g2>i{background:linear-gradient(#f84838 25%,#f89898 25% 75%,#f84838 75%)}
 .kind-card .partyCmd{width:24%;font-size:3.6cqw}
 .kind-card .partyCmd button{padding:.6cqw 1.6cqw}
-.partyCmd{left:auto;right:1.5%;bottom:2%;min-width:30%;max-width:46%}
+.partyCmd{left:auto;right:1.5%;bottom:2%;min-width:30%;max-width:46%;max-height:72%;overflow-y:auto}
 .partyCmd button{font-size:4.2cqw;padding:.7cqw 2.4cqw .7cqw 5.2cqw}
 .partyHelp{left:1.5%;bottom:2%;width:50%}
 .partyHelp .scrCmdMsg{font-size:4.4cqw}
+
+/* Opciones/guardar/Pokégear/PC fieles: ventanas del juego sobre
+   sus fondos, filas de 32px y cursor ▶ como Window_Command. */
+.winBox{position:absolute;background:#f8f8f8;border:.6cqw solid #486890;
+  border-radius:1.6cqw;box-shadow:inset 0 0 0 .4cqw #d8e4f0;z-index:4}
+.winBox.skin{background-size:100% 100%;image-rendering:pixelated}
+.cmdList{position:absolute;z-index:5}
+.cmdList button{display:flex;align-items:center;width:100%;text-align:left;
+  background:transparent;border:0;color:#585850;font:inherit;font-weight:600;
+  text-shadow:.39cqw .39cqw 0 #a8b8b8;padding:0 2cqw 0 6cqw;position:relative;
+  line-height:1.05;min-height:0;white-space:nowrap;overflow:hidden}
+.cmdList button.sel::before{content:"▶";position:absolute;left:1.8cqw;
+  color:#383840;font-size:4.2cqw}
+.cmdList button:disabled{opacity:.45}
+.cmdList .cmdRight{margin-left:auto;padding-left:2cqw}
+.optVals{margin-left:auto;display:flex;gap:2cqw}
+.optVals .on{color:#f83018;text-shadow:.39cqw .39cqw 0 #f8b0a0}
+.optSlider{margin-left:auto;width:38%;display:flex;align-items:center;gap:2cqw}
+.optSlider .track{flex:1;height:.8cqw;background:#585850;position:relative}
+.optSlider .knob{position:absolute;top:50%;width:1.6cqw;height:3.2cqw;
+  background:#f83018;transform:translate(-50%,-50%)}
+.optSlider .num{color:#f83018;text-shadow:.39cqw .39cqw 0 #f8b0a0;min-width:7cqw;text-align:right}
+.gearBtn{position:absolute;background:transparent;border:0;padding:0;min-height:0;z-index:5}
+.gearBtn img{width:100%;height:100%;object-fit:fill;image-rendering:pixelated;display:block}
+.gearBtn .gearIcon{position:absolute;left:6.5%;top:50%;width:14.5%;
+  transform:translateY(-50%);height:auto}
+.gearBtn .gearLabel{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;color:#f8f8f8;font:inherit;font-weight:600;
+  font-size:5.2cqw;text-shadow:.39cqw .39cqw 0 #282828}
+.savePanel{position:absolute;z-index:4}
+.savePanel img{width:100%;height:100%;object-fit:fill;image-rendering:pixelated;display:block}
 @keyframes nestBlink{0%,100%{opacity:.35}50%{opacity:.85}}
 .nestPoint{position:absolute;background:#f00;animation:nestBlink 1s infinite;
   pointer-events:none}
@@ -322,6 +357,7 @@ button{min-height:40px;cursor:pointer}
    Pokémon y esto es solo la reserva. Antes los % se pensaron
    sobre 384 y todo quedaba ~1/4 más arriba: la base propia se
    veía cortada por la caja de datos y el sprite flotaba. */
+.battleMon.targetSel{filter:drop-shadow(0 0 1.2cqw #f8d030) drop-shadow(0 .8cqw .6cqw rgba(0,0,0,.35))}
 .battleMon{position:absolute;width:37.5%;height:66.7%;object-fit:fill;
   image-rendering:pixelated;
   filter:drop-shadow(0 .8cqw .6cqw rgba(0,0,0,.35))}
@@ -1181,7 +1217,7 @@ const $ = id => document.getElementById(id);
 /* Versión del emulador: subir este número en cada tanda que se suba
    a GitHub, para no confundir una entrega con la anterior. Se pinta
    arriba a la derecha, con ChemaJuveGames arriba a la izquierda. */
-const EMULATOR_VERSION="v1.03";
+const EMULATOR_VERSION="v1.04";
 $("emuVersion").textContent=EMULATOR_VERSION;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1972,12 +2008,16 @@ function playBgmFile(p){ const n=audioName(p); if(!n) return;
 function playBgsFile(p){ const n=audioName(p); if(!n) return;
   if(audioEls.bgs._name===n&&audioPlaying("bgs")) return;
   playAudio("bgs","BGS",n,iv(p,"volume",100),iv(p,"pitch",100)); }
-function playSeFile(p){ const n=audioName(p); if(n) playAudio("se","SE",n,iv(p,"volume",100),iv(p,"pitch",100)); }
+function seVolumeFactor(){
+  const o=G.ess&&G.ess.options;
+  return o&&o.seVolume!=null?o.seVolume/100:1;
+}
+function playSeFile(p){ const n=audioName(p); if(n) playAudio("se","SE",n,iv(p,"volume",100)*seVolumeFactor(),iv(p,"pitch",100)); }
 function playSe(name){
   if(!name) return;
   const candidates=[name,name.replace(/ /g,""),"SE_"+name];
   for(const n of candidates){
-    if(G.vfs&&G.vfs.getAny("Audio/SE/"+n,AUD_EXTS)){ playAudio("se","SE",n,80,100); return; }
+    if(G.vfs&&G.vfs.getAny("Audio/SE/"+n,AUD_EXTS)){ playAudio("se","SE",n,80*seVolumeFactor(),100); return; }
   }
 }
 
@@ -10271,6 +10311,253 @@ function menuItemsHtml(st){
   });
   return html+"</div>";
 }
+/* ---- Escenas fieles v1.04: Opciones, Guardar, Pokégear,
+   Teléfono, Radio y menús previos del PC. Coordenadas y textos
+   de PScreen_Options, PScreen_Save + MultiplesPartidas,
+   PScreen_Pokegear, PScreen_Phone, PScreen_Jukebox,
+   ItemStorageScene (PScreen_Bag) y pbTrainerPC (PScreen_Storage).
+   Las acciones son las de siempre; solo cambia la vista. */
+function winBox(x,y,w,h,skin){
+  const url=skin?picUrl(skin):"";
+  return "<div class='winBox"+(url?" skin":"")+"' style='left:"+PX(x)+
+    ";top:"+PY(y)+";width:"+PX(w)+";height:"+PY(h)+
+    (url?";background-image:url("+url+")":"")+"'></div>";
+}
+function cmdRowsHtml(st,x,y,w,rowH,visible,extra){
+  const total=st.items.length;
+  const scroll=clamp(st.sel-visible+1,0,Math.max(0,total-visible));
+  let html="<div class='cmdList' style='left:"+PX(x)+";top:"+PY(y)+
+    ";width:"+PX(w)+"'>";
+  for(let n=0;n<visible;n++){
+    const i=scroll+n; if(i>=total) break;
+    const it=st.items[i];
+    html+="<button type='button' class='menuItem"+(i===st.sel?" sel":"")+
+      "' data-i='"+i+"'"+(it.disabled?" disabled":"")+
+      " style='height:"+PY(rowH)+";font-size:"+(st._rowFont||"5.15cqw")+"'>"+
+      "<span>"+esc(it.label)+"</span>"+(extra?extra(it,i):"")+"</button>";
+  }
+  return html+"</div>";
+}
+function optionsHtml(st){
+  let html="<div class='scr'>";
+  html+=winBox(0,0,512,64);
+  html+=scrT("Opciones",16,10,0,SCR_DARK,SCR_DARKSH);
+  html+=winBox(0,64,512,224);
+  st._rowFont="4.55cqw";
+  html+=cmdRowsHtml(st,8,72,496,32,7,it=>{
+    if(it.slider!=null){
+      const pct=clamp(it.slider,0,100);
+      return "<span class='optSlider'><span class='track'>"+
+        "<span class='knob' style='left:"+pct+"%'></span></span>"+
+        "<span class='num'>"+Math.round(pct)+"</span></span>";
+    }
+    if(it.values)
+      return "<span class='optVals'>"+it.values.map((v,j)=>
+        "<span class='"+(j===it.valueIdx?"on":"")+"'>"+esc(v)+
+        "</span>").join("")+"</span>";
+    if(it.right) return "<span class='cmdRight'>"+esc(it.right)+"</span>";
+    return "";
+  });
+  html+=winBox(0,288,512,96);
+  html+=scrT(esc(st.msg||"Marco de diálogo 1."),24,306,0,SCR_DARK,SCR_DARKSH);
+  return html+"</div>";
+}
+function savePanelHtml(title,sub,x,y,w,h,selected,act){
+  const url=picUrl("Graphics/Pictures/loadPanels");
+  let html="<div class='savePanel' style='left:"+PX(x)+";top:"+PY(y)+
+    ";width:"+PX(w)+";height:"+PY(h)+"'>";
+  if(url){
+    /* loadPanels 408×536: panel corto sin elegir en y=444 y
+       elegido en y=490, de 46px de alto (MultiplesPartidas). */
+    const srcY=selected?490:444;
+    html+="<div class='scrImg' style='inset:0;background-image:url("+url+
+      ");background-size:100% "+(536/h*100)+"%;background-position:0 "+
+      (srcY/(536-h)*100)+"%'></div>";
+  }else html+=winBox(0,0,w,h);
+  html+="</div>";
+  html+=scrT(esc(title),x+24,y+6,0,SCR_WHITE,SCR_WSH);
+  if(sub) html+=scrT(esc(sub),x+w-24,y+6,1,SCR_WHITE,SCR_WSH,"small");
+  html+="<button type='button' class='scrBtn menuItem' data-act='"+act+
+    "' aria-label='"+esc(title)+"' style='left:"+PX(x)+";top:"+PY(y)+
+    ";width:"+PX(w)+";height:"+PY(h)+"'></button>";
+  return html;
+}
+function saveHtml(st){
+  const ess=G.ess;
+  let html="<div class='scr'>"+scrBg("Graphics/Pictures/loadbg");
+  /* Ventana de datos de la partida actual (PokemonSaveScene):
+     mapa centrado, Jugador/Tiempo/Medallas/Pokédex a la derecha,
+     arriba a la izquierda sobre el fondo de carga. */
+  html+=winBox(0,0,232,176);
+  html+=scrT(esc(mapName(G.mapId)||""),116,8,2,SCR_BLUE,SCR_BLUESH);
+  const hour=Math.floor((G.playSeconds||0)/3600);
+  const min=Math.floor((G.playSeconds||0)/60)%60;
+  const rows=[["Jugador",G.playerName||""],
+    ["Tiempo",String(hour).padStart(2,"0")+":"+String(min).padStart(2,"0")],
+    ["Medallas",String(ess?ess.badges.filter(Boolean).length:0)]];
+  if(ess&&ess.pokedex) rows.push(["Pokédex",ess.caught.size+"/"+ess.seen.size]);
+  rows.forEach((r,j)=>{
+    html+=scrT(r[0],16,44+j*32,0,SCR_DARK,SCR_DARKSH);
+    html+=scrT(esc(r[1]),216,44+j*32,1,SCR_BLUE,SCR_BLUESH);
+  });
+  /* Ranuras como paneles de carga a la derecha y comandos extra
+     del emulador en ventanita abajo a la derecha; la pregunta
+     del original abajo a la izquierda. */
+  const slots=st.saveSlots||[];
+  slots.forEach((s,i)=>{
+    html+=savePanelHtml("Partida "+(i+1),s?s.map:"Vacía",
+      248,8+i*56,256,46,!st.saveSub&&st.sel===i,"saveslot"+i);
+  });
+  const extra=st.saveSub?st.items:st.items.slice(slots.length);
+  const base=st.saveSub?0:slots.length;
+  if(extra.length){
+    const h=extra.length*32+16,ey=384-h-8;
+    html+=winBox(264,ey,240,h);
+    html+="<div class='cmdList' style='left:"+PX(272)+";top:"+PY(ey+8)+
+      ";width:"+PX(224)+"'>"+extra.map((it,j)=>{
+        const i=base+j;
+        return "<button type='button' class='menuItem"+
+          (i===st.sel?" sel":"")+"' data-i='"+i+"'"+
+          (it.disabled?" disabled":"")+
+          " style='height:"+PY(32)+";font-size:4.2cqw'><span>"+
+          esc(it.label)+"</span></button>";
+      }).join("")+"</div>";
+  }
+  html+=winBox(8,288,248,88);
+  html+="<div class='scrTxt wrap' style='left:"+PX(24)+";top:"+PY(300)+
+    ";width:"+PX(216)+";font-size:4.6cqw;color:"+SCR_DARK+"'>"+
+    esc(st.msg||"¿Quieres guardar la partida?")+"</div>";
+  return html+"</div>";
+}
+function pokegearHtml(st){
+  const female=G.scriptVars&&G.scriptVars.__playerIndex===1;
+  let html="<div class='scr'>"+(scrBg("Graphics/Pictures/pokegearbg"+
+    (female?"f":""))||scrBg("Graphics/Pictures/pokegearbg"));
+  const btn=picUrl("Graphics/Pictures/pokegearButton"+(female?"f":""))||
+    picUrl("Graphics/Pictures/pokegearButton");
+  const n=st.items.length;
+  st.items.forEach((it,i)=>{
+    const y=196-n*24+i*48;
+    const icon=picUrl("Graphics/Pictures/pokegear"+it.gearIcon);
+    html+="<button type='button' class='gearBtn menuItem"+
+      (i===st.sel?" sel":"")+"' data-i='"+i+"' style='left:"+PX(118)+
+      ";top:"+PY(y)+";width:"+PX(276)+";height:"+PY(52)+"'>"+
+      (btn?"<div class='scrImg' style='inset:0;background-image:url("+btn+
+        ");background-size:100% 200%;background-position:0 "+
+        (i===st.sel?"100%":"0%")+"'></div>":"")+
+      (icon?"<img class='gearIcon' alt='' src='"+icon+"'>":"")+
+      "<span class='gearLabel'>"+esc(it.label)+"</span></button>";
+  });
+  return html+"</div>";
+}
+function phoneHtml(st){
+  let html="<div class='scr'>"+scrBg("Graphics/Pictures/phonebg");
+  html+=scrT("Celular",16,-6,0,SCR_WHITE,"#000000");
+  const contacts=st.phoneContacts||[];
+  const sel=contacts[st.sel];
+  if(sel){
+    /* Sprite del contacto en (86,134) centrado por su cuarto. */
+    const path=sel.charPath;
+    const url=path?picUrl(path):"";
+    if(url)
+      html+="<div class='scrImg' style='left:"+PX(54)+";top:"+PY(86)+
+        ";width:"+PX(64)+";height:"+PY(96)+";background-image:url("+url+
+        ");background-size:400% 400%;background-position:0 0'></div>";
+    html+=winBox(162,320,354,64);
+    html+=scrT(esc(sel.map||""),339,334,2,SCR_DARK,SCR_DARKSH);
+  }
+  const rematch=contacts.filter(c=>c.rematch).length;
+  html+=winBox(-8,224,180,160);
+  html+=scrT("Registrados",8,232,0,SCR_DARK,SCR_DARKSH,"small");
+  html+=scrT(String(contacts.length),156,264,1,SCR_DARK,SCR_DARKSH,"small");
+  html+=scrT("Esperando<br>revancha",8,292,0,SCR_DARK,SCR_DARKSH,"tiny");
+  html+=scrT(String(rematch),156,340,1,SCR_DARK,SCR_DARKSH,"small");
+  /* Lista (152,32) de 370×304 con phoneSel de 338×48. */
+  const visible=8,total=st.items.length;
+  const scroll=clamp(st.sel-visible+1,0,Math.max(0,total-visible));
+  for(let k=0;k<visible;k++){
+    const i=scroll+k; if(i>=total) break;
+    const it=st.items[i],y=56+k*32;
+    if(i===st.sel) html+=scrImg("Graphics/Pictures/phoneSel",160,y-8,338,48);
+    html+=scrT(esc(it.label),196,y,0,SCR_DARK,SCR_DARKSH);
+    if(it.right) html+=scrT(esc(it.right),452,y,1,SCR_DARK,SCR_DARKSH);
+    if(contacts[i]&&contacts[i].rematch)
+      html+=scrImg("Graphics/Pictures/phoneRematch",468,y+8,24,24);
+    html+="<button type='button' class='scrBtn menuItem"+
+      (i===st.sel?" sel":"")+"' data-i='"+i+"' aria-label='"+
+      esc(it.label)+"' style='left:"+PX(152)+";top:"+PY(y-4)+
+      ";width:"+PX(360)+";height:"+PY(32)+"'></button>";
+  }
+  if(st.msg) html+="<div class='scrMsg'>"+esc(st.msg)+"</div>";
+  return html+"</div>";
+}
+function jukeboxHtml(st){
+  let html="<div class='scr'>"+scrBg("Graphics/Pictures/jukeboxbg");
+  html+=scrT("Radio",16,-6,0,SCR_WHITE,"#000000");
+  html+=cmdRowsHtml(st,94,112,324,32,6,it=>it.right?
+    "<span class='cmdRight'>"+esc(it.right)+"</span>":"");
+  if(st.msg)
+    html+=scrT(esc(st.msg),256,336,2,SCR_WHITE,"#000000");
+  return html+"</div>";
+}
+function pcMenuHtml(st){
+  const pc=st.pcMenu||{};
+  let html="<div class='scr'>";
+  if(pc.bg) html+=scrBg(pc.bg);
+  if(pc.title)
+    html+=scrT(esc(pc.title).replace(" ","<br>"),14,16,0,SCR_WHITE,
+      "#000000","small");
+  if(pc.mode==="items"){
+    /* ItemStorageScene: lista (98,14) 334×256, 7 visibles,
+       título a la izquierda, icono (50,334) y descripción
+       abajo desde x=84. */
+    html+=winBox(98,14,334,256);
+    html+=cmdRowsHtml(st,106,22,318,32,7,it=>it.right?
+      "<span class='cmdRight'>"+esc(it.right)+"</span>":"");
+    const sel=st.items[st.sel]||{};
+    if(sel.iconId!=null){
+      const icon=picUrl("Graphics/Icons/item"+
+        String(sel.iconId).padStart(3,"0"));
+      if(icon) html+="<img class='scrImg' alt='' src='"+icon+
+        "' style='left:"+PX(26)+";top:"+PY(310)+";width:"+PX(48)+
+        ";height:"+PY(48)+"'>";
+    }
+    html+="<div class='scrTxt wrap' style='left:"+PX(84)+";top:"+PY(282)+
+      ";width:"+PX(412)+";color:#fff;text-shadow:.39cqw .39cqw 0 #000'>"+
+      esc(sel.desc||"")+"</div>";
+  }else{
+    /* Comandos del PC sobre el mapa: mensaje abajo a la
+       izquierda y ventanita de comandos abajo a la derecha,
+       como pbMessage/pbShowCommandsWithHelp del original. */
+    const w=pc.cmdWidth||280,h=st.items.length*32+16;
+    html+=winBox(512-w-8,384-h-8,w,h);
+    html+=cmdRowsHtml(st,512-w,384-h, w-16,32,st.items.length,
+      it=>it.right?"<span class='cmdRight'>"+esc(it.right)+"</span>":"");
+    const help=pc.help||(st.items[st.sel]&&st.items[st.sel].sub)||"";
+    html+=winBox(8,288,512-w-24,88);
+    html+="<div class='scrTxt wrap' style='left:"+PX(24)+";top:"+PY(300)+
+      ";width:"+PX(512-w-56)+";font-size:4.6cqw;color:"+SCR_DARK+"'>"+
+      esc(help)+"</div>";
+  }
+  return html+"</div>";
+}
+
+function dexSearchHtml(st){
+  let html="<div class='scr'>"+
+    (st.learnBg?scrBg(st.learnBg):"")||
+    scrBg("Graphics/Pictures/Pokedex/bg_search")||
+     scrBg("Graphics/Pictures/pokedexSearchbg");
+  html+=scrT(esc(st.title),256,6,2,SCR_WHITE,"#000000");
+  html+=winBox(56,44,400,248);
+  st._rowFont="4.6cqw";
+  html+=cmdRowsHtml(st,64,52,384,28,8);
+  const sub=st.msg||(st.items[st.sel]&&st.items[st.sel].sub)||"";
+  html+=winBox(8,300,496,76);
+  html+="<div class='scrTxt wrap' style='left:"+PX(24)+";top:"+PY(312)+
+    ";width:"+PX(464)+";font-size:4.6cqw;color:"+SCR_DARK+"'>"+
+    esc(sub.replace(/<[^>]+>/g,""))+"</div>";
+  return html+"</div>";
+}
 function renderMenu(){
   const st=G.menuState; if(!st) return;
   st.sel=clamp(st.sel,0,Math.max(0,st.items.length-1));
@@ -10373,6 +10660,20 @@ function renderMenu(){
     html=diaryHtml(st);
   }else if(st.kind==="townmap"){
     html=townMapHtml(st);
+  }else if(st.kind==="options"){
+    html=optionsHtml(st);
+  }else if(st.kind==="save"){
+    html=saveHtml(st);
+  }else if(st.kind==="pokegear"){
+    html=pokegearHtml(st);
+  }else if(st.kind==="phone"){
+    html=phoneHtml(st);
+  }else if(st.kind==="jukebox"){
+    html=jukeboxHtml(st);
+  }else if(st.kind==="pcmenu"){
+    html=pcMenuHtml(st);
+  }else if(st.kind==="dexsearch"){
+    html=dexSearchHtml(st);
   }else{
     const money=G.essentials&&G.ess?G.ess.money:G.gold;
     html="<h3>"+esc(st.title)+"</h3>"+
@@ -10405,6 +10706,12 @@ function renderMenu(){
   if(selEl) selEl.scrollIntoView({block:"nearest"});
 }
 function scrAction(st,act){
+  if(st.kind==="save"&&act.startsWith("saveslot")){
+    const i=+act.slice(8);
+    if(st.saveSub) openSaveSlotMenu(i,st.saveBack);
+    else { st.sel=i; menuAccept(); }
+    return;
+  }
   if(st.kind==="townmap"){ playSe("Cancel"); if(st.back) st.back(); else closeMenu(); }
   else if(st.kind==="encounters") closeMenu();
   else if(st.kind==="diary"){ playSe("Cancel"); if(st.back) st.back(); else closeMenu(); }
@@ -10439,6 +10746,11 @@ function gridMove(count,cols,sel,dir,disabled){
 }
 function menuSide(d){
   const st=G.menuState; if(!st) return;
+  if(st.kind==="options"){
+    const it=st.items[st.sel];
+    if(it&&it.cycle){ playSe("Choose"); it.cycle(d>0?1:-1); }
+    return;
+  }
   if(st.kind==="townmap") return townMapMove(st,d,0);
   if(st.kind==="quests") return questSideKey(st,d);
   if(st.kind==="mart") return martSideKey(st,d);
@@ -10557,72 +10869,108 @@ function saveSlotLabel(s){
   return mapName(s.mapId)+" · "+fmtPlayTime(s.playSeconds||0)+
     (when?" · "+when:"");
 }
-function openSaveMenu(back){
+function saveSlotsData(){
   if(!Array.isArray(G.saveSlots)) G.saveSlots=[null,null,null];
-  const items=[];
-  G.saveSlots.forEach((s,i)=>{
-    items.push({label:"Ranura "+(i+1),sub:esc(saveSlotLabel(s)),
-      action:()=>openSaveSlotMenu(i,back)});
-  });
-  items.push({label:"Exportar partida actual a archivo",
-    sub:"JSON, para seguir en otro momento",
+  return G.saveSlots.map(s=>s?{map:mapName(s.mapId)||"",
+    detail:saveSlotLabel(s)}:null);
+}
+function openSaveMenu(back){
+  const slots=saveSlotsData();
+  const items=slots.map((s,i)=>({label:"Partida "+(i+1),
+    action:()=>openSaveSlotMenu(i,back)}));
+  items.push({label:"Exportar partida",
     action:()=>exportSaveFile()});
-  items.push({label:"Importar partida de archivo",
+  items.push({label:"Importar partida",
     action:()=>$("fileSave").click()});
   items.push({label:"Pantalla de título",
     action:async()=>{ closeMenu(); await showTitleScreen(); }});
   items.push({label:"Volver",action:()=>back?back():openEssMenuRoot()});
   setMenu("save",items,"Guardar",back||(()=>openEssMenuRoot()),
-    "Tres ranuras en esta sesión; exporta a archivo para conservarlas.");
+    "¿Quieres guardar la partida?",
+    {kind:"save",saveSlots:slots,saveBack:back});
 }
 function openSaveSlotMenu(i,back){
   const s=G.saveSlots[i];
   const items=[
-    {label:"Guardar aquí",sub:mapName(G.mapId),
+    {label:"Guardar aquí",
       action:()=>{ saveSnapshot(i); openSaveSlotMenu(i,back); }},
-    {label:"Cargar esta ranura",disabled:!s,
-      sub:s?esc(saveSlotLabel(s)):"vacía",
+    {label:"Cargar partida",disabled:!s,
       action:()=>loadSaveSlot(i)},
-    {label:"Exportar esta ranura a archivo",disabled:!s,
+    {label:"Exportar a archivo",disabled:!s,
       action:()=>exportSaveFile(i)},
-    {label:"Borrar esta ranura",disabled:!s,
+    {label:"Borrar partida",disabled:!s,
       action:()=>{ G.saveSlots[i]=null; openSaveSlotMenu(i,back); }},
     {label:"Volver",action:()=>openSaveMenu(back)},
   ];
-  setMenu("saveslot",items,"Ranura "+(i+1),()=>openSaveMenu(back));
+  setMenu("saveslot",items,"Partida "+(i+1),()=>openSaveMenu(back),
+    s?"Ya hay una partida guardada. ¿Quieres sobrescribirla?":
+      "¿Quieres guardar la partida?",
+    {kind:"save",saveSlots:saveSlotsData(),saveSub:true,saveBack:back,sel:0});
 }
-function openOptionsMenu(){
+/* Opciones fieles a PokemonOptionScene: Volumen Música y
+   Volumen Efec. Esp. con deslizador 0-100 de 5 en 5, Velocidad
+   del texto Lenta/Normal/Rápida, Animación de batalla Sí/No,
+   Estilo de batalla Cambio/Mantener y Tecla Correr
+   Sostener/Pulsar, con ←→ para cambiar y Salir al final.
+   Después van las del emulador (velocidad del juego, sonido y
+   seguidor) para no perder funcionalidad. */
+function openOptionsMenu(sel){
   const o=G.ess.options;
+  if(o.bgmVolume==null) o.bgmVolume=Math.round((G.bgmVolume==null?1:G.bgmVolume)*100);
+  if(o.seVolume==null) o.seVolume=100;
+  if(o.battleAnim==null) o.battleAnim=0;
+  const enumItem=(label,values,idx,set)=>({
+    label,values,valueIdx:idx,
+    cycle:d=>{ const v=(idx+d+values.length)%values.length;
+      set(v); openOptionsMenu(sel); },
+    action:()=>{ const v=(idx+1)%values.length;
+      set(v); openOptionsMenu(sel); }});
+  const sliderItem=(label,value,set)=>({
+    label,slider:value,
+    cycle:d=>{ set(clamp(value+d*5,0,100)); openOptionsMenu(sel); },
+    action:()=>{ set(value>=100?0:value+5); openOptionsMenu(sel); }});
   const items=[
-    {label:"Velocidad del texto",right:["Lenta","Media","Rápida"][o.textSpeedIdx||1],
-      action:()=>{ o.textSpeedIdx=((o.textSpeedIdx||1)+1)%3;
-        o.textSpeed=[26,14,4][o.textSpeedIdx]; openOptionsMenu(); }},
-    {label:"Estilo de batalla",
-      right:(o.battleStyle||0)===1?"Mantener":"Cambio",
-      action:()=>{ o.battleStyle=(o.battleStyle||0)===1?0:1;
-        openOptionsMenu(); }},
-    {label:"Velocidad del juego",right:"×"+speedMul,
-      action:()=>{ cycleSpeed(); openOptionsMenu(); }},
-    {label:"Correr sin mantener Z",right:o.runToggle?"Sí":"No",
-      action:()=>{ o.runToggle=!o.runToggle; openOptionsMenu(); }},
-    {label:"Sonido",right:G.muted?"No":"Sí",
-      action:()=>{ setMuted(!G.muted); openOptionsMenu(); }},
-    {label:"Volumen de la música",right:Math.round((G.bgmVolume==null?1:G.bgmVolume)*100)+"%",
-      action:()=>{ const steps=[1,0.7,0.4,0];
-        const i=steps.indexOf(G.bgmVolume==null?1:G.bgmVolume);
-        G.bgmVolume=steps[(i+1)%steps.length];
-        const p=midiPlayers.bgm;
-        if(p&&audioCtx) p.gain.gain.setTargetAtTime(
-          p.baseGain*G.bgmVolume,audioCtx.currentTime,0.05);
-        if(audioEls.bgm.src&&!audioEls.bgm._midi){
-          audioEls.bgm._baseVol=G.bgmVolume; applyMasterVolume(); }
-        openOptionsMenu(); }},
-    {label:"Pokémon seguidor",right:G.ess.follower.active&&G.ess.follower.visible?"Sí":"No",
+    sliderItem("Volumen Música",o.bgmVolume,v=>{
+      o.bgmVolume=v; G.bgmVolume=v/100;
+      const p=midiPlayers.bgm;
+      if(p&&audioCtx) p.gain.gain.setTargetAtTime(
+        p.baseGain*G.bgmVolume,audioCtx.currentTime,0.05);
+      if(audioEls.bgm.src&&!audioEls.bgm._midi){
+        audioEls.bgm._baseVol=G.bgmVolume; applyMasterVolume(); }
+    }),
+    sliderItem("Volumen Efec. Esp.",o.seVolume,v=>{ o.seVolume=v; }),
+    enumItem("Velocidad del texto",["Lenta","Normal","Rápida"],
+      o.textSpeedIdx==null?1:o.textSpeedIdx,
+      v=>{ o.textSpeedIdx=v; o.textSpeed=[26,14,4][v]; }),
+    enumItem("Animación de batalla",["Sí","No"],o.battleAnim,
+      v=>{ o.battleAnim=v; }),
+    enumItem("Estilo de batalla",["Cambio","Mantener"],
+      o.battleStyle||0,v=>{ o.battleStyle=v; }),
+    enumItem("Tecla Correr",["Sostener","Pulsar"],
+      o.runToggle?1:0,v=>{ o.runToggle=v===1; }),
+    enumItem("Velocidad del juego",["×1","×2","×3"],
+      speedMul-1,v=>setSpeedMul(v+1)),
+    enumItem("Sonido",["Sí","No"],G.muted?1:0,
+      v=>setMuted(v===1)),
+    {label:"Pokémon seguidor",
+      values:["Sí","No"],
+      valueIdx:G.ess.follower.active&&G.ess.follower.visible?0:1,
       disabled:!G.ess.party.length,
-      action:()=>{ toggleFollower(); openOptionsMenu(); }},
-    {label:"Volver",action:()=>openEssMenuRoot()},
+      cycle:()=>{ toggleFollower(); openOptionsMenu(sel); },
+      action:()=>{ toggleFollower(); openOptionsMenu(sel); }},
+    {label:"Salir",action:()=>openEssMenuRoot()},
   ];
-  setMenu("options",items,"Opciones",()=>openEssMenuRoot());
+  /* La fila elegida se recuerda entre repintados al cambiar un
+     valor con ←→ o Intro, como en la ventana original. */
+  const cur=sel==null?(G.menuState&&G.menuState.view==="options"?
+    G.menuState.sel:0):sel;
+  items.forEach((it,i)=>{
+    const cyc=it.cycle,act=it.action;
+    if(cyc) it.cycle=d=>{ sel=i; cyc(d); };
+    if(act&&it.label!=="Salir") it.action=()=>{ sel=i; act(); };
+  });
+  setMenu("options",items,"Opciones",()=>openEssMenuRoot(),
+    "Marco de diálogo 1.",{kind:"options",sel:cur});
 }
 function toggleFollower(){
   const f=G.ess.follower;
@@ -10981,29 +11329,51 @@ function achievementsAction(st,act){
 /* ---------- Teléfono / Pokégear ----------
    Contactos registrados por los eventos (pbPhoneRegister*): llamar
    para charlar o pedir revancha a los entrenadores. */
+/* Pokégear fiel a Scene_Pokegear: fondo pokegearbg(f) y botones
+   pokegearButton de 276×52 en x=118, y=196-24·n+48·i, con icono
+   pokegearMapa/Celular/Radio. Mapa, Celular (si hay contactos)
+   y Radio, como el original. */
 function openPhone(){
-  const ess=G.ess,items=[];
-  const contacts=(ess&&ess.phone)||[];
-  for(const ph of contacts){
-    const type=G.pbs&&G.pbs.trainerTypes.get(String(ph.type||"").toUpperCase());
-    const label=(type?type.name+" ":"")+ph.name;
-    items.push({label,right:ph.battles?("×"+ph.battles):"",
-      sub:ph.type&&ph.type!=="NPC"?"Entrenador registrado":"Contacto",
-      action:()=>openPhoneContact(ph)});
-  }
-  if(!contacts.length)
-    items.push({label:"Sin contactos registrados todavía",disabled:true});
-  items.push({label:"Mapa de la región",action:()=>openTownMap()});
-  items.push({label:"Radio",sub:"Marcha, Nana, Oak o tu música",
+  const contacts=(G.ess&&G.ess.phone)||[];
+  const items=[{label:"Mapa",gearIcon:"Map",
+    action:()=>openTownMap(()=>openPhone())}];
+  if(contacts.length)
+    items.push({label:"Celular",gearIcon:"Phone",
+      action:()=>openPhoneList()});
+  items.push({label:"Radio",gearIcon:"Jukebox",
     action:()=>openJukebox()});
-  items.push({label:"Volver",action:()=>openEssMenuRoot()});
-  setMenu("phone",items,"Teléfono",()=>openEssMenuRoot(),
-    contacts.length?"Elige a quién llamar.":"");
+  setMenu("pokegear",items,"Pokégear",()=>openEssMenuRoot(),"",
+    {kind:"pokegear"});
+}
+function phoneContactData(ph){
+  const type=G.pbs&&G.pbs.trainerTypes.get(String(ph.type||"").toUpperCase());
+  const label=(type?type.name+" ":"")+ph.name;
+  const charPath=type?"Graphics/Characters/trchar"+
+    String(type.id).padStart(3,"0"):"Graphics/Characters/phone001";
+  return {label,charPath,map:ph.mapName||"",
+    rematch:!!(ph.type&&ph.type!=="NPC"&&(ph.battles||0)>=1)};
+}
+function openPhoneList(){
+  const contacts=(G.ess&&G.ess.phone)||[];
+  if(!contacts.length){
+    setMenu("phone",[{label:"Salir",action:()=>openPhone()}],
+      "Celular",()=>openPhone(),
+      "No hay ningún número de teléfono guardado.",{kind:"phone",
+      phoneContacts:[]});
+    return;
+  }
+  const data=contacts.map(phoneContactData);
+  const items=contacts.map((ph,i)=>({label:data[i].label,
+    right:ph.battles?("×"+ph.battles):"",
+    action:()=>openPhoneContact(ph)}));
+  setMenu("phone",items,"Celular",()=>openPhone(),"",
+    {kind:"phone",phoneContacts:data});
 }
 /* Radio / jukebox del Pokégear (Scene_Jukebox del juego): Marcha
    atrae Pokémon salvajes (como la Flauta Blanca), Nana los ahuyenta
    (Flauta Negra), Oak es neutra y Personalizar deja elegir cualquier
-   BGM del juego como música por defecto de los mapas. */
+   BGM del juego como música por defecto de los mapas. Vista con
+   jukeboxbg, cabecera «Radio» y comandos en (94,92) de 324×224. */
 function openJukebox(msg){
   const ess=G.ess;
   if(!ess.radio) ess.radio={mode:"",custom:""};
@@ -11016,23 +11386,22 @@ function openJukebox(msg){
   };
   const items=[
     {label:"Marcha",right:ess.radio.mode==="march"?"♪":"",
-      sub:"Atrae Pokémon salvajes",
       action:()=>play("march","Radio - March",2,"Marcha")},
     {label:"Nana",right:ess.radio.mode==="lullaby"?"♪":"",
-      sub:"Ahuyenta Pokémon salvajes",
       action:()=>play("lullaby","Radio - Lullaby",0.5,"Nana")},
     {label:"Oak",right:ess.radio.mode==="oak"?"♪":"",
       action:()=>play("oak","Radio - Oak",1,"Oak")},
     {label:"Personalizar",right:ess.defaultBgm?"♪":"",
-      sub:ess.defaultBgm?esc(ess.defaultBgm):"Elige la música de los mapas",
       action:()=>openJukeboxCustom()},
-    {label:"Apagar la radio",action:()=>{
+    {label:"Salir",action:()=>openPhone()},
+  ];
+  if(ess.radio.mode)
+    items.splice(4,0,{label:"Apagar la radio",action:()=>{
       ess.radio.mode=""; ess.encounterRateMod=1;
       playMapBgm(); openJukebox("Radio apagada.");
-    }},
-    {label:"Volver",action:()=>openPhone()},
-  ];
-  setMenu("jukebox",items,"Radio",()=>openPhone(),msg||"");
+    }});
+  setMenu("jukebox",items,"Radio",()=>openPhone(),msg||"",
+    {kind:"jukebox"});
 }
 function openJukeboxCustom(){
   const ess=G.ess;
@@ -11042,7 +11411,6 @@ function openJukeboxCustom(){
     if(base&&!names.has(base.toLowerCase())) names.set(base.toLowerCase(),base);
   }
   const items=[{label:"(Por defecto)",right:!ess.defaultBgm?"✓":"",
-    sub:"La música propia de cada mapa",
     action:()=>{
       ess.defaultBgm=""; if(ess.radio) ess.radio.custom="";
       playMapBgm(); openJukebox("Música por defecto.");
@@ -11057,9 +11425,10 @@ function openJukeboxCustom(){
         playAudio("bgm","BGM",name,100,100);
         openJukebox("♪ "+name);
       }});
-  items.push({label:"Volver",action:()=>openJukebox()});
-  setMenu("jukeboxcustom",items,"Radio · Personalizar",()=>openJukebox(),
-    names.size?"":"No se encontró música en Audio/BGM.");
+  items.push({label:"Salir",action:()=>openJukebox()});
+  setMenu("jukeboxcustom",items,"Radio",()=>openJukebox(),
+    names.size?"":"No se encontró música en Audio/BGM.",
+    {kind:"jukebox"});
 }
 /* Música del mapa actual, respetando la elegida en la radio. */
 function playMapBgm(){
@@ -11089,7 +11458,7 @@ function openPhoneContact(ph){
       ];
       await showMessage("☎ "+label+"\n"+
         lines[Math.floor(Math.random()*lines.length)]);
-      openPhone();
+      openPhoneList();
     }},
   ];
   if(isTrainer) items.push({label:"Pedir revancha",action:async()=>{
@@ -11100,8 +11469,10 @@ function openPhoneContact(ph){
     ph.battles=(ph.battles||0)+1;
     await startTrainerBattle(ph.type,ph.name,ph.partyId||0,{});
   }});
-  items.push({label:"Volver",action:()=>openPhone()});
-  setMenu("phonecontact",items,label,()=>openPhone());
+  items.push({label:"Salir",action:()=>openPhoneList()});
+  const data=phoneContactData(ph);
+  setMenu("phonecontact",items,label,()=>openPhoneList(),"",
+    {kind:"phone",phoneContacts:[data]});
 }
 /* ---------- Resumen del Pokémon (como Essentials) ---------- */
 function statBarHtml(label,value,max){
@@ -12330,7 +12701,7 @@ function dexOpenSearch(st,msg){
       label:(i===current?"✓ ":"")+label,
       action:()=>{ apply(i); dexOpenSearch(st); }}));
     items.push({label:"Volver",action:()=>dexOpenSearch(st)});
-    setMenu("dexsearchpick",items,title,()=>dexOpenSearch(st));
+    setMenu("dexsearchpick",items,title,()=>dexOpenSearch(st),"",{kind:"dexsearch"});
   };
   const typeOptions=()=>{
     const types=[...G.pbs.types.values()]
@@ -12400,7 +12771,7 @@ function dexOpenSearch(st,msg){
       }},
     {label:"Cancelar",action:backToDex},
   ];
-  setMenu("dexsearch",items,"Modo de Búsqueda",backToDex,msg||"");
+  setMenu("dexsearch",items,"Modo de Búsqueda",backToDex,msg||"",{kind:"dexsearch"});
 }
 function partyItemHtml(p){
   const sp=speciesData(p.internal||p.species);
@@ -12430,6 +12801,7 @@ function statusName(st){
 function partyHtml(st){
   const party=G.ess?G.ess.party:[];
   const actions=st.party&&st.party.actionsIndex!=null;
+  const target=st.party&&st.party.target;
   const selIndex=actions?st.party.actionsIndex:st.sel;
   let html="<div class='scr'>"+scrBg("Graphics/Pictures/partybg");
   party.forEach((p,i)=>{
@@ -12476,7 +12848,10 @@ function partyHtml(st){
       (cancelSel?" sel":"")+"' data-i='"+party.length+
       "' aria-label='Salir' style='left:"+PX(398)+";top:"+PY(345)+
       ";width:"+PX(112)+";height:"+PY(36)+"'></button>";
-    if(st.msg) html+="<div class='scrMsg'>"+esc(st.msg)+"</div>";
+    if(target)
+      html+="<div class='scrCmd partyHelp'><div class='scrCmdMsg'>"+
+        esc(st.msg||"Escoge un Pokémon")+"</div></div>";
+    else if(st.msg) html+="<div class='scrMsg'>"+esc(st.msg)+"</div>";
   }else{
     const p=party[st.party.actionsIndex];
     html+="<div class='scrCmd partyHelp'><div class='scrCmdMsg'>"+
@@ -12492,8 +12867,10 @@ function openPartyMenu(back,msg){
   const items=G.ess.party.map((p,i)=>Object.assign(partyItemHtml(p),{
     action:()=>openPartyActions(i,back)}));
   items.push({label:"Salir",action:()=>back?back():openEssMenuRoot()});
-  setMenu("party",items,"Pokémon",back||(()=>openEssMenuRoot()),msg||"",
-    {kind:"party",party:{back}});
+  setMenu("party",items,"Pokémon",back||(()=>openEssMenuRoot()),
+    msg||(G.ess.party.length>1?"Elige un Pokémon.":
+      "Elige un Pokémon o cancela."),
+    {kind:"party",party:{back,target:true}});
 }
 function openPartyActions(i,back){
   const p=G.ess.party[i]; if(!p) return openPartyMenu(back);
@@ -12705,9 +13082,12 @@ function openGiveTarget(internal,pocket,back){
       openBag(pocket,back,null,pokemonName(p)+" lleva ahora "+
         ((itemData(internal)||{}).name||internal)+".");
     }}));
-  items.push({label:"Volver",action:()=>openBagActions(internal,pocket,back)});
+  items.push({label:"Salir",action:()=>openBagActions(internal,pocket,back)});
+  const it=itemData(internal);
   setMenu("givetarget",items,"¿A quién se lo das?",
-    ()=>openBagActions(internal,pocket,back));
+    ()=>openBagActions(internal,pocket,back),
+    "Dar "+(it?it.name:internal)+" a ¿qué Pokémon?",
+    {kind:"party",party:{target:true}});
 }
 const HEAL_AMOUNTS={POTION:20,SUPERPOTION:50,HYPERPOTION:200,MAXPOTION:9999,
   FULLRESTORE:9999,FRESHWATER:50,SODAPOP:60,LEMONADE:80,MOOMOOMILK:100,
@@ -12943,10 +13323,18 @@ async function learnMoveInteractive(p,moveInternal,say){
     });
     if(G.battle){ G.battle.view="msg"; renderBattle(); }
   }else{
-    const labels=p.moves.map(m=>{ const d=moveData(m.internal);
-      return "Olvidar "+(d?d.name:m.internal); });
-    labels.push("No aprender "+md.name);
-    idx=await showChoices(labels,0);
+    idx=await new Promise(resolve=>{
+      const items=p.moves.map((m,i)=>{ const d=moveData(m.internal);
+        return {label:(d?d.name:m.internal)+"  PP "+m.pp+"/"+m.maxPp,
+          sub:d?typeName(d.type)+" · "+(d.power||"—"):"",
+          action:()=>{ closeMenu(); resolve(i); }}; });
+      items.push({label:"No aprender "+md.name,
+        action:()=>{ closeMenu(); resolve(-1); }});
+      setMenu("learnmove",items,"¿Qué movimiento debe olvidar "+name+"?",
+        ()=>{ closeMenu(); resolve(-1); },
+        name+" quiere aprender "+md.name+".",
+        {kind:"dexsearch",learnBg:"Graphics/Pictures/Summary/bg_learnmove"});
+    });
   }
   if(idx<0||idx>=p.moves.length){
     await say(name+" no aprendió "+md.name+".");
@@ -13818,93 +14206,96 @@ function openStorage(command,onExit){
 }
 function openPcMove(){ openStorage(2,()=>closeMenu()); }
 function openPcBoxes(){ openStorage(2,()=>closeMenu()); }
+/* Menús previos del PC fieles a pbTrainerPC/pbShowCommandsWithHelp:
+   mensaje/ayuda abajo a la izquierda y ventanita de comandos
+   abajo a la derecha sobre el fondo del PC, en vez de la lista
+   genérica. El almacén de objetos usa ItemStorageScene con
+   pcItembg, lista (98,14), icono y descripción. */
+function pcChoose(help,labels,subs,bg){
+  return new Promise(res=>{
+    const items=labels.map((label,i)=>({label,sub:subs?subs[i]:"",
+      action:()=>res(i)}));
+    setMenu("pcmenu",items,"PC",()=>res(-1),"",
+      {kind:"pcmenu",pcMenu:{help,bg:bg||"",
+        cmdWidth:280}});
+  });
+}
 async function storageCommandsMenu(){
   while(true){
-    const choice=await new Promise(res=>{
-      const items=[
-        {label:"Sacar Pokémon",
-          sub:"Saca Pokémon de las cajas y añádelos a tu equipo.",
-          action:()=>res(0)},
-        {label:"Dejar Pokémon",
-          sub:"Deja Pokémon de tu equipo en las cajas.",
-          action:()=>res(1)},
-        {label:"Mover Pokémon",
-          sub:"Organiza los Pokémon de las cajas y de tu equipo.",
-          action:()=>res(2)},
-        {label:"¡Nos vemos!",sub:"Vuelve al PC anterior.",
-          action:()=>res(-1)},
-      ];
-      setMenu("pccommands",items,"PC de Alguien",()=>res(-1),
-        "Sistema de Almacenamiento de Pokémon");
-    });
-    if(choice<0) return;
+    const choice=await pcChoose("Sistema de Almacenamiento de Pokémon",
+      ["Sacar Pokémon","Dejar Pokémon","Mover Pokémon","¡Nos vemos!"],
+      ["Pasar un Pokémon guardado en una Caja a tu equipo.",
+       "Guardar un Pokémon de tu equipo en una Caja.",
+       "Mover los Pokémon de las Cajas y tu equipo.",
+       "Regresar al menú anterior."]);
+    if(choice<0||choice===3) return;
     await new Promise(res=>openStorage(choice,res));
   }
 }
-async function pcAsk(text,options,cancel){
-  const box=$("msgbox"),el=$("msgtext");
-  el.textContent=text; box.classList.add("show");
-  const choice=await showChoices(options,cancel);
-  box.classList.remove("show");
-  return choice;
-}
 async function trainerPcMenu(playerName){
   while(true){
-    const choice=await pcAsk("¿Qué quieres hacer?",
-      ["Almacén Objetos","Buzón","Desconexión"],2);
+    const choice=await pcChoose("¿Qué quieres hacer?",
+      ["Almacén Objetos","Buzón","Desconexión"],null,
+      "Graphics/Pictures/pcItembg");
     if(choice===0) await pcItemStorageMenu();
     else if(choice===1) await pcMailboxMenu();
     else return;
   }
 }
+function pcItemList(title,entries,onPick,back){
+  const items=entries.map(e=>{
+    const it=itemData(e.internal);
+    return {label:it?it.name:e.internal,right:"x "+e.n,
+      desc:it?it.desc||"":"",iconId:it?it.id:null,
+      action:()=>onPick(e.internal)};
+  });
+  items.push({label:"SALIR",desc:"Cerrar almacenamiento.",
+    action:back});
+  setMenu("pcitems",items,title,back,"",
+    {kind:"pcmenu",pcMenu:{mode:"items",
+      bg:"Graphics/Pictures/pcItembg",title}});
+}
 function pcItemStorageMenu(){
   pcEnsure();
   return new Promise(resolve=>{
-    const back=()=>{
-      setMenu("pcitems",[
-        {label:"Retirar objeto",action:()=>{
-          const keys=Object.keys(G.ess.pcItems)
-            .filter(k=>G.ess.pcItems[k]>0);
-          if(!keys.length){
-            setMenu("pcitems",[{label:"No hay objetos guardados",
-              disabled:true},{label:"Volver",action:back}],
-              "Almacén Objetos",back);
-            return;
-          }
-          const items=keys.map(k=>({
-            label:(itemData(k)||{}).name||k,
-            right:"×"+G.ess.pcItems[k],
-            action:()=>{
-              G.ess.pcItems[k]--;
-              if(G.ess.pcItems[k]<=0) delete G.ess.pcItems[k];
-              bagAdd(k,1);
-              back();
-            }}));
-          items.push({label:"Volver",action:back});
-          setMenu("pcitems",items,"Retirar objeto",back);
-        }},
-        {label:"Depositar objeto",action:()=>{
-          const keys=[...G.ess.bag.keys()]
-            .filter(k=>bagQuantity(k)>0&&itemData(k)&&
-              !itemData(k).keyItem);
-          if(!keys.length){
-            setMenu("pcitems",[{label:"No tienes objetos para depositar",
-              disabled:true},{label:"Volver",action:back}],
-              "Almacén Objetos",back);
-            return;
-          }
-          const items=keys.map(k=>({
-            label:itemData(k).name,right:"×"+bagQuantity(k),
-            action:()=>{
-              bagAdd(k,-1);
-              G.ess.pcItems[k]=(G.ess.pcItems[k]||0)+1;
-              back();
-            }}));
-          items.push({label:"Volver",action:back});
-          setMenu("pcitems",items,"Depositar objeto",back);
-        }},
-        {label:"Desconexión",action:()=>resolve()},
-      ],"Almacén Objetos",()=>resolve());
+    const back=async()=>{
+      const choice=await pcChoose("Almacén Objetos",
+        ["Sacar Objeto","Dejar Objeto","Tirar Objeto","Salir"],
+        ["Sacar objetos de la PC.","Almacenar objetos en la PC.",
+         "Tirar objetos almacenados en la PC.",
+         "Volver al menú anterior."],
+        "Graphics/Pictures/pcItembg");
+      if(choice===0||choice===2){
+        const keys=Object.keys(G.ess.pcItems)
+          .filter(k=>G.ess.pcItems[k]>0);
+        if(!keys.length){
+          await showMessage("No hay objetos.");
+          return back();
+        }
+        pcItemList(choice===0?"Sacar objeto":"Tirar objeto",
+          keys.map(k=>({internal:k,n:G.ess.pcItems[k]})),
+          internal=>{
+            G.ess.pcItems[internal]--;
+            if(G.ess.pcItems[internal]<=0) delete G.ess.pcItems[internal];
+            if(choice===0) bagAdd(internal,1);
+            back();
+          },back);
+      }else if(choice===1){
+        const keys=[...G.ess.bag.keys()]
+          .filter(k=>bagQuantity(k)>0&&itemData(k)&&
+            !itemData(k).keyItem);
+        if(!keys.length){
+          await showMessage("No tienes objetos para depositar.");
+          return back();
+        }
+        pcItemList("Dejar objeto",
+          keys.map(k=>({internal:k,n:bagQuantity(k)})),
+          internal=>{
+            bagAdd(internal,-1);
+            G.ess.pcItems[internal]=(G.ess.pcItems[internal]||0)+1;
+            back();
+          },back);
+      }else resolve();
     };
     back();
   });
@@ -13916,20 +14307,33 @@ function pcMailboxMenu(){
     G.ess.party.forEach(p=>{ if(p.mail) holders.push(p); });
     G.ess.pcBoxes.flat().forEach(p=>{ if(p&&p.mail) holders.push(p); });
     if(!holders.length){
-      setMenu("pcmail",[{label:"No hay correo",disabled:true},
-        {label:"Desconexión",action:()=>resolve()}],
-        "Buzón",()=>resolve());
+      pcChoose("Aquí no hay ninguna Carta.",["Salir"],null,
+        "Graphics/Pictures/pcItembg").then(()=>resolve());
       return;
     }
     const items=holders.map(p=>({
-      label:"Carta de "+pokemonName(p),
-      sub:esc(p.mail.sender||""),
+      label:p.mail.sender||pokemonName(p),
+      sub:"Carta que lleva "+pokemonName(p),
       action:async()=>{
-        await showMessage(p.mail.message||"");
-        pcMailboxMenu().then(resolve);
+        const cmd=await pcChoose(
+          "¿Qué quieres hacer con la Carta de "+
+            (p.mail.sender||pokemonName(p))+"?",
+          ["Leer","Mover a la Mochila","Salir"],null,
+          "Graphics/Pictures/pcItembg");
+        if(cmd===0){
+          closeMenu();
+          await showMessage(p.mail.message||"");
+          pcMailboxMenu().then(resolve);
+        }else if(cmd===1){
+          if(p.heldItem) bagAdd(p.heldItem,1);
+          p.heldItem=null; p.mail=null;
+          pcMailboxMenu().then(resolve);
+        }else pcMailboxMenu().then(resolve);
       }}));
-    items.push({label:"Desconexión",action:()=>resolve()});
-    setMenu("pcmail",items,"Buzón",()=>resolve());
+    items.push({label:"Salir",action:()=>resolve()});
+    setMenu("pcmail",items,"Buzón",()=>resolve(),"",
+      {kind:"pcmenu",pcMenu:{help:"Buzón",
+        bg:"Graphics/Pictures/pcItembg",cmdWidth:300}});
   });
 }
 async function openTrainerPC(){
@@ -13937,13 +14341,15 @@ async function openTrainerPC(){
   const playerName=G.playerName||"entrenador";
   await showMessage(playerName+" encendió el PC.");
   while(true){
-    const choice=await pcAsk("¿A qué PC quieres acceder?",
-      ["PC de Alguien","PC de "+playerName,"Desconexión"],2);
+    const choice=await pcChoose("¿A qué PC quieres acceder?",
+      ["PC de Alguien","PC de "+playerName,"Desconexión"]);
     if(choice===0){
+      closeMenu();
       await showMessage(
         "Acceso al Sistema de Almacenamiento de Pokémon concedido.");
       await storageCommandsMenu();
     }else if(choice===1){
+      closeMenu();
       await showMessage("Accedió al PC de "+playerName+".");
       await trainerPcMenu(playerName);
     }else break;
@@ -15310,12 +15716,12 @@ function battleButtons(){
   if(B.view==="learnMove"&&B._learnResolve){
     const btns=B._learnPokemon.moves.map((m,i)=>{
       const md=moveData(m.internal);
-      return {label:"Olvidar "+(md?md.name:m.internal),
+      return {label:(md?md.name:m.internal)+"  PP "+m.pp+"/"+m.maxPp,
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",
         gfxType:md?md.type:null,
         action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(i); }};
     });
-    btns.push({label:"No aprenderlo",
+    btns.push({label:"No aprenderlo",gfxType:"NORMAL",
       action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(-1); }});
     return btns;
   }
@@ -15893,6 +16299,7 @@ async function playBattleAnimation(anim,userRef,targetRef,opts){
   });
 }
 async function playMoveAnimation(md,attacker,defender,side){
+  if(G.ess&&G.ess.options&&G.ess.options.battleAnim===1) return;
   const found=findMoveAnimation(md,side);
   if(!found) return false;
   const otherSide=side==="player"?"enemy":"player";
@@ -16092,9 +16499,11 @@ function renderBattle(){
       const spr=battlerSprite(p,side==="player");
       const cls=(side==="enemy"?"slotE":"slotP")+i;
       const anim=B._preEnter?" preEnter":(B._animMon===p)?battleAnimClass(side):"";
+      const tgt=B.view==="target"&&btns[B.sel]&&
+        btns[B.sel].targetMon===p?" targetSel":"";
       return panel(p,side,cls)+
         (side==="enemy"?battleShadowHtml(p,cls):"")+
-        (spr.url?"<img class='battleMon "+cls+anim+(B._capture&&B._capture.absorbed&&p===B._capture.target?" capturedHidden":"")+(B._faintShown&&B._faintShown.has(p)?" fainted":"")+
+        (spr.url?"<img class='battleMon "+cls+tgt+anim+(B._capture&&B._capture.absorbed&&p===B._capture.target?" capturedHidden":"")+(B._faintShown&&B._faintShown.has(p)?" fainted":"")+
         "' data-side='"+side+"' data-slot='"+i+
         "' style=\""+battleMonStyle(p,side,i,spr)+"\""+
         " alt='"+esc(pokemonName(p))+"' src='"+spr.url+"'>":"");
@@ -20193,12 +20602,12 @@ function doubleBattleButtons(){
   if(B.view==="learnMove"&&B._learnResolve){
     const btns=B._learnPokemon.moves.map((m,i)=>{
       const md=moveData(m.internal);
-      return {label:"Olvidar "+(md?md.name:m.internal),
+      return {label:(md?md.name:m.internal)+"  PP "+m.pp+"/"+m.maxPp,
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",
         gfxType:md?md.type:null,
         action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(i); }};
     });
-    btns.push({label:"No aprenderlo",
+    btns.push({label:"No aprenderlo",gfxType:"NORMAL",
       action:()=>{ const r=B._learnResolve; B._learnResolve=null; r(-1); }});
     return btns;
   }
@@ -20274,14 +20683,14 @@ function doubleBattleButtons(){
     const btns=[];
     if(anyTarget){
       const ally=B.slots.player.find(q=>q&&q!==me);
-      if(ally) btns.push({
+      if(ally) btns.push({targetMon:ally,
         label:pokemonName(ally)+"  Nv."+ally.level+"  (aliado)",
         disabled:ally.hp<=0,
         action:()=>doubleSetAction({type:"move",index:B._pendingMove,
           target:ally,mon:me}),
       });
     }
-    for(const e of B.slots.enemy) btns.push({
+    for(const e of B.slots.enemy) btns.push({targetMon:e,
       label:pokemonName(e)+"  Nv."+e.level,
       disabled:!e||e.hp<=0,
       action:()=>doubleSetAction({type:"move",index:B._pendingMove,
@@ -22445,7 +22854,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openDiary,openShop,openAchievements,openTownMap,openBag,fieldUseItem,mapLoadingBegin,mapLoadingEnd,mapLoadingProgress,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,tryCapture,battleAccept,battleMoveSel,battleMoveCursor,rememberBattleMove,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openDiary,openShop,openAchievements,openTownMap,openBag,fieldUseItem,mapLoadingBegin,mapLoadingEnd,mapLoadingProgress,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,tryCapture,battleAccept,battleMoveSel,battleMoveCursor,rememberBattleMove,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openPhoneList,openJukebox,openOptionsMenu,openGiveTarget,learnMoveInteractive,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,ledgeJumpDirs,startMove,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,
 audioState:()=>({muted:G.muted,masterVolume:G.masterVolume,
