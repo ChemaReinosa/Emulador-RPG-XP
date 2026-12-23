@@ -1129,7 +1129,7 @@ const $ = id => document.getElementById(id);
 /* Versión del emulador: subir este número en cada tanda que se suba
    a GitHub, para no confundir una entrega con la anterior. Se pinta
    arriba a la derecha, con ChemaJuveGames arriba a la izquierda. */
-const EMULATOR_VERSION="v1.0";
+const EMULATOR_VERSION="v1.01";
 $("emuVersion").textContent=EMULATOR_VERSION;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
