@@ -29,6 +29,12 @@ button{min-height:40px;cursor:pointer}
 .iconbtns{display:flex;gap:6px;margin-left:auto}
 .btn.icon{min-width:42px;min-height:38px;padding:6px 10px;justify-content:center;font-size:1rem}
 .btn.fsbtn{font-weight:700}
+.volwrap{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);
+  border:1px solid var(--line);border-radius:10px;padding:4px 10px;min-height:38px}
+.volwrap label{font-size:.82rem;font-weight:700;color:var(--muted)}
+.volwrap input[type=range]{width:96px;accent-color:var(--accent);cursor:pointer}
+.volwrap output{font-family:"IBM Plex Mono",monospace;font-size:.78rem;color:var(--muted);min-width:34px}
+@media (max-width:560px){.volwrap input[type=range]{width:64px}.volwrap label{display:none}}
 .btn{
   background:var(--panel2);color:var(--ink);border:1px solid var(--line);
   border-radius:10px;padding:9px 14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;
@@ -49,7 +55,8 @@ button{min-height:40px;cursor:pointer}
 }
 .rombanner.show{display:flex}
 .rombanner .romrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.rombanner p{margin:0;color:var(--muted);font-size:.92rem;line-height:1.45;flex:1 1 260px}
+.rombanner p{margin:0;color:var(--muted);font-size:.92rem;line-height:1.45}
+.rombanner .romrow p{flex:1 1 260px}
 .rombanner p b{color:var(--ink)}
 .rombanner .romlegal{font-size:.78rem;color:var(--muted)}
 .rombanner #btnRom{font-size:1.08rem;padding:12px 20px}
@@ -218,7 +225,8 @@ button{min-height:40px;cursor:pointer}
    propio proyecto y elementos en las coordenadas de sus scripts.
    La fuente del original es Power Green 31px; Barlow Semi Condensed
    es la condensada libre más parecida a esa escala. */
-.kind-summary .menuCard,.kind-dex .menuCard,.kind-storage .menuCard{
+.kind-summary .menuCard,.kind-dex .menuCard,.kind-storage .menuCard,
+.kind-encounters .menuCard,.kind-quests .menuCard{
   overflow:hidden;padding:0;position:relative;background:#101418}
 .scr{position:absolute;inset:0;
   font-family:"Barlow Semi Condensed","IBM Plex Sans",sans-serif;font-weight:600}
@@ -320,6 +328,7 @@ button{min-height:40px;cursor:pointer}
 @keyframes dodgeE{0%,100%{transform:translateX(0)}40%{transform:translateX(16%)}}
 .battleMon.faint{animation:faintFall calc(.8s/var(--ff)) ease-in forwards}
 @keyframes faintFall{0%{transform:translateY(0);opacity:1}100%{transform:translateY(46%);opacity:0}}
+.battleMon.preEnter{opacity:0}
 .battleMon.enterP{animation:enterP calc(.55s/var(--ff)) ease-out}
 .battleMon.enterE{animation:enterE calc(.55s/var(--ff)) ease-out}
 @keyframes enterP{0%{transform:translateX(-70%) scale(.6);opacity:0}100%{transform:translateX(0) scale(1);opacity:1}}
@@ -820,6 +829,7 @@ body.fs-lock{overflow:hidden}
     <div class="statusline" id="statusLine">Sin proyecto cargado · carga tu partida JSON aquí arriba, o tu juego en «Más opciones», debajo de la pantalla</div>
     <div class="iconbtns">
       <button class="btn icon" id="btnMute" type="button" aria-pressed="false" aria-label="Sonido activado; pulsa para silenciar" title="Sonido">🔊</button>
+      <span class="volwrap"><label for="volRange">Volumen</label><input type="range" id="volRange" min="0" max="100" step="1" value="100" aria-label="Volumen general"><output id="volOut" for="volRange">100%</output></span>
       <button class="btn icon" id="btnSpeed" type="button" aria-pressed="false" aria-label="Velocidad del juego ×1; pulsa para acelerar a ×2" title="Velocidad del juego / turbo (teclas Alt o T)">⏩ ×1</button>
       <button class="btn icon" id="btnRestart" type="button" aria-label="Reiniciar: volver a la pantalla de título" title="Reiniciar">↺</button>
       <button class="btn icon fsbtn" id="btnFullscreen" type="button" aria-label="Pantalla completa" title="Pantalla completa">⛶ Pantalla completa</button>
@@ -1536,6 +1546,24 @@ function isBackdrop(img,w,h,x,y,origin,zoomX,zoomY){
 const imageCache=new Map();
 const audioEls={bgm:new Audio(),bgs:new Audio(),me:new Audio(),se:new Audio()};
 audioEls.bgm.loop=true; audioEls.bgs.loop=true;
+/* Volumen general (barra de arriba) y silencio: ninguno de los dos
+   detiene la música. Silenciar solo baja la ganancia a cero, así la
+   canción sigue avanzando por dentro y al reactivar el sonido
+   continúa donde iba, no desde el principio. El nivel se guarda
+   en localStorage para la próxima visita. */
+G.masterVolume=(()=>{ try{ const v=parseFloat(localStorage.getItem("rpgxp-master-volume"));
+  return isFinite(v)?clamp(v,0,1):1; }catch(e){ return 1; } })();
+function masterGain(){ return G.muted?0:(G.masterVolume==null?1:G.masterVolume); }
+function applyMasterVolume(){
+  const m=masterGain();
+  for(const el of Object.values(audioEls))
+    el.volume=clamp((el._baseVol==null?1:el._baseVol)*(el._duckFactor==null?1:el._duckFactor)*m,0,1);
+  if(typeof audioMaster!=="undefined"&&audioMaster&&typeof audioCtx!=="undefined"&&audioCtx)
+    audioMaster.gain.setTargetAtTime(0.9*m,audioCtx.currentTime,0.03);
+  const r=$("volRange"),o=$("volOut");
+  if(r&&document.activeElement!==r) r.value=Math.round((G.masterVolume==null?1:G.masterVolume)*100);
+  if(o) o.textContent=Math.round((G.masterVolume==null?1:G.masterVolume)*100)+"%";
+}
 
 function log(msg,kind){
   const el=$("log"); const t=new Date().toLocaleTimeString("es-ES",{hour12:false});
@@ -1598,6 +1626,50 @@ function placeholderImage(label){
   c._placeholder=true; c._label=String(label||"");
   return c;
 }
+/* Charset nombrado pero ausente del proyecto (p. ej. «chica5» en
+   Ruta 2: el juego trae chica…chica4 pero no chica5, y el NPC
+   salía como damero morado). En vez del aviso, se usa el charset
+   hermano más cercano que sí exista: variante «ow» (gitana →
+   gitanaow), número anterior (chica5 → chica4, trchar056 → el
+   trchar anterior), sin acentos, género contrario (tendera →
+   tendero) o la raíz sin número. Solo para Graphics/Characters. */
+function characterFallbackEntry(relNoExt){
+  if(!G.vfs||!/^Graphics\/Characters\//i.test(relNoExt)) return null;
+  const name=String(relNoExt).split("/").pop();
+  const norm=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .toLowerCase().replace(/[\s_-]+/g,"");
+  const files=G.vfs.list("Graphics/Characters/")
+    .filter(e=>IMG_EXTS.some(x=>e.path.toLowerCase().endsWith(x)))
+    .map(e=>({e,base:e.path.split("/").pop().replace(/\.[^.]+$/,"")}));
+  const byNorm=new Map(files.map(f=>[norm(f.base),f.e]));
+  const tries=[];
+  const plain=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  tries.push(plain+"ow",name+"ow");
+  const m=plain.match(/^(.*?)(\d+)$/);
+  if(m){
+    const stem=m[1],num=+m[2],pad=m[2].length;
+    for(let n=num-1;n>=1;n--)
+      tries.push(stem+String(n).padStart(pad,"0"));
+    tries.push(stem.replace(/[\s_-]+$/,""));
+  }
+  if(/a$/i.test(plain)) tries.push(plain.slice(0,-1)+"o");
+  if(/o$/i.test(plain)) tries.push(plain.slice(0,-1)+"a");
+  tries.push(plain.replace(/\d+$/,""));
+  for(const t of tries){
+    const hit=byNorm.get(norm(t));
+    if(hit) return hit;
+  }
+  /* Raíz común: el archivo cuyo nombre empieza por la raíz sin
+     número y más se parece en longitud (NPC 06 → cualquier NPC*). */
+  const root=norm(plain.replace(/\d+$/,""));
+  if(root.length>=3){
+    const cands=files.filter(f=>norm(f.base).startsWith(root))
+      .sort((a,b)=>Math.abs(a.base.length-name.length)-
+        Math.abs(b.base.length-name.length));
+    if(cands.length) return cands[0].e;
+  }
+  return null;
+}
 async function loadImage(relNoExt){
   if(!relNoExt) return null;
   /* Charset «invisible»: algunos juegos lo nombran sin incluir el
@@ -1610,7 +1682,8 @@ async function loadImage(relNoExt){
   if(imageCache.has(key)) return imageCache.get(key);
   const promise=(async()=>{
     if(G.vfs){
-      const entry=G.vfs.findByBasename(relNoExt,IMG_EXTS);
+      const entry=G.vfs.findByBasename(relNoExt,IMG_EXTS)||
+        characterFallbackEntry(relNoExt);
       if(entry){
         try{
           const bytes=await G.vfs.bytes(entry);
@@ -1671,8 +1744,7 @@ function repaintBattleWhenLoaded(path){
 let bgmDuckTimer=0;
 function duckBgmForMe(){
   const bgm=audioEls.bgm;
-  if(bgm&&bgm.src&&!bgm.paused&&!bgm._midi)
-    bgm.volume=(G.bgmVolume==null?1:G.bgmVolume)*0.12;
+  bgm._duckFactor=0.12; applyMasterVolume();
   const p=midiPlayers.bgm;
   if(p&&audioCtx)
     p.gain.gain.setTargetAtTime(p.baseGain*(G.bgmVolume==null?1:G.bgmVolume)*0.12,
@@ -1683,7 +1755,7 @@ function duckBgmForMe(){
 function unduckBgm(){
   clearTimeout(bgmDuckTimer);
   const bgm=audioEls.bgm;
-  if(bgm&&bgm.src&&!bgm._midi) bgm.volume=G.bgmVolume==null?1:G.bgmVolume;
+  bgm._duckFactor=1; applyMasterVolume();
   const p=midiPlayers.bgm;
   if(p&&audioCtx)
     p.gain.gain.setTargetAtTime(p.baseGain*(G.bgmVolume==null?1:G.bgmVolume),
@@ -1691,7 +1763,8 @@ function unduckBgm(){
 }
 async function playAudio(kind,folder,name,volume,pitch){
   if(!name) return;
-  if(G.muted) return;
+  /* En silencio también se reproduce (con ganancia cero): así la
+     música avanza por dentro y al desilenciar sigue donde iba. */
   const el=audioEls[kind]; if(!el) return;
   const entry=G.vfs?G.vfs.findByBasename("Audio/"+folder+"/"+name,AUD_EXTS):null;
   if(!entry){ if(!G.missing.has("audio:"+folder+"/"+name)){G.missing.add("audio:"+folder+"/"+name);
@@ -1703,6 +1776,8 @@ async function playAudio(kind,folder,name,volume,pitch){
     if(bytes.length>3000000) delete entry._bytes;
     const sniff=sniffAudio(bytes);
     if(sniff==="midi"){
+      el._baseVol=clamp((volume==null?100:volume)/100,0,1)*
+        (kind==="bgm"?(G.bgmVolume==null?1:G.bgmVolume):1);
       el.pause(); el.removeAttribute("src");
       if(midiPlay(kind,name,bytes,volume,pitch,kind==="bgm"||kind==="bgs")){
         el._name=name; el._folder=folder; el._midi=true;
@@ -1725,8 +1800,10 @@ async function playAudio(kind,folder,name,volume,pitch){
     if(el._url) URL.revokeObjectURL(el._url);
     el._url=URL.createObjectURL(new Blob([bytes],{type:mime}));
     el.src=el._url;
-    el.volume=clamp((volume==null?100:volume)/100,0,1)*
+    el._baseVol=clamp((volume==null?100:volume)/100,0,1)*
       (kind==="bgm"?(G.bgmVolume==null?1:G.bgmVolume):1);
+    if(kind!=="bgm") el._duckFactor=1;
+    applyMasterVolume();
     el.playbackRate=clamp((pitch==null?100:pitch)/100,0.5,2);
     el._name=name; el._folder=folder;
     if(kind==="me"){ duckBgmForMe(); el.onended=unduckBgm; }
@@ -1735,7 +1812,7 @@ async function playAudio(kind,folder,name,volume,pitch){
 }
 function stopAudio(kind){
   midiStop(kind);
-  const el=audioEls[kind]; if(el){ el.pause(); el.removeAttribute("src"); el._name=""; el._midi=false; }
+  const el=audioEls[kind]; if(el){ el.pause(); el.removeAttribute("src"); el._name=""; el._midi=false; el._duckFactor=1; }
 }
 function fadeAudio(kind,seconds){
   midiFade(kind,seconds);
@@ -1758,7 +1835,7 @@ function playBgsFile(p){ const n=audioName(p); if(!n) return;
   playAudio("bgs","BGS",n,iv(p,"volume",100),iv(p,"pitch",100)); }
 function playSeFile(p){ const n=audioName(p); if(n) playAudio("se","SE",n,iv(p,"volume",100),iv(p,"pitch",100)); }
 function playSe(name){
-  if(!name||G.muted) return;
+  if(!name) return;
   const candidates=[name,name.replace(/ /g,""),"SE_"+name];
   for(const n of candidates){
     if(G.vfs&&G.vfs.getAny("Audio/SE/"+n,AUD_EXTS)){ playAudio("se","SE",n,80,100); return; }
@@ -1922,7 +1999,7 @@ function ensureAudioCtx(){
   const comp=audioCtx.createDynamicsCompressor();
   comp.threshold.value=-14; comp.ratio.value=6;
   comp.connect(audioCtx.destination);
-  audioMaster=audioCtx.createGain(); audioMaster.gain.value=0.9;
+  audioMaster=audioCtx.createGain(); audioMaster.gain.value=0.9*masterGain();
   audioMaster.connect(comp);
   /* Reverb generada: impulso de ruido con caída exponencial */
   const len=Math.floor(audioCtx.sampleRate*1.9);
@@ -2220,8 +2297,9 @@ async function analyzeScripts(vfs){
   G.megaForms=G.megaForms||new Map();
   const scanQuestsAchievements=src=>{
     if(!src) return;
-    for(const m of src.matchAll(/Quest\.new\(\s*(\d+)\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"[^"]*"\s*,\s*"([^"]*)"/g))
-      G.questDefs.set(+m[1],{id:+m[1],name:m[2],desc:m[3],npc:m[4],location:m[5]});
+    for(const m of src.matchAll(/Quest\.new\(\s*(\d+)\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"\s*,\s*"([^"]*)"(?:\s*,\s*:(\w+))?/g))
+      G.questDefs.set(+m[1],{id:+m[1],name:m[2],desc:m[3],npc:m[4],
+        sprite:m[5],location:m[6],color:m[7]||"WHITE"});
     const logros=src.match(/LOGROS\s*=\s*\[([\s\S]*?)\n\]/);
     if(logros&&!G.achievementDefs.length)
       for(const m of logros[1].matchAll(/\[\s*"([^"]*)"\s*,\s*"([^"]*)"/g))
@@ -3638,6 +3716,28 @@ function tilePassable(x,y,dir,self){
   }
   return true;
 }
+/* Dirección de salto de un borde (ledge, tag 1): en los datos del
+   juego cada tile de borde tiene bloqueadas tres direcciones en
+   sus bits de paso y abierta solo una, que es hacia donde se
+   salta (p. ej. paso 14 = solo abierto hacia abajo: se salta de
+   arriba a abajo y desde abajo no se puede subir). Devuelve las
+   direcciones abiertas, o null si la casilla no es un borde. */
+function ledgeJumpDirs(x,y){
+  if(!G.map||!G.tileset) return null;
+  const data=iv(G.map,"data",null),tags=iv(G.tileset,"terrain_tags",null),
+    passages=iv(G.tileset,"passages",null);
+  if(!tags) return null;
+  for(let z=2;z>=0;z--){
+    const id=tableGet(data,x,y,z); if(id<=0) continue;
+    const tag=tableGet(tags,id,0,0);
+    if(tag===TERRAIN.LEDGE){
+      const p=passages?tableGet(passages,id,0,0):0;
+      return [2,4,6,8].filter(d=>!(p&DIRBIT[d]));
+    }
+    if(tag&&tag!==TERRAIN.NEUTRAL) return null;
+  }
+  return null;
+}
 function isCounter(x,y){
   if(!G.map||!G.tileset) return false;
   const data=iv(G.map,"data",null),passages=iv(G.tileset,"passages",null);
@@ -3716,18 +3816,28 @@ function startMove(c,dir,opts){
   const v=DIRV[dir]; if(!v) return Promise.resolve(false);
   let nx=c.x+v[0],ny=c.y+v[1];
   const diag=v[0]!==0&&v[1]!==0;
-  /* Salto de saliente (ledge): el jugador salta dos casillas. */
-  let jump=false;
-  if(c.isPlayer&&!diag&&terrainTagAt(nx,ny)===TERRAIN.LEDGE){
-    const lx=nx+v[0],ly=ny+v[1];
-    if(canMoveToReason(c,lx,ly,dir)===""){ nx=lx; ny=ly; jump=true; }
+  /* Salto de saliente (ledge): el jugador salta dos casillas, solo
+     en la dirección que marcan los bits de paso del tile de borde.
+     En la contraria (o de lado) el borde bloquea: no se puede
+     subir saltándolo ni caminar por encima de él. */
+  let jump=false,ledgeBlock=false;
+  if(c.isPlayer&&!diag){
+    const dirs=ledgeJumpDirs(nx,ny);
+    if(dirs){
+      if(dirs.includes(dir)){
+        const lx=nx+v[0],ly=ny+v[1];
+        if(canMoveToReason(c,lx,ly,dir)===""){ nx=lx; ny=ly; jump=true; }
+        else ledgeBlock=true;
+      }else ledgeBlock=true;
+    }
   }
   let reason="";
   if(diag){
     reason=canMoveToReason(c,nx,c.y,v[0]>0?6:4)||
            canMoveToReason(c,c.x,ny,v[1]>0?2:8)||
            canMoveToReason(c,nx,ny,dir);
-  }else if(!jump) reason=canMoveToReason(c,nx,ny,dir);
+  }else if(ledgeBlock) reason="tile";
+  else if(!jump) reason=canMoveToReason(c,nx,ny,dir);
   c._lastBlock=reason;
   if(reason&&!opts.through&&!(opts.force&&reason!=="bounds"))
     return Promise.resolve(false);
@@ -4215,12 +4325,28 @@ function getMapBake(data,priorities,x0,x1,y0,y1){
     grounds.push({canvas:cv,ctx:c});
   }
   const stripTiles=new Map(); /* sortRow -> [{id,x,y}] */
-  const looseGround=[],looseUpper=[];
+  const looseGround=[],looseUpper=[],looseOverlay=[];
+  /* Autotiles animados sueltos (agua de ciclo largo) se dibujan
+     por fotograma DESPUÉS del suelo horneado: si en la misma
+     casilla hay un tile de prioridad 0 en una capa superior
+     (el puente de Reinosa sobre el río, capa 3 sobre el agua),
+     el agua lo tapaba y el puente desaparecía. Esos tiles se
+     redibujan sueltos tras los animados, respetando la capa. */
+  const looseAnimZ=new Map();
+  if(!bakeAnimated)for(let z=0;z<3;z++)for(let y=ry0;y<=ry1;y++)for(let x=rx0;x<=rx1;x++){
+    const id=tableGet(data,x,y,z); if(id<=0||!isAnimated(id)) continue;
+    const prio=priorities?tableGet(priorities,id,0,0):0;
+    if(prio!==0) continue;
+    const k=y*mapW+x;
+    if(!looseAnimZ.has(k)||z<looseAnimZ.get(k)) looseAnimZ.set(k,z);
+  }
   for(let z=0;z<3;z++)for(let y=ry0;y<=ry1;y++)for(let x=rx0;x<=rx1;x++){
     const id=tableGet(data,x,y,z); if(id<=0) continue;
     const prio=priorities?tableGet(priorities,id,0,0):0;
     if(prio===0){
-      if(isAnimated(id)&&!bakeAnimated){ looseGround.push({id,x,y}); continue; }
+      if(isAnimated(id)&&!bakeAnimated){ looseGround.push({id,x,y,z}); continue; }
+      const az=looseAnimZ.get(y*mapW+x);
+      if(az!=null&&z>az){ looseOverlay.push({id,x,y,z}); continue; }
       for(let v=0;v<variants;v++)
         drawTile(id,(x-rx0)*32,(y-ry0)*32,grounds[v].ctx,v);
     }else if(isAnimated(id)){
@@ -4241,9 +4367,11 @@ function getMapBake(data,priorities,x0,x1,y0,y1){
     strips.push({canvas:cv,minY,sortY:sortRow*32});
   }
   strips.sort((a,b)=>a.sortY-b.sortY);
+  looseGround.sort((a,b)=>a.z-b.z);
+  looseOverlay.sort((a,b)=>a.z-b.z);
   mapBake={dataRef:data,prioRef:priorities,loaded:tileImgs.loaded,
     rx0,ry0,rx1,ry1,grounds:grounds.map(g=>g.canvas),cycle:variants,
-    strips,looseGround,looseUpper};
+    strips,looseGround,looseUpper,looseOverlay};
   return mapBake;
 }
 function drawCharacter(c,camX,camY){
@@ -4459,6 +4587,11 @@ function render(){
   for(const t of bake.looseGround)
     if(t.x>=x0&&t.x<=x1&&t.y>=y0&&t.y<=y1)
       drawTile(t.id,Math.round(t.x*32-camX),Math.round(t.y*32-camY));
+  /* Tiles de prioridad 0 en capa superior a un autotile animado
+     suelto (puentes sobre agua): van después, como en el motor. */
+  for(const t of (bake.looseOverlay||[]))
+    if(t.x>=x0&&t.x<=x1&&t.y>=y0&&t.y<=y1)
+      drawTile(t.id,Math.round(t.x*32-camX),Math.round(t.y*32-camY));
   const drawables=[];
   for(const s of bake.strips){
     if(s.minY>y1+6||s.sortY<(y0-2)*32) continue;
@@ -4545,11 +4678,34 @@ function render(){
        la fórmula anterior (30+potencia*2,2) una lluvia normal eran
        ~96 trazos; ahora son ~48, como el efecto del original. */
     const n=clamp(Math.round((G.weather.power||8)*6),8,180);
-    for(let i=0;i<n;i++){
+    if(snow){
+      /* Nieve natural: antes eran 48 cuadrados de 3x3 idénticos
+         cayendo en diagonal a la misma velocidad, muy pobres.
+         Ahora copos redondos de tamaños y opacidades variadas
+         (los grandes caen más rápido y se ven más), balanceo
+         lateral propio de cada copo y una deriva de viento suave
+         que cambia con el tiempo. Todo determinista por semilla,
+         sin estado ni partículas guardadas: ~110 arcos por
+         fotograma como máximo, sin castigar el móvil. */
+      const ns=clamp(Math.round((G.weather.power||8)*14),24,150);
+      const wind=Math.sin(frameTime*0.23)*14+Math.sin(frameTime*0.071)*10;
+      for(let i=0;i<ns;i++){
+        const h1=((i*2654435761)>>>0)/4294967296;
+        const h2=((i*2246822519+3266489917)>>>0)/4294967296;
+        const h3=((i*3266489917+668265263)>>>0)/4294967296;
+        const r=0.9+h3*1.9;                 /* radio 0,9-2,8 */
+        const fall=34+h3*58;                /* los grandes, más rápido */
+        const sway=Math.sin(frameTime*(0.7+h2*0.9)+h1*6.283)*(6+h2*10);
+        const x=(((h1*(VW+60)+frameTime*(10+wind)+sway)%(VW+60))+(VW+60))%(VW+60)-30;
+        const y=(((h2*(VH+40)+frameTime*fall)%(VH+40))+(VH+40))%(VH+40)-20;
+        ctx.fillStyle="rgba(255,255,255,"+(0.35+h3*0.55).toFixed(2)+")";
+        ctx.beginPath(); ctx.arc(x,y,r,0,6.283); ctx.fill();
+      }
+    }else for(let i=0;i<n;i++){
       const seed=i*137.5;
-      const x=((seed+frameTime*(snow?30:sand?420:260))%(VW+40)+VW+40)%(VW+40)-20;
-      const y=((seed*1.7+frameTime*(snow?70:sand?90:520))%(VH+40)+VH+40)%(VH+40)-20;
-      if(snow||sand) ctx.fillRect(x,y,3,3);
+      const x=((seed+frameTime*(sand?420:260))%(VW+40)+VW+40)%(VW+40)-20;
+      const y=((seed*1.7+frameTime*(sand?90:520))%(VH+40)+VH+40)%(VH+40)-20;
+      if(sand) ctx.fillRect(x,y,3,3);
       else if(!fog){ ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x-4,y+13); ctx.stroke(); }
     }
     ctx.restore();
@@ -6730,7 +6886,33 @@ async function runScriptCommand(src,interp,eventId){
      registra como no ejecutado. */
   const s=String(src||"");
   const evId=eventId!=null?eventId:(interp?interp.eventId:0);
-  let handled=false,m;
+  let handled=false,m,loopHandled=false;
+  /* Bucle «for i in 1..count» de la enfermera del Centro Pokémon:
+     count=$Trainer.pokemonCount y en cada vuelta pbSet(6,i) pone
+     una bola más sobre la máquina (el evento «Healing balls»
+     cambia de página según la variable 6), suena «Battle ball
+     shake» y espera 16 frames. Sin ejecutar el bucle de verdad,
+     pbSet(6,i) no casaba con ningún patrón y no salía ni una
+     bola. Se ejecuta vuelta a vuelta con sus tiempos. */
+  if(m=s.match(/for\s+(\w+)\s+in\s+(\d+)\.\.(\w+|\d+)([\s\S]*?)\bend\b/)){
+    const varName=m[1],from=+m[2],body=m[4];
+    let to=/^\d+$/.test(m[3])?+m[3]:null;
+    if(to==null&&/pokemonCount/.test(s)) to=G.ess?G.ess.party.length:0;
+    if(to==null){ const cm=s.match(new RegExp("\\b"+m[3]+"\\s*=\\s*(\\d+)"));
+      if(cm) to=+cm[1]; }
+    if(to!=null&&to>=from&&to-from<100){
+      loopHandled=true; handled=true;
+      const setM=body.match(/pbSet\(\s*(\d+)\s*,\s*(\w+)\s*\)/);
+      const seM=body.match(/pbSEPlay\s*\(\s*["']([^"']+)["']\s*\)/);
+      const waitM=body.match(/pbWait\s*\(\s*(\d+)\s*\)/);
+      for(let i=from;i<=to;i++){
+        if(setM&&setM[2]===varName){ G.variables[+setM[1]]=i;
+          refreshEventPages(); }
+        if(seM) playAudio("se","SE",seM[1],100,100);
+        if(waitM) await sleep(Math.min(5000,+waitM[1]*25));
+      }
+    }
+  }
   for(m of s.matchAll(/\$game_switches\[(\d+)\]\s*=\s*(true|false)/g)){
     G.switches[+m[1]]=m[2]==="true"; handled=true; }
   for(m of s.matchAll(/\$game_variables\[(\d+)\]\s*(\+|-)?=\s*(-?\d+)\s*(?:;|\n|$)/g)){
@@ -6890,7 +7072,7 @@ async function runScriptCommand(src,interp,eventId){
     }
   }
   /* Audio */
-  if(m=s.match(/pbSEPlay\s*\(/)){ const str=rubyString(s,m.index);
+  if(!loopHandled&&(m=s.match(/pbSEPlay\s*\(/))){ const str=rubyString(s,m.index);
     if(str){ playAudio("se","SE",str.value,100,100); handled=true; } }
   if(m=s.match(/pbBGMPlay\s*\(/)){ const str=rubyString(s,m.index);
     if(str){ playAudio("bgm","BGM",str.value,100,100); handled=true; } }
@@ -7085,11 +7267,13 @@ async function runScriptCommand(src,interp,eventId){
     handled=true;
   }
   /* ---- Intercambios con NPC ----
-     pbChoosePokemon(varÍndice,varEspecie,proc) deja el índice elegido
-     en la variable o -1 si no hay ninguno válido o se cancela. Sin
-     esto el evento seguía como si hubieras entregado el Pokémon. */
+     pbChoosePokemon(varÍndice,varNombre,proc) deja el índice elegido
+     en la primera variable y el NOMBRE del Pokémon en la segunda
+     (así lo define Essentials: pbSet(nameVarNumber,party[chosen].name)).
+     Antes se guardaba el número de especie y el calificador de
+     motes decía que tu Gueñus se llamaba «795». */
   if(m=s.match(/(?:Kernel\.)?(pbChoosePokemon(?:ForTrade)?|pbChooseNonEggPokemon|pbChooseAblePokemon)\s*\(\s*(\d+)\s*,\s*(\d+)/)){
-    const varIdx=+m[2],varSpecies=+m[3];
+    const varIdx=+m[2],varName=+m[3];
     const spMatch=s.match(/(?:PBSpecies::|:)([A-Z][A-Z0-9_]*)/g);
     let filter=null;
     if(spMatch&&spMatch.length){
@@ -7102,15 +7286,16 @@ async function runScriptCommand(src,interp,eventId){
       (m[1]!=="pbChooseNonEggPokemon"||!party[i].egg)&&
       (m[1]!=="pbChooseAblePokemon"||(party[i].hp>0&&!party[i].egg)));
     if(!candidates.length){
-      G.variables[varIdx]=-1;
+      G.variables[varIdx]=-1; G.variables[varName]="";
     }else{
       const labels=candidates.map(i=>pokemonName(party[i])+"  Nv."+party[i].level);
       labels.push("Cancelar");
       const choice=await showChoices(labels,0);
-      if(choice<0||choice>=candidates.length) G.variables[varIdx]=-1;
-      else{
+      if(choice<0||choice>=candidates.length){
+        G.variables[varIdx]=-1; G.variables[varName]="";
+      }else{
         G.variables[varIdx]=candidates[choice];
-        G.variables[varSpecies]=party[candidates[choice]].species;
+        G.variables[varName]=pokemonName(party[candidates[choice]]);
       }
     }
     handled=true;
@@ -7227,9 +7412,27 @@ async function runScriptCommand(src,interp,eventId){
     handled=true;
   }
   if(m=s.match(/(?:Kernel\.)?pbTextEntry\s*\(/)){
+    /* pbTextEntry(helptext,minlength,maxlength,variable): el cuadro
+       pide lo que dice helptext y empieza vacío (pbEnterText), no
+       es la pantalla de nombre del jugador. El calificador pasa
+       "#{species}'s nickname?": se enseña «Apodo de <especie>»,
+       como el helptext de pbNickname en el propio juego. */
     const call=callArgs(s,/(?:Kernel\.)?pbTextEntry\s*\(/);
-    const varId=call?call.args.map(a=>/^\d+$/.test(a)?+a:null).filter(v=>v!=null).pop():0;
-    const name=await showNameInput("",true);
+    const nums=call?call.args.map(a=>/^\d+$/.test(a)?+a:null).filter(v=>v!=null):[];
+    const varId=nums.length?nums[nums.length-1]:0;
+    const maxLength=nums.length>=2?nums[nums.length-2]:10;
+    let title="Escribe un texto";
+    const help=call&&call.args[0]?rubyString(call.args[0],0):null;
+    if(help&&help.value){
+      const chosen=G.ess&&G.ess.party[+G.variables[1]||0];
+      const spName=G.scriptVars.species||
+        (chosen?(speciesData(chosen.internal)||{}).name||pokemonName(chosen):"");
+      title=help.value.replace(/#\{species\}/g,spName);
+      if(/nickname|apodo|mote/i.test(title)&&spName)
+        title="Apodo de "+spName;
+    }
+    const name=await showNameInput("",true,
+      {title,maxLength,fallback:""});
     if(varId) G.variables[varId]=name;
     handled=true;
   }
@@ -7304,6 +7507,8 @@ async function runScriptCommand(src,interp,eventId){
         G.ess.quests.push({id:call.args[0],
           name:(def&&def.name)||strings[0]||"Misión",
           desc:(def&&def.desc)||strings[1]||"",
+          npc:def?def.npc:"",sprite:def?def.sprite:"",
+          color:def?def.color:"WHITE",time:Date.now(),
           location:def?def.location:"",done:false});
       await showMessage("Nueva misión: "+((def&&def.name)||strings[0]||"Misión"));
     }
@@ -7487,7 +7692,7 @@ async function runScriptCommand(src,interp,eventId){
       [m[1].toLowerCase()]||0;
     G.weather={type:wtype,power:+(m[2]||20)}; handled=true;
   }
-  if(m=s.match(/\bpbWait\s*\(\s*(\d+)\s*\)/)){ await sleep(Math.min(5000,+m[1]*25)); handled=true; }
+  if(!loopHandled&&(m=s.match(/\bpbWait\s*\(\s*(\d+)\s*\)/))){ await sleep(Math.min(5000,+m[1]*25)); handled=true; }
   if(/pbToneChangeAll|pbScrollMap|pbUpdateSceneMap|setMapName|pbSetMapName/.test(s)) handled=true;
   /* ---- Auditoría de mecánicas: llamadas alcanzables que antes se
      saltaban en silencio (guardería, tutor, Kurt, fósiles…) ---- */
@@ -8845,8 +9050,7 @@ document.addEventListener("keydown",e=>{
     const d=KEYDIR[e.code];
     if(G.screen==="title"&&(d===2||d===8)) titleMove(d===2?1:-1);
     else if(G.choiceResolve&&(d===2||d===8)) G.choiceResolve.move(d===2?1:-1);
-    else if(G.battle&&(d===2||d===8)) { if(!e.repeat) battleMoveSel(d===2?1:-1); }
-    else if(G.battle&&(d===4||d===6)) { if(!e.repeat) battleMoveSel(d===6?1:-1); }
+    else if(G.battle){ if(!e.repeat) battleMoveSel(d); }
     else if(G.menuOpen&&(d===2||d===8)) { if(!e.repeat) menuMove(d===2?1:-1); }
     else if(G.menuOpen&&(d===4||d===6)) { if(!e.repeat) menuSide(d===6?1:-1); }
     else pressDir(d,e.code);
@@ -8919,7 +9123,7 @@ function dpadDirAt(x,y,fallback){
 function dpadUiAction(d){
   if(G.screen==="title"&&(d===2||d===8)){ titleMove(d===2?1:-1); return true; }
   if(G.choiceResolve&&(d===2||d===8)){ G.choiceResolve.move(d===2?1:-1); return true; }
-  if(G.battle){ battleMoveSel(d===2||d===6?1:-1); return true; }
+  if(G.battle){ battleMoveSel(d); return true; }
   if(G.menuOpen){
     if(d===4||d===6) menuSide(d===6?1:-1); else menuMove(d===2?1:-1);
     return true;
@@ -9461,6 +9665,21 @@ async function writeSaveHandle(handle,blob){
   const writable=await handle.createWritable();
   await writable.write(blob);
   await writable.close();
+  /* Verificación real: releer el archivo y comprobar que contiene
+     exactamente lo que se acaba de guardar. Sin esto, un fallo de
+     escritura en algunos navegadores pasaba por guardado bueno. */
+  if(handle.getFile){
+    const back=await handle.getFile();
+    const backText=await back.text(),wantText=await blob.text();
+    if(backText!==wantText)
+      throw new Error("el archivo no contiene el guardado nuevo");
+  }
+}
+function saveConfirmText(fileName,blob){
+  const when=new Date().toLocaleTimeString("es-ES",
+    {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  return fileName+" · "+Math.max(1,Math.round(blob.size/1024))+
+    " KB · "+when;
 }
 async function exportSaveFile(slot){
   const s=slot!=null&&G.saveSlots&&G.saveSlots[slot]
@@ -9484,6 +9703,10 @@ async function exportSaveFile(slot){
     lastSaveHandle=handle; lastSaveFileName=handle.name||fileName;
     log("Partida guardada en "+lastSaveFileName+".");
     setStatus("Partida guardada en <b>"+esc(lastSaveFileName)+"</b>");
+    await askSaveChoice("Partida guardada",
+      "Se ha guardado y verificado el archivo: "+
+      saveConfirmText(lastSaveFileName,blob)+".",
+      [{id:"ok",label:"Vale",primary:true}]);
   };
   if(canPick){
     try{
@@ -9500,6 +9723,10 @@ async function exportSaveFile(slot){
             await writeSaveHandle(lastSaveHandle,blob);
             log("Partida guardada sustituyendo "+fileName+".");
             setStatus("Partida guardada sustituyendo <b>"+esc(fileName)+"</b>");
+            await askSaveChoice("Partida guardada",
+              "Se ha sustituido y verificado el mismo archivo: "+
+              saveConfirmText(fileName,blob)+".",
+              [{id:"ok",label:"Vale",primary:true}]);
             return;
           }catch(err){
             log("No se pudo sobrescribir el archivo anterior ("+
@@ -9546,6 +9773,11 @@ async function exportSaveFile(slot){
         await navigator.share({files:[file],title:fileName});
         log("Partida compartida como "+fileName+".");
         setStatus("Partida compartida como <b>"+esc(fileName)+"</b>");
+        await askSaveChoice("Partida compartida",
+          "Se ha compartido "+saveConfirmText(fileName,blob)+
+          ". Si la guardaste encima del archivo anterior en "+
+          "Archivos o Drive, esa es ahora tu partida actual.",
+          [{id:"ok",label:"Vale",primary:true}]);
         return;
       }catch(err){
         if(err&&err.name==="AbortError"){ log("Guardado cancelado."); return; }
@@ -9557,6 +9789,14 @@ async function exportSaveFile(slot){
   downloadSaveBlob(blob,fileName);
   lastSaveHandle=null; lastSaveFileName=fileName;
   log("Partida exportada a archivo JSON ("+fileName+").");
+  setStatus("Partida descargada como <b>"+esc(fileName)+"</b>");
+  await askSaveChoice("Partida descargada",
+    "Se ha descargado "+saveConfirmText(fileName,blob)+
+    " a la carpeta de descargas del navegador. Ojo: este "+
+    "navegador no deja sobrescribir la descarga anterior, así "+
+    "que puede haber quedado una copia con «(1)»; la buena es "+
+    "la descargada ahora, con la hora de arriba.",
+    [{id:"ok",label:"Vale",primary:true}]);
 }
 /* ¿Es esta partida de Pokémon Cantabria? Se detecta por los
    metadatos del propio JSON (project: «Pokémon Cantabria») o por el
@@ -9778,6 +10018,10 @@ function renderMenu(){
     html=dexHtml(st);
   }else if(st.kind==="storage"){
     html=storageHtml(st);
+  }else if(st.kind==="encounters"){
+    html=encounterListHtml(st);
+  }else if(st.kind==="quests"){
+    html=questLogHtml(st);
   }else{
     const money=G.essentials&&G.ess?G.ess.money:G.gold;
     html="<h3>"+esc(st.title)+"</h3>"+
@@ -9810,12 +10054,37 @@ function renderMenu(){
   if(selEl) selEl.scrollIntoView({block:"nearest"});
 }
 function scrAction(st,act){
-  if(st.kind==="summary") summaryAction(st,act);
+  if(st.kind==="encounters") closeMenu();
+  else if(st.kind==="quests") questAction(st,act);
+  else if(st.kind==="summary") summaryAction(st,act);
   else if(st.kind==="dex") dexAction(st,act);
   else if(st.kind==="storage") storageAction(st,act);
 }
+/* Cursor en rejilla: bajar/subir cambia de fila en la misma
+   columna y izquierda/derecha de columna en la misma fila, con
+   vuelta en los bordes como en Essentials. Antes todo era una
+   lista lineal: en la rejilla 2×2 de ataques, S desde arriba a
+   la izquierda movía a la derecha en vez de bajar. */
+function gridMove(count,cols,sel,dir,disabled){
+  if(count<=0) return sel;
+  cols=Math.max(1,cols||1);
+  const rows=Math.ceil(count/cols);
+  let r=Math.floor(sel/cols),c=sel%cols;
+  const tries=dir===2||dir===8?rows:cols;
+  for(let n=0;n<tries;n++){
+    if(dir===2) r=(r+1)%rows;
+    else if(dir===8) r=(r-1+rows)%rows;
+    else if(dir===6) c=(c+1)%cols;
+    else if(dir===4) c=(c-1+cols)%cols;
+    else return sel;
+    const i=r*cols+c;
+    if(i<count&&!(disabled&&disabled(i))) return i;
+  }
+  return sel;
+}
 function menuSide(d){
   const st=G.menuState; if(!st) return;
+  if(st.kind==="quests") return questSideKey(st,d);
   if(st.kind==="bag"){
     playSe("Choose");
     const pocket=((st.bag.pocket-1+d+8)%8)+1;
@@ -9823,23 +10092,28 @@ function menuSide(d){
   }else if(st.kind==="summary") summarySideKey(st,d);
   else if(st.kind==="dex") dexSideKey(st,d);
   else if(st.kind==="storage") storageSideKey(st,d);
-  else menuMove(d);
+  else if((st.cols||1)>1){
+    const i=gridMove(st.items.length,st.cols,st.sel,d>0?6:4,
+      j=>st.items[j].disabled);
+    if(i!==st.sel){ st.sel=i; playSe("Choose"); renderMenu(); }
+  }
+  /* Lista de una columna: izquierda/derecha no mueven el cursor,
+     como en el menú de pausa original. */
 }
 function menuMove(d){
   const st=G.menuState; if(!st) return;
+  if(st.kind==="quests") return questMoveKey(st,d);
   if(st.kind==="summary") return summaryMoveKey(st,d);
   if(st.kind==="dex") return dexMoveKey(st,d);
   if(st.kind==="storage") return storageMoveKey(st,d);
   if(!st.items.length) return;
-  let i=st.sel;
-  for(let n=0;n<st.items.length;n++){
-    i=(i+d+st.items.length)%st.items.length;
-    if(!st.items[i].disabled) break;
-  }
-  st.sel=i; playSe("Choose"); renderMenu();
+  const i=gridMove(st.items.length,st.cols||1,st.sel,d>0?2:8,
+    j=>st.items[j].disabled);
+  if(i!==st.sel){ st.sel=i; playSe("Choose"); renderMenu(); }
 }
 async function menuAccept(){
   const st=G.menuState; if(!st) return;
+  if(st.kind==="quests") return questAccept(st);
   if(st.kind==="summary") return summaryAccept(st);
   if(st.kind==="dex") return dexAccept(st);
   if(st.kind==="storage") return storageAccept(st);
@@ -9851,6 +10125,7 @@ async function menuAccept(){
 }
 async function menuBack(){
   const st=G.menuState; if(!st){ closeMenu(); return; }
+  if(st.kind==="quests") return questBack(st);
   if(st.kind==="summary") return summaryBack(st);
   if(st.kind==="dex") return dexBack(st);
   if(st.kind==="storage") return storageBack(st);
@@ -9969,8 +10244,8 @@ function openOptionsMenu(){
         const p=midiPlayers.bgm;
         if(p&&audioCtx) p.gain.gain.setTargetAtTime(
           p.baseGain*G.bgmVolume,audioCtx.currentTime,0.05);
-        if(audioEls.bgm.src&&!audioEls.bgm.paused&&!audioEls.bgm._midi)
-          audioEls.bgm.volume=G.bgmVolume;
+        if(audioEls.bgm.src&&!audioEls.bgm._midi){
+          audioEls.bgm._baseVol=G.bgmVolume; applyMasterVolume(); }
         openOptionsMenu(); }},
     {label:"Pokémon seguidor",right:G.ess.follower.active&&G.ess.follower.visible?"Sí":"No",
       disabled:!G.ess.party.length,
@@ -10002,21 +10277,184 @@ function openTrainerCard(){
   ];
   setMenu("trainer",items,G.playerName||"Entrenador",()=>openEssMenuRoot());
 }
-function openQuestLog(){
-  const objective=String(G.variables[40]||"").replace(/\\n/g," ").replace(/\s+/g," ").trim();
-  const items=[];
-  if(objective) items.push({label:"Objetivo actual",sub:esc(objective)});
-  for(const q of G.ess.quests){
-    const def=G.questDefs&&G.questDefs.get(+q.id);
-    if(def&&(q.name==="Misión"||!q.desc)){
-      q.name=def.name; q.desc=def.desc; q.location=def.location;
-    }
+/* Diario fiel al script «Misiones» del juego (Questlog): fondo
+   pokegearbg, botones questBtn de 340×52 (mitad inferior de la
+   hoja cuando están elegidos), lista de 6 con flechas questArrow
+   y detalle sobre questPage1 con el charset del NPC, su color de
+   misión y el paginador questPager. Antes era una lista genérica. */
+const QUEST_COLORS={BLACK:"#000000",LIGHTRED:"#ff7373",RED:"#f50b0b",
+  DARKRED:"#a40303",DARKGREY:"#2f2e2e",LIGHTGREY:"#645c5c",
+  PINK:"#e268fa",PINKTWO:"#f39a9a",GOLD:"#ffa032",
+  LIGHTORANGE:"#ffba6b",BROWN:"#5f3606",LIGHTBROWN:"#7a4c18",
+  LIGHTYELLOW:"#fff698",YELLOW:"#f2de2a",DARKGREEN:"#506f06",
+  GREEN:"#9ad808",LIGHTGREEN:"#c5fc46",FADEDGREEN:"#4a925b",
+  DARKLIGHTBLUE:"#06805c",LIGHTBLUE:"#12ebaa",
+  SUPERLIGHTBLUE:"#8bf7d7",BLUE:"#23cbff",DARKBLUE:"#032c72",
+  SUPERDARKBLUE:"#070372",DARKPURPLE:"#3f0679",PURPLE:"#7110d1",
+  ORANGE:"#dbb725",WHITE:"#ffffff"};
+function questEnrich(q){
+  const def=G.questDefs&&G.questDefs.get(+q.id);
+  if(def){
+    if(q.name==="Misión"||!q.desc){ q.name=def.name; q.desc=def.desc; }
+    if(!q.npc) q.npc=def.npc;
+    if(!q.sprite) q.sprite=def.sprite;
+    if(!q.location) q.location=def.location;
+    if(!q.color) q.color=def.color;
   }
-  for(const q of G.ess.quests)
-    items.push({label:q.name||"Misión",sub:esc(q.desc||""),right:q.done?"Hecha":"En curso"});
-  if(!items.length) items.push({label:"Sin misiones todavía",disabled:true});
-  items.push({label:"Volver",action:()=>openEssMenuRoot()});
-  setMenu("quests",items,"Diario / Misiones",()=>openEssMenuRoot());
+  return q;
+}
+function openQuestLog(){
+  for(const q of G.ess.quests) questEnrich(q);
+  const objective=String(G.variables[40]||"").replace(/\\n/g," ")
+    .replace(/\s+/g," ").trim();
+  setMenu("quests",[{label:"",disabled:true}],"Diario",
+    ()=>openEssMenuRoot(),"",{kind:"quests",objective,
+      quest:{scene:0,sel:0,tab:0,listSel:0,scroll:0,page:0}});
+}
+function questLists(st){
+  const all=(G.ess&&G.ess.quests)||[];
+  return {ongoing:all.filter(q=>!q.done),
+    completed:all.filter(q=>q.done)};
+}
+function questBtn(x,y,selected,act){
+  return scrSheet("Graphics/Pictures/questBtn",x,y,340,52,340,104,
+      0,selected?52:0)+
+    "<button type='button' class='scrBtn' data-act='"+act+
+    "' style='left:"+PX(x)+";top:"+PY(y)+";width:"+PX(340)+
+    ";height:"+PY(52)+"'></button>";
+}
+function questLogHtml(st){
+  const q=st.quest,{ongoing,completed}=questLists(st);
+  let html="<div class='scr'>";
+  if(q.scene===0){
+    html+=scrBg("Graphics/Pictures/pokegearbg");
+    html+=scrT("Listado de misiones",256,8,2,SCR_WHITE,SCR_WSH);
+    html+=questBtn(84,130,q.sel===0,"qmain0");
+    html+=questBtn(84,186,q.sel===1,"qmain1");
+    html+=scrT("En proceso: "+ongoing.length,256,142,2,SCR_WHITE,"#000");
+    html+=scrT("Completadas: "+completed.length,256,198,2,SCR_WHITE,"#000");
+    if(st.objective)
+      html+="<div class='scrTxt wrap' style='left:"+PX(36)+";top:"+PY(250)+
+        ";width:"+PX(440)+";text-align:center;font-size:3.9cqw;color:#fff;"+
+        "text-shadow:.39cqw .39cqw 0 #000'>"+esc(st.objective)+"</div>";
+  }else if(q.scene===1){
+    const list=q.tab===0?ongoing:completed;
+    html+=scrBg("Graphics/Pictures/pokegearbg");
+    html+=scrT(q.tab===0?"Misiones en proceso":"Misiones completadas",
+      256,8,2,SCR_WHITE,SCR_WSH);
+    if(!list.length){
+      html+=scrT(q.tab===0?"Ninguna misión activa":"Ninguna misión completa",
+        256,170,2,SCR_WHITE,"#000");
+    }else{
+      q.listSel=clamp(q.listSel,0,list.length-1);
+      q.scroll=clamp(q.scroll,0,Math.max(0,list.length-6));
+      if(q.listSel<q.scroll) q.scroll=q.listSel;
+      if(q.listSel>q.scroll+5) q.scroll=q.listSel-5;
+      for(let i=0;i<6;i++){
+        const idx=q.scroll+i,m=list[idx];
+        if(!m) break;
+        html+=questBtn(94,42+52*i,idx===q.listSel,"qlist"+idx);
+        html+=scrT(esc(m.name||"Misión"),256,54+52*i,2,
+          QUEST_COLORS[m.color]||"#fff","#000");
+      }
+      if(q.scroll>0)
+        html+=scrImg("Graphics/Pictures/questArrow",256,36,21,16);
+      if(q.scroll+6<list.length)
+        html+="<div style='position:absolute;left:"+PX(277)+";top:"+PY(356)+
+          ";width:"+PX(21)+";height:"+PY(16)+";transform:rotate(180deg)'>"+
+          scrImg("Graphics/Pictures/questArrow",0,0,21,16)+"</div>";
+    }
+  }else{
+    const list=q.tab===0?ongoing:completed;
+    const m=list[q.listSel]||{};
+    html+=scrBg("Graphics/Pictures/questPage1");
+    html+=scrImg("Graphics/Pictures/questPager",q.page===0?442:474,3,23,22);
+    if(m.sprite){
+      const url=picUrl("Graphics/Characters/"+m.sprite);
+      const img=cachedImage("Graphics/Characters/"+m.sprite);
+      const fw=img&&img.naturalWidth?img.naturalWidth/4:64;
+      const fh=img&&img.naturalHeight?img.naturalHeight/4:64;
+      if(url)
+        html+="<div class='scrImg' style='left:"+PX(62)+";top:"+PY(130)+
+          ";width:"+PX(fw)+";height:"+PY(fh)+";background-image:url("+url+
+          ");background-size:400% 400%;background-position:0 0'></div>";
+    }
+    html+=scrT(esc(m.name||"Misión"),10,6,0,
+      QUEST_COLORS[m.color]||"#fff","#000");
+    html+=scrT(m.done?"Completada":"No completada",8,314,0,
+      m.done?"#8bf7d7":"#ff7373","#000");
+    if(q.page===0){
+      html+="<div class='scrTxt wrap' style='left:"+PX(188)+";top:"+PY(54)+
+        ";width:"+PX(318)+";font-size:4.6cqw;color:#000;"+
+        "text-shadow:.39cqw .39cqw 0 #fff'>"+esc(m.desc||"")+"</div>";
+    }else{
+      const when=m.time?new Date(m.time):null;
+      const fecha=when&&!isNaN(when)?
+        String(when.getDate()).padStart(2,"0")+"/"+
+        String(when.getMonth()+1).padStart(2,"0")+"/"+when.getFullYear()+
+        " "+String(when.getHours()).padStart(2,"0")+":"+
+        String(when.getMinutes()).padStart(2,"0"):"?????";
+      html+=scrT("Misión recibida en:",188,56,0,"#000","#fff");
+      html+=scrT(esc(m.location||""),188,86,0,"#000","#fff");
+      html+=scrT("Misión recibida en:",188,118,0,"#000","#fff");
+      html+=scrT(fecha,188,148,0,"#000","#fff");
+      html+=scrT("Misión recibida de:",188,180,0,"#000","#fff");
+      html+=scrT(esc(m.npc||""),188,210,0,"#000","#fff");
+    }
+    if(m.npc)
+      html+=scrT("De "+esc(m.npc),188,340,0,"#ffac73","#000");
+    html+="<button type='button' class='scrBtn' data-act='qpage' "+
+      "aria-label='Cambiar de página' style='left:0;top:0;width:100%;"+
+      "height:100%'></button>";
+  }
+  return html+"</div>";
+}
+function questMoveKey(st,d){
+  const q=st.quest;
+  if(q.scene===0){
+    const sel=clamp(q.sel+d,0,1);
+    if(sel!==q.sel){ q.sel=sel; playSe("Choose"); renderMenu(); }
+  }else if(q.scene===1){
+    const {ongoing,completed}=questLists(st);
+    const list=q.tab===0?ongoing:completed;
+    if(!list.length) return;
+    const sel=clamp(q.listSel+d,0,list.length-1);
+    if(sel!==q.listSel){ q.listSel=sel; playSe("Choose"); renderMenu(); }
+  }
+}
+function questSideKey(st,d){
+  const q=st.quest;
+  if(q.scene!==2) return;
+  const page=d>0?1:0;
+  if(page!==q.page){ q.page=page; playSe("Choose"); renderMenu(); }
+}
+function questAccept(st){
+  const q=st.quest;
+  playSe("Decision");
+  if(q.scene===0){ q.tab=q.sel; q.scene=1; q.listSel=0; q.scroll=0; }
+  else if(q.scene===1){
+    const {ongoing,completed}=questLists(st);
+    const list=q.tab===0?ongoing:completed;
+    if(!list.length) return;
+    q.scene=2; q.page=0;
+  }else{ q.page=q.page===0?1:0; }
+  renderMenu();
+}
+function questBack(st){
+  const q=st.quest;
+  playSe("Cancel");
+  if(q.scene===2){ q.scene=1; renderMenu(); }
+  else if(q.scene===1){ q.scene=0; renderMenu(); }
+  else if(st.back) st.back();
+  else closeMenu();
+}
+function questAction(st,act){
+  const q=st.quest;
+  if(act==="qmain0"||act==="qmain1"){
+    q.sel=act==="qmain1"?1:0; questAccept(st);
+  }else if(act.startsWith("qlist")){
+    q.listSel=+act.slice(5); questAccept(st);
+  }else if(act==="qpage") questAccept(st);
 }
 function openAchievements(){
   /* Partidas guardadas antes de leer las definiciones: refrescar. */
@@ -11437,7 +11875,11 @@ function partyItemHtml(p){
     right:"Nv. "+p.level,
     sub:hpBarHtml(p)+" "+p.hp+"/"+p.maxHp+" PS"+
       (p.status?" · "+statusName(p.status):"")+
-      (p.heldItem?" · "+esc((itemData(p.heldItem)||{}).name||p.heldItem):"")};
+      (p.heldItem?" · "+esc((itemData(p.heldItem)||{}).name||p.heldItem):"")+
+      (p.expShare?" · "+(picUrl("Graphics/Pictures/expicon")?
+        "<img alt='Repartir Exp' title='Repartir Exp activado' "+
+        "style='height:14px;vertical-align:-2px' src='"+
+        picUrl("Graphics/Pictures/expicon")+"'>":"Repartir Exp"):"")};
 }
 function statusName(st){
   return {PSN:"Envenenado",BRN:"Quemado",PAR:"Paralizado",SLP:"Dormido",
@@ -11460,6 +11902,19 @@ function openPartyActions(i,back){
     {label:"Resumen",sub:esc((sp?sp.kind+" · ":"")+typeNames([sp&&sp.type1,sp&&sp.type2])+
       " · Naturaleza "+natureName(p.nature)+" · Habilidad "+abilityName(p.ability)),
       action:()=>openPartySummary(i,back)},
+    ...(bagQuantity("EXPSHARE2")>0?[{label:"Repartir Exp",
+      sub:p.expShare?"Activado en este Pokémon":"Desactivado en este Pokémon",
+      action:async()=>{
+        closeMenu();
+        await showMessage(p.expShare?
+          "¿Quieres desactivar el Repartir Experiencia en este Pokémon?":
+          "¿Quieres activar el Repartir Experiencia en este Pokémon?",
+          {keepOpen:true});
+        const sel=await showChoices(["Sí","No"],2);
+        hideMessage();
+        if(sel===0) p.expShare=!p.expShare;
+        openPartyActions(i,back);
+      }}]:[]),
     {label:"Movimientos",sub:esc(moves),action:()=>openPartySummary(i,back)},
     {label:"Usar objeto curativo",action:()=>openBag(2,()=>openPartyActions(i,back),i)},
     {label:"Subir en el equipo",disabled:i===0,
@@ -12083,24 +12538,48 @@ function openTownMap(){
   setMenu("townmap",items,"Mapa de pueblos",()=>closeMenu(),
     "Lugares de Cantabria; «?» = aún no has llegado allí");
 }
+/* Máquina/cartel de encuentros (EncounterListUI del juego, sección
+   «Encounter Script»): ventana x0 y20 512×344 con el nombre del
+   mapa centrado, «Encuentros en la zona: N», separador de guiones
+   e iconos de especie en (30,120), 7 por fila cada 64 px. Todas
+   las especies de todos los métodos, sin repetir y ordenadas por
+   número de especie, sin nombres ni marcas. Se cierra con A o B.
+   Hay máquinas iguales en ~110 mapas y todas usan esta vista. */
 function openEncounterList(){
   const enc=G.pbs&&G.pbs.encounters.get(G.mapId);
-  const items=[];
-  const typeNames={Land:"Hierba",LandMorning:"Hierba (mañana)",
-    LandDay:"Hierba (día)",LandNight:"Hierba (noche)",Cave:"Cueva",
-    Water:"Surf",OldRod:"Caña vieja",GoodRod:"Caña buena",
-    SuperRod:"Supercaña",RockSmash:"Golpe Roca",
-    HeadbuttLow:"Cabezazo",HeadbuttHigh:"Cabezazo",
-    BugContest:"Concurso Cazabichos",PokeRadar:"Poké Radar"};
-  if(enc) for(const [type,list] of Object.entries(enc.types)){
-    const names=[...new Set(list.map(e=>{ const sp=speciesData(e.internal);
-      const lv=e.min===e.max?"Nv."+e.min:"Nv."+e.min+"-"+e.max;
-      return (sp?sp.name:e.internal)+" ("+lv+")"; }))];
-    items.push({label:typeNames[type]||type,sub:esc(names.join(", "))});
-  }
-  if(!items.length) items.push({label:"Sin encuentros conocidos aquí",disabled:true});
-  items.push({label:"Cerrar",action:()=>closeMenu()});
-  setMenu("encounters",items,"Pokémon de "+mapName(G.mapId),()=>closeMenu());
+  const seen=new Set(),list=[];
+  if(enc) for(const entries of Object.values(enc.types))
+    for(const e of entries){
+      if(seen.has(e.internal)) continue;
+      seen.add(e.internal);
+      const sp=speciesData(e.internal);
+      list.push({internal:e.internal,species:sp?sp.id:0});
+    }
+  list.sort((a,b)=>a.species-b.species);
+  setMenu("encounters",[{label:"Cerrar",action:()=>closeMenu()}],
+    mapName(G.mapId),()=>closeMenu(),"",
+    {kind:"encounters",encList:list,encMapName:mapName(G.mapId)});
+}
+function encounterListHtml(st){
+  const list=st.encList||[];
+  const skin=picUrl("Graphics/Windowskins/Window");
+  let html="<div class='scr'>";
+  html+="<div class='scrImg' style='left:0;top:"+PY(20)+";width:100%;height:"+
+    PY(344)+";border-radius:1.2cqw;box-shadow:inset 0 0 0 .7cqw #d8dee6,"+
+    "inset 0 0 0 1.3cqw #68707c;background:"+
+    (skin?"url("+skin+") 0 0/200% 200% no-repeat":
+      "linear-gradient(#2a5aa8,#0a1e6e)")+"'></div>";
+  html+=scrT(esc(st.encMapName||""),256,34,2,"#43f022","#1a5c10");
+  html+=scrT(list.length?"Encuentros en la zona: "+list.length:
+    "Esta zona no tiene encuentros",18,66,0,"#7ff05e","#2c6c1e");
+  html+=scrT("-----------------------------------------",18,98,0,
+    "#a86898","#40182e");
+  list.forEach((p,i)=>{
+    html+=scrIcon(p,30+64*(i%7),120+64*Math.floor(i/7));
+  });
+  html+="<button type='button' class='scrBtn' data-act='close' "+
+    "aria-label='Cerrar' style='left:0;top:0;width:100%;height:100%'></button>";
+  return html+"</div>";
 }
 /* ---------- PC: cajas con nombre y fondo, mover/intercambiar ----------
    Como el almacenamiento de Essentials: cajas de 30 con nombre y
@@ -12456,8 +12935,8 @@ function storageBoxCommands(st){
       setMenu("pcwall",items,"Paisaje de la caja",back);
     }},
     {label:"Nombre",action:async()=>{
-      const name=await showNameInput("Nombre de la caja",
-        pcBoxName(pc.box),12);
+      const name=await showNameInput(pcBoxName(pc.box),true,
+        {title:"Nombre de la caja",maxLength:12,fallback:""});
       if(name) G.ess.pcBoxMeta[pc.box].name=name;
       back();
     }},
@@ -13566,7 +14045,7 @@ function runBattle(cfg){
       participants:new Set(isDouble?
         [G.ess.party.indexOf(able[0]),G.ess.party.indexOf(able[1])]:
         [G.ess.party.indexOf(able[0])]),
-      view:"main",sel:0,busy:true,msg:"",resolve,turn:0,runAttempts:0,
+      view:"main",sel:0,busy:true,msg:"",resolve,turn:0,runAttempts:0,_preEnter:true,
       safari:cfg.kind==="wild"&&!!(G.ess&&G.ess.safari),safariStage:0,
       noExp:!!cfg.noExp,noPrize:!!cfg.noPrize,autoPlayer:!!cfg.autoPlayer,
       canLose:!!cfg.canLose,
@@ -13596,6 +14075,11 @@ function runBattle(cfg){
       for(const e of B.slots.enemy) if(e) registerSeenPokemon(e);
       for(const q of B.slots.player) if(q) registerSeenPokemon(q);
     }else if(B.player) registerSeenPokemon(B.player);
+    /* La melodía de «el entrenador te ve» (ME) para aquí: si no,
+       se solapaba con la música de batalla durante todo el
+       combate. Vale para cualquier entrenador y también limpia
+       un ME anterior en encuentros salvajes. */
+    stopAudio("me"); stopAudio("se"); unduckBgm();
     const bgmName=B.trainerType&&B.trainerType.bgm?B.trainerType.bgm:
       (B.kind==="trainer"?"Battle trainer":"Battle wild");
     if(G.vfs&&G.vfs.getAny("Audio/BGM/"+bgmName,AUD_EXTS))
@@ -13898,11 +14382,17 @@ function setBattleAnim(anim){
       anim.side==="enemy"?B.enemy:B.player;
     if(mon) B._faintShown.add(mon);
   }
+  if(anim.kind==="enter") B._preEnter=false;
   if(anim.kind==="enter"&&B._faintShown&&B._animMon)
     B._faintShown.delete(B._animMon);
 }
 function battleAnimClass(side){
-  const B=G.battle,a=B&&B.anim; if(!a) return "";
+  const B=G.battle,a=B&&B.anim;
+  /* Antes de la animación de entrada (durante la transición) el
+     sprite no debe verse ya en su sitio final: aparecía, saltaba
+     al inicio de la entrada y volvía, el «rebote» de Chema. */
+  if(B&&B._preEnter) return " preEnter";
+  if(!a) return "";
   /* Solo mientras dura: si no, cada repintado de la batalla
      recrea el <img> y la animación CSS (entrada, golpe…) se
      repite en cada mensaje. */
@@ -14508,7 +14998,7 @@ function renderBattle(){
       if(!p) return "";
       const spr=battlerSprite(p,side==="player");
       const cls=(side==="enemy"?"slotE":"slotP")+i;
-      const anim=(B._animMon===p)?battleAnimClass(side):"";
+      const anim=B._preEnter?" preEnter":(B._animMon===p)?battleAnimClass(side):"";
       return panel(p,side,cls)+
         (side==="enemy"?battleShadowHtml(p,cls):"")+
         (spr.url?"<img class='battleMon "+cls+anim+(B._faintShown&&B._faintShown.has(p)?" fainted":"")+
@@ -14612,6 +15102,12 @@ function renderBattle(){
       const key=node.classList.contains("battleMon")?
         "mon:"+node.dataset.side+":"+node.dataset.slot+":"+node.src:
         node.className+":"+(node.src||"");
+      /* Reinsertar el nodo tras innerHTML reinicia su animación
+         CSS a cero: al enviar un Pokémon, cada mensaje siguiente
+         lo hacía retroceder y volver a entrar (rebote). Se guarda
+         el tiempo de cada animación para restaurarlo al trasplantar. */
+      node._animTimes=(node.getAnimations?node.getAnimations():[])
+        .map(a=>[a.animationName,a.currentTime]);
       if(!keep.has(key)) keep.set(key,node);
     });
   el.innerHTML=html;
@@ -14624,6 +15120,7 @@ function renderBattle(){
       if(!old||old===node) return;
       keep.delete(key);
       if(node.classList.contains("battleMon")){
+        const prevCls=old.className;
         /* Actualizar clase y posición sin tocar el estilo que la
            animación original esté aplicando (transform/opacity). */
         if(old.className!==node.className) old.className=node.className;
@@ -14631,8 +15128,25 @@ function renderBattle(){
           if(old.style[prop]!==node.style[prop])
             old.style[prop]=node.style[prop];
         old.alt=node.alt;
+        /* Animación ya terminada (sin fill): getAnimations ya no
+           la lista y reinsertar el nodo con su clase la repetía
+           entera —la entrada volvía a empezar tras el mensaje
+           siguiente—. Se quita la clase de las acabadas. */
+        const animCls={enterP:"enterP",enterE:"enterE",lungeP:"lungeP",
+          lungeE:"lungeE",castP:"castP",castE:"castE",hit:"hitShake",
+          dodgeP:"dodgeP",dodgeE:"dodgeE",healGlow:"healGlow"};
+        for(const [cls,name] of Object.entries(animCls))
+          if(prevCls.split(/\s+/).includes(cls)&&
+             old.classList.contains(cls)&&
+             !(old._animTimes||[]).some(([n])=>n===name))
+            old.classList.remove(cls);
       }
       node.replaceWith(old);
+      if(old._animTimes&&old.getAnimations)
+        for(const a of old.getAnimations()){
+          const saved=old._animTimes.find(([n])=>n===a.animationName);
+          if(saved&&saved[1]!=null) try{ a.currentTime=saved[1]; }catch(e){}
+        }
     });
   el.classList.add("show");
   /* La barra de PS baja animada desde el valor anterior. */
@@ -14657,16 +15171,14 @@ function renderBattle(){
     });
   });
 }
-function battleMoveSel(d){
+function battleMoveSel(dir){
   const B=G.battle; if(!B||B.busy) return;
   const btns=B._buttons||[];
   if(!btns.length) return;
-  let i=B.sel;
-  for(let n=0;n<btns.length;n++){
-    i=(i+d+btns.length)%btns.length;
-    if(!btns[i].disabled) break;
-  }
-  B.sel=i; playSe("Choose"); renderBattle();
+  /* Comandos, ataques y listas de combate van en rejilla de
+     2 columnas: S baja en la misma columna, D cambia de columna. */
+  const i=gridMove(btns.length,2,B.sel,dir,j=>btns[j].disabled);
+  if(i!==B.sel){ B.sel=i; playSe("Choose"); renderBattle(); }
 }
 function battleAccept(){
   const B=G.battle; if(!B) return;
@@ -18281,13 +18793,10 @@ async function gainExperience(defeated){
     if(p.maxHp>before) p.hp+=p.maxHp-before;
     if(p.hp>p.maxHp) p.hp=p.maxHp;
   };
-  participants.forEach(gainEvs);
-  const share=Math.max(1,Math.floor(total/participants.length));
   /* La barra de EXP se rellena con el mensaje (transición de
      0,65 s); se espera a que termine antes de anunciar la subida
      de nivel, y si cruza de nivel la barra parte de cero para
-     el resto, como animateEXP del original. Sin esto la
-     experiencia subía de golpe sin verse. */
+     el resto, como animateEXP del original. */
   const showExpGain=async(p,gain)=>{
     p.exp+=gain;
     if(p!==B.player||B.double) return;
@@ -18296,29 +18805,42 @@ async function gainExperience(defeated){
     if(p.level<100&&p.exp>=expForLevel(spGrowth(p),p.level+1))
       B._expShown=0;
   };
-  for(const p of participants){
-    let gain=share;
+  /* Repartir Exp de Pokémon Cantabria (script «Repartir Exp
+     5.5»): el objeto EXPSHARE2 de la mochila permite marcar
+     Pokémon en el menú de equipo (p.expShare, varios a la vez);
+     los marcados que no participaron cuentan como participantes
+     más al dividir la EXP (NOSPLITEXP=false), ganan también
+     puntos de esfuerzo y no tienen mensaje individual: al final
+     sale «¡Otros Pokémon también han ganado Experiencia!».
+     Debilitados y huevos no reciben nada. Aparte, el objeto
+     equipable EXPSHARE clásico se lleva la mitad del total
+     repartida entre sus portadores, como en el original. */
+  const flagged=G.ess.party.filter(p=>p&&p.hp>0&&!p.egg&&
+    p.expShare&&!participants.includes(p));
+  const holders=G.ess.party.filter(p=>p&&p.hp>0&&!p.egg&&
+    p.heldItem==="EXPSHARE");
+  const particCount=participants.length+flagged.length;
+  const particGain=holders.length?
+    Math.max(1,Math.floor(total/2/Math.max(1,particCount))):
+    Math.max(1,Math.floor(total/Math.max(1,particCount)));
+  const holderGain=holders.length?
+    Math.max(1,Math.floor((particCount?total/2:total)/holders.length)):0;
+  const recipients=[...participants,
+    ...G.ess.party.filter(p=>flagged.includes(p)||
+      (holders.includes(p)&&!participants.includes(p)))];
+  for(const p of recipients){
+    gainEvs(p);
+    let gain=(participants.includes(p)||flagged.includes(p)?particGain:0)+
+      (holders.includes(p)?holderGain:0);
     if(p.heldItem==="LUCKYEGG") gain=Math.floor(gain*1.5);
-    await battleSay(pokemonName(p)+" ganó "+gain+" puntos de experiencia.");
+    if(gain<=0) continue;
+    if(participants.includes(p))
+      await battleSay(pokemonName(p)+" ganó "+gain+" puntos de experiencia.");
     await showExpGain(p,gain);
     await applyLevelUps(p,battleSay);
   }
-  /* Repartir experiencia si se lleva el objeto: también suben de
-     nivel, aprenden movimientos y evolucionan. */
-  if(bagQuantity("EXPSHARE2")>0||bagQuantity("EXPSHARE")>0){
-    for(const p of G.ess.party){
-      /* Los huevos no ganan experiencia ni puntos de esfuerzo:
-         antes el Repartir Experiencia hacía subir de nivel al
-         huevo de Togepi y los mensajes lo llamaban «Huevo». */
-      if(p.hp>0&&!p.egg&&!participants.includes(p)){
-        gainEvs(p);
-        const gain=Math.max(1,Math.floor(total/2));
-        await battleSay(pokemonName(p)+" ganó "+gain+" puntos de experiencia.");
-        await showExpGain(p,gain);
-        await applyLevelUps(p,battleSay);
-      }
-    }
-  }
+  if(flagged.length)
+    await battleSay("¡Otros Pokémon también han ganado Experiencia!");
 }
 function spGrowth(p){
   const sp=speciesData(p.internal);
@@ -19382,9 +19904,26 @@ async function battleUseItem(internal){
       await battleSay("¡Ya está! ¡"+pokemonName(B.enemy)+" fue capturado!");
       await battleSay(toParty?pokemonName(B.enemy)+" se unió al equipo.":
         pokemonName(B.enemy)+" fue enviado al PC.");
-      if(G.ess.nuzlocke&&G.ess.nuzlocke.rules.motes){
-        const nick=await showNameInput("",true);
-        if(nick) B.enemy.name=nick;
+      /* pbNickname del juego: tras capturar pregunta si quieres
+         ponerle un mote, con «Apodo de <especie>» y campo vacío;
+         vacío = se queda con el nombre de la especie. En Nuzlocke
+         con motes obligatorios no pregunta y hay que poner uno. */
+      {
+        const spName=(speciesData(B.enemy.internal)||{}).name||
+          pokemonName(B.enemy);
+        const mandatory=G.ess.nuzlocke&&G.ess.nuzlocke.rules.motes;
+        let want=mandatory;
+        if(!mandatory){
+          await battleSay("¿Quieres ponerle un mote a "+spName+"?");
+          want=(await showChoices(["Sí","No"],2))===0;
+        }
+        if(want){
+          let nick="";
+          do{ nick=await showNameInput("",true,
+            {title:"Apodo de "+spName,maxLength:10,fallback:""});
+          }while(mandatory&&!nick);
+          if(nick) B.enemy.name=nick;
+        }
       }
       /* GAINEXPFORCAPTURE=true en los ajustes del juego. */
       await gainExperience(B.enemy);
@@ -19966,9 +20505,18 @@ function setMuted(m){
   if(b){ b.textContent=G.muted?"🔇":"🔊";
     b.setAttribute("aria-pressed",G.muted?"true":"false");
     b.setAttribute("aria-label",G.muted?"Silenciado; pulsa para activar el sonido":"Sonido activado; pulsa para silenciar"); }
-  if(G.muted){ stopAudio("bgm"); stopAudio("bgs"); }
-  else playMapBgm();
+  /* Silenciar no para la música: solo ganancia cero, para que al
+     reactivar siga donde iba. Si no sonaba nada (p. ej. se silenció
+     antes de cargar), al desilenciar se arranca la del mapa. */
+  applyMasterVolume();
+  if(!G.muted){ resumeAudio(); if(!audioPlaying("bgm")) playMapBgm(); }
 }
+$("volRange").addEventListener("input",e=>{
+  G.masterVolume=clamp((+e.target.value||0)/100,0,1);
+  try{ localStorage.setItem("rpgxp-master-volume",String(G.masterVolume)); }catch(err){}
+  if(G.masterVolume>0&&G.muted) setMuted(false); else applyMasterVolume();
+});
+applyMasterVolume();
 $("fileSave").addEventListener("change",async e=>{
   const f=e.target.files&&e.target.files[0];
   e.target.value="";
@@ -20683,9 +21231,14 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuAccept,menuBack,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
-lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,hostedStats,fetchHostedBytes};
+lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,ledgeJumpDirs,startMove,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,
+audioState:()=>({muted:G.muted,masterVolume:G.masterVolume,
+  els:Object.fromEntries(Object.entries(audioEls).map(([k,el])=>[k,
+    {name:el._name||"",paused:el.paused,volume:+el.volume.toFixed(3),
+     currentTime:+(el.currentTime||0).toFixed(2),midi:!!el._midi}])),
+  midi:midiState()}),hostedStats,fetchHostedBytes};
 </script>
 </body>
 </html>
