@@ -237,7 +237,8 @@ button{min-height:40px;cursor:pointer}
    es la condensada libre más parecida a esa escala. */
 .kind-summary .menuCard,.kind-dex .menuCard,.kind-storage .menuCard,
 .kind-encounters .menuCard,.kind-quests .menuCard,.kind-party .menuCard,
-.kind-card .menuCard,.kind-diary .menuCard{
+.kind-card .menuCard,.kind-diary .menuCard,.kind-achievements .menuCard,
+.kind-mart .menuCard,.kind-townmap .menuCard{
   overflow:hidden;padding:0;position:relative;background:#101418}
 .scr{position:absolute;inset:0;
   font-family:"Barlow Semi Condensed","IBM Plex Sans",sans-serif;font-weight:600}
@@ -279,7 +280,7 @@ button{min-height:40px;cursor:pointer}
 .kind-card .partyCmd{width:24%;font-size:3.6cqw}
 .kind-card .partyCmd button{padding:.6cqw 1.6cqw}
 .partyCmd{left:auto;right:1.5%;bottom:2%;min-width:30%;max-width:46%}
-.partyCmd button{font-size:4.2cqw;padding:.7cqw 2.4cqw}
+.partyCmd button{font-size:4.2cqw;padding:.7cqw 2.4cqw .7cqw 5.2cqw}
 .partyHelp{left:1.5%;bottom:2%;width:50%}
 .partyHelp .scrCmdMsg{font-size:4.4cqw}
 @keyframes nestBlink{0%,100%{opacity:.35}50%{opacity:.85}}
@@ -378,6 +379,26 @@ button{min-height:40px;cursor:pointer}
   18%{opacity:1}
   100%{transform:translate(var(--dx),var(--dy)) scale(var(--s,1)) rotate(160deg);opacity:0}}
 .battleMon.ballGone{animation:ballGone calc(.5s/var(--ff)) ease-in forwards}
+/* Aviso visual de habilidad al entrar (Intimidación y similares):
+   exclamaciones sobre quien la activa y reacción del rival. */
+.abilityFx{position:absolute;z-index:8;pointer-events:none;text-align:center;
+  transform:translateX(-50%)}
+.abilityFx .excl{display:block;font-size:9cqw;font-weight:900;line-height:.9;
+  color:#ff3b30;-webkit-text-stroke:.35cqw #fff;
+  text-shadow:0 .6cqw 0 rgba(0,0,0,.35);
+  animation:exclPop calc(.9s/var(--ff)) ease-out}
+.abilityFx .abName{display:inline-block;margin-top:.5cqw;background:rgba(8,16,38,.92);
+  color:#fff;border:.45cqw solid #ffd83d;border-radius:99px;
+  padding:.4cqw 2.2cqw;font-size:3.6cqw;font-weight:800;white-space:nowrap;
+  animation:exclPop calc(.9s/var(--ff)) ease-out}
+.abilityFx .react{display:block;font-size:5cqw;font-weight:900;color:#7db4ff;
+  -webkit-text-stroke:.25cqw #fff;text-shadow:0 .5cqw 0 rgba(0,0,0,.35);
+  animation:reactDrop calc(.9s/var(--ff)) ease-out}
+@keyframes exclPop{0%{transform:scale(.3);opacity:0}
+  35%{transform:scale(1.25);opacity:1}60%{transform:scale(1)}
+  85%{opacity:1}100%{transform:scale(1.05) translateY(-8%);opacity:0}}
+@keyframes reactDrop{0%{transform:translateY(-30%);opacity:0}
+  40%{opacity:1}100%{transform:translateY(25%);opacity:0}}
 @keyframes ballGone{0%{transform:scale(1);opacity:1}100%{transform:scale(.08) translateY(30%);opacity:0}}
 .battleFx{position:absolute;width:0;height:0;z-index:5;pointer-events:none}
 .battleFx i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;
@@ -772,6 +793,19 @@ kbd{
 }
 input[type=file]{display:none}
 .fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity calc(.28s/var(--ff));z-index:25}
+.mapLoading{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);
+  z-index:26;display:none;align-items:center;gap:10px;pointer-events:none;
+  background:rgba(8,16,38,.92);color:#eef4ff;border:2px solid rgba(210,225,255,.8);
+  border-radius:10px;padding:8px 16px;font-weight:700;font-size:.95rem;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:nowrap}
+.mapLoading.show{display:flex}
+.mapLoading .spin{width:16px;height:16px;border-radius:50%;flex:none;
+  border:3px solid rgba(210,225,255,.35);border-top-color:#fff;
+  animation:mapSpin .8s linear infinite}
+@keyframes mapSpin{to{transform:rotate(360deg)}}
+.mapLoading .bar{width:110px;height:8px;border-radius:99px;background:#26314a;overflow:hidden}
+.mapLoading .bar>i{display:block;height:100%;width:0;background:var(--accent2,#7ee2a0);
+  border-radius:99px;transition:width .2s}
 .loadhelp{
   display:none;border:1px solid var(--accent);border-radius:var(--radius);
   background:var(--panel);padding:14px 16px;margin-top:12px;
@@ -970,7 +1004,7 @@ body.fs-lock{overflow:hidden}
         <div class="msgbox" id="msgbox"><div class="msgname" id="msgname"></div><span id="msgtext"></span><span class="more" id="msgmore">▼</span></div>
         <div class="choices" id="choices"></div>
         <div class="titleMenu" id="titleMenu" role="menu" aria-label="Menú del juego"></div>
-        <div class="titleHint" id="titleHint">Pulsa A / Espacio para continuar</div>
+        <div class="titleHint" id="titleHint">Pulsa A / Intro para continuar</div>
         <div class="nameOverlay" id="nameOverlay"><div class="nameCard">
           <h3 id="nameTitle">¿Cómo te llamas?</h3>
           <input id="nameInput" type="text" maxlength="12" autocomplete="off">
@@ -982,6 +1016,7 @@ body.fs-lock{overflow:hidden}
         <div class="chainOverlay" id="chainOverlay" aria-label="Secuencia de comandos"></div>
         <div class="miniOverlay" id="miniOverlay" aria-label="Minijuego"></div>
         <div class="fade" id="fade"></div>
+        <div class="mapLoading" id="mapLoading" role="status" aria-live="polite"><span class="spin"></span><span id="mapLoadingTxt">Cargando...</span><span class="bar"><i id="mapLoadingBar"></i></span></div>
         <div class="dropHint">Suelta aquí la carpeta, el ZIP, el Game.rgssad o el Game.exe<br>de tu proyecto RPG Maker XP</div>
       </div>
       <div class="fsBar" id="fsBar">
@@ -1105,9 +1140,9 @@ body.fs-lock{overflow:hidden}
         <h3>Controles</h3>
         <ul>
           <li><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> o <kbd>WASD</kbd> — moverse</li>
-          <li><kbd>Espacio</kbd> / <kbd>Z</kbd> — aceptar, continuar, hablar y examinar (botones A/Z)</li>
+          <li><kbd>Intro</kbd> / <kbd>Z</kbd> — aceptar (OK), continuar, hablar y examinar (botones A/Z). La barra espaciadora no acepta.</li>
           <li><kbd>X</kbd> / <kbd>Esc</kbd> — cancelar / menú (botón B)</li>
-          <li><kbd>Intro</kbd> — <b>START</b>: abrir y cerrar el menú (no confirma diálogos; para eso, <kbd>Espacio</kbd>)</li>
+          <li>Menú de pausa en PC: <kbd>X</kbd> / <kbd>Esc</kbd> en el mapa (botón B); en pantalla táctil, <b>START</b>.</li>
           <li><kbd>Alt</kbd> — <b>turbo</b>: alterna la velocidad del juego ×1 → ×2 → ×3 (también con <kbd>T</kbd> o el botón ⏩)</li>
           <li><kbd>F</kbd> — <b>SELECT</b>: atajo a objetos</li>
           <li><b>Correr con las deportivas:</b> mantén <kbd>Z</kbd> mientras caminas. Un toque corto de <kbd>Z</kbd> confirma o habla; mantenido no habla ni abre nada, solo corre.</li>
@@ -1146,7 +1181,7 @@ const $ = id => document.getElementById(id);
 /* Versión del emulador: subir este número en cada tanda que se suba
    a GitHub, para no confundir una entrega con la anterior. Se pinta
    arriba a la derecha, con ChemaJuveGames arriba a la izquierda. */
-const EMULATOR_VERSION="v1.02";
+const EMULATOR_VERSION="v1.03";
 $("emuVersion").textContent=EMULATOR_VERSION;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -1599,7 +1634,7 @@ function freshEssState(){
     pcBoxes:[Array(30).fill(null)], pcBoxMeta:[{name:"Caja 1",wallpaper:0}],
     pcItems:{}, pcCurrentBox:0,
     radio:{mode:"",custom:""}, defaultBgm:"",
-    options:{textSpeed:14,textSpeedIdx:1,runToggle:false,speedMul:1},
+    options:{textSpeed:14,textSpeedIdx:1,runToggle:false,speedMul:1,battleStyle:0},
     visitedMaps:new Set(), bridge:0, encounterRateMod:1, safari:null,
     variablesText:{}, lastBattleResult:null,
     /* Sistemas recreados en la auditoría de mecánicas: guardería
@@ -2406,8 +2441,11 @@ async function analyzeScripts(vfs){
         sprite:m[5],location:m[6],color:m[7]||"WHITE"});
     const logros=src.match(/LOGROS\s*=\s*\[([\s\S]*?)\n\]/);
     if(logros&&!G.achievementDefs.length)
-      for(const m of logros[1].matchAll(/\[\s*"([^"]*)"\s*,\s*"([^"]*)"/g))
-        G.achievementDefs.push({name:m[1],desc:m[2]});
+      for(const m of logros[1].matchAll(
+        /\[\s*"([^"]*)"\s*,\s*"([^"]*)"(?:\s*,\s*(LOGRO_\w+|\d+))?/g))
+        G.achievementDefs.push({name:m[1],desc:m[2],
+          status:m[3]==="LOGRO_OCULTO"?1:m[3]==="LOGRO_COMPLETADO"?3:
+            m[3]?+m[3]||2:2});
     const shiny=src.match(/SHINYPOKEMONCHANCE\s*=\s*(\d+)/);
     if(shiny) G.shinyChance=+shiny[1];
   };
@@ -3834,6 +3872,23 @@ function tilePassable(x,y,dir,self){
     if((p&0x0F)===0x0F) return false;
     if(bit&&(p&bit)) return false;
     const prio=priorities?tableGet(priorities,id,0,0):0;
+    /* Copa de árbol (Ruta 2, junto al edificio del sur): el tile
+       de copa tiene paso 0 y prioridad 3 para dibujarse sobre el
+       jugador, y con la regla de Essentials se podía meter uno
+       debajo del árbol y quedar tapado por la copa. Si un tile
+       alto y «pasable» corona un tile sólido justo debajo (el
+       tronco), esa casilla es parte del árbol y bloquea. No toca
+       puentes (tag propio, resuelto arriba), bordes de salto,
+       hierba alta (prioridad 1) ni tiles que se pisan. */
+    if(prio>=3&&(p&0x0F)===0&&y+1<h){
+      for(let zz=2;zz>=0;zz--){
+        const below=tableGet(data,x,y+1,zz);
+        if(below<=0) continue;
+        const bp=passages?tableGet(passages,below,0,0):0;
+        const bpr=priorities?tableGet(priorities,below,0,0):0;
+        if((bp&0x0F)===0x0F&&bpr===0) return false;
+      }
+    }
     if(prio===0) return true;
   }
   return true;
@@ -4088,7 +4143,49 @@ function preloadMapEventAudio(){
     log("Precargando "+wanted.size+" audios de eventos del mapa");
 }
 /* ---------------- Transferencia de mapa ---------------- */
+/* Banner de carga de mapa (v1.03): al entrar en un mapa la
+   pantalla se oscurece y no se puede mover mientras bajan el
+   mapa/gráficos (descarga por demanda); si tarda más de un
+   instante se enseña «Cargando...» con porcentaje de gráficos.
+   Se oculta siempre al terminar (finally), también si falla, y
+   va en una esquina inferior sin tapar diálogos (z bajo el de
+   elecciones) ni combates (no se muestra si hay batalla). */
+let mapLoadDepth=0,mapLoadTimer=null,mapLoadPct=null;
+function mapLoadingShow(pct){
+  const el=$("mapLoading"); if(!el) return;
+  if(G.battle){ el.classList.remove("show"); return; }
+  mapLoadPct=pct;
+  $("mapLoadingTxt").textContent="Cargando..."+
+    (pct!=null?" "+Math.round(pct)+"%":"");
+  $("mapLoadingBar").style.width=(pct!=null?pct:15)+"%";
+  el.classList.add("show");
+}
+function mapLoadingBegin(){
+  mapLoadDepth++;
+  if(mapLoadTimer) return;
+  mapLoadTimer=setTimeout(()=>{ mapLoadTimer=null;
+    if(mapLoadDepth>0) mapLoadingShow(mapLoadPct); },250);
+}
+function mapLoadingProgress(done,total){
+  if(!total) return;
+  const pct=done/total*100;
+  mapLoadPct=pct;
+  const el=$("mapLoading");
+  if(el&&el.classList.contains("show")) mapLoadingShow(pct);
+}
+function mapLoadingEnd(){
+  mapLoadDepth=Math.max(0,mapLoadDepth-1);
+  if(mapLoadDepth>0) return;
+  if(mapLoadTimer){ clearTimeout(mapLoadTimer); mapLoadTimer=null; }
+  mapLoadPct=null;
+  const el=$("mapLoading"); if(el) el.classList.remove("show");
+}
 async function transferTo(mapId,x,y,dir,instant){
+  mapLoadingBegin();
+  try{ return await transferToInner(mapId,x,y,dir,instant); }
+  finally{ mapLoadingEnd(); }
+}
+async function transferToInner(mapId,x,y,dir,instant){
   const data=await getMapData(mapId);
   if(!data){ log("Mapa "+mapId+" no encontrado en Data/","err");
     noteUnsupported("Mapa ausente #"+mapId); return false; }
@@ -4200,7 +4297,11 @@ async function preloadMapGraphics(){
   if(G.player&&G.player.characterName) jobs.push(loadImage("Graphics/Characters/"+G.player.characterName));
   if(G.ess&&G.ess.follower.characterName)
     jobs.push(loadImage("Graphics/Characters/"+G.ess.follower.characterName));
-  await Promise.all(jobs);
+  let done=0;
+  mapLoadingProgress(0,jobs.length);
+  await Promise.all(jobs.map(j=>Promise.resolve(j).then(
+    ()=>mapLoadingProgress(++done,jobs.length),
+    ()=>mapLoadingProgress(++done,jobs.length))));
 }
 
 /* ---------------- Intro, título y nueva partida ----------------
@@ -7162,10 +7263,10 @@ async function runScriptCommand(src,interp,eventId){
       await loadImage("Graphics/Pictures/helpbg");
     }
     await showMessage("Controles:\nCruceta / flechas: moverse y elegir.\n"+
-      "Espacio, A o Z: aceptar, continuar,\n"+
-      "hablar y examinar.\n"+
-      "Intro o START: abrir el menú.\n"+
-      "B o X: cancelar. SELECT: objetos.\n"+
+      "Intro, A o Z: aceptar (OK), continuar,\n"+
+      "hablar y examinar. Espacio no acepta.\n"+
+      "X o Esc: menú de pausa / cancelar.\n"+
+      "B: cancelar. SELECT: objetos.\n"+
       "Correr: mantén Z mientras caminas,\n"+
       "con las zapatillas deportivas.\n"+
       "Alt: turbo ×2/×3 en PC.");
@@ -7688,13 +7789,22 @@ async function runScriptCommand(src,interp,eventId){
     handled=true;
   }
   if(m=s.match(/setLogro\s*\(\s*(\d+)\s*(?:,\s*(\d+))?\s*\)/)){
-    if(G.ess&&!G.ess.achievements.some(a=>a.id===+m[1])){
+    /* Estados del script Logros: 1 oculto, 2 activo, 3 completado.
+       setLogro(i,2) solo desoculta; el aviso de desbloqueo es al
+       completarlo (3). Antes cualquier llamada lo daba por ganado. */
+    if(G.ess){
+      const status=m[2]?+m[2]:3;
       const def=G.achievementDefs&&G.achievementDefs[+m[1]];
-      G.ess.achievements.push({id:+m[1],
-        name:def?def.name:"Logro "+m[1],
-        desc:def?def.desc:"Nivel "+(m[2]||1)});
-      playSe("Item get");
-      await showMessage("¡Logro desbloqueado!"+(def?"\n"+def.name:""));
+      let entry=G.ess.achievements.find(a=>a.id===+m[1]);
+      if(!entry){
+        entry={id:+m[1],name:def?def.name:"Logro "+m[1],
+          desc:def?def.desc:"",status};
+        G.ess.achievements.push(entry);
+      }else entry.status=status;
+      if(status===3){
+        playSe("Item get");
+        await showMessage("¡Logro desbloqueado!"+(def?"\n"+def.name:""));
+      }
     }
     handled=true;
   }
@@ -7835,11 +7945,43 @@ async function runScriptCommand(src,interp,eventId){
     handled=true;
   }
   if(/(?:Kernel\.)?pbHeadbutt\b/.test(s)){
-    playSe("Headbutt");
-    await showMessage("¡Pum! Sacudiste el árbol…");
-    const enc=rollEncounter("HeadbuttLow")||rollEncounter("HeadbuttHigh");
-    if(enc&&Math.random()<0.7) await startWildBattle(enc.internal,enc.level);
-    else await showMessage("No cayó nada…");
+    /* Kernel.pbHeadbutt del juego: sin Golpe Cabeza en el equipo
+       (pbCheckMove: cualquier Pokémon no huevo que lo conozca)
+       solo sale el mensaje y el árbol no se sacude. Con el
+       movimiento pregunta, anuncia quién lo usa y aplica
+       pbHeadbuttEffect: la suerte depende de las coordenadas del
+       árbol y del ID del entrenador (chance 1/5/8 sobre 10). */
+    const finder=G.ess?G.ess.party.find(p=>!p.egg&&
+      p.moves.some(m=>String(m.internal).toUpperCase()==="HEADBUTT")):null;
+    if(!finder){
+      await showMessage("Un Pokémon podría esconderse en este árbol. "+
+        "Tal vez un Pokémon pueda sacudirlo.");
+    }else{
+      await showMessage("El árbol tiene algunas marcas. "+
+        "¿Quieres utilizar Golpe cabeza?",{keepOpen:true});
+      const sel=await showChoices(["Sí","No"],1);
+      hideMessage();
+      if(sel===0){
+        playSe("Headbutt");
+        await showMessage("¡"+pokemonName(finder)+
+          " ha usado Golpe cabeza!");
+        const ev=(G.events||[]).find(c=>c.eventId===evId);
+        const ex=ev?ev.x:G.player.x,ey=ev?ev.y:G.player.y;
+        const a=Math.floor((ex*ey+ex*ey)/5)%10;
+        let idHash=0;
+        for(const ch of (G.playerName||""))
+          idHash=(idHash*31+ch.charCodeAt(0))%100000;
+        const b=idHash%10;
+        let chance=1;
+        if(a===b) chance=8;
+        else if(a>b&&Math.abs(a-b)<5) chance=5;
+        else if(a<b&&Math.abs(a-b)>5) chance=5;
+        const enc=Math.random()*10<chance?
+          rollEncounter(chance===1?"HeadbuttLow":"HeadbuttHigh"):null;
+        if(enc) await startWildBattle(enc.internal,enc.level);
+        else await showMessage("No pasó nada...");
+      }
+    }
     handled=true;
   }
   if(/(?:Kernel\.)?pbRelicStone\b/.test(s)){
@@ -9175,9 +9317,9 @@ function cancelButton(){
   if(G.map&&!G.interpreter) openMenu();
 }
 function startButton(){
-  /* START / Intro: solo abrir y cerrar el menú, como pide Chema.
-     Aceptar y continuar es Espacio (o A/Z): Intro ya no confirma
-     en título, diálogos, elecciones ni batalla. */
+  /* START táctil: abrir y cerrar el menú de pausa. En PC, Intro
+     es aceptar/OK (corrección de Chema v1.03) y el menú de pausa
+     se abre con X/Esc/C (botón B) en el mapa libre. */
   resumeAudio();
   if(G.menuOpen){ closeMenu(); return; }
   if(G.screen==="game"&&G.map&&!G.interpreter&&!G.battle&&
@@ -9248,9 +9390,10 @@ document.addEventListener("keydown",e=>{
       if(!input._zDefer) actionButton();
     }
   }
-  else if(e.code==="Space"){ e.preventDefault(); setActionHolder("Space",true);
+  else if(e.code==="Space"){ e.preventDefault(); /* Espacio ya no acepta: OK es Intro. */ }
+  else if(e.code==="Enter"||e.code==="NumpadEnter"){
+    e.preventDefault(); setActionHolder(e.code,true);
     if(!e.repeat) actionButton(); }
-  else if(e.code==="Enter"){ e.preventDefault(); if(!e.repeat) startButton(); }
   /* Alt: turbo en PC, alterna ×1→×2→×3 como el botón ⏩ (y la T).
      preventDefault para que no active la barra de menús del
      navegador al soltarla. */
@@ -9276,7 +9419,7 @@ document.addEventListener("keyup",e=>{
     input._zDownAt=0; input._zDefer=false; input._zUsedRun=false;
     if(tap) actionButton();
   }
-  if(e.code==="Space") setActionHolder("Space",false);
+  if(e.code==="Enter"||e.code==="NumpadEnter") setActionHolder(e.code,false);
   if(["KeyX","Escape","KeyC"].includes(e.code)) setCancelHolder(e.code,false);
 });
 /* Cruceta multitáctil: cada dedo lleva su dirección y puede
@@ -10197,13 +10340,13 @@ function renderMenu(){
       "<button type='button' class='bagArrow right' data-pocket='1' aria-label='Bolsillo siguiente'>›</button>"+
       "<div class='bagList'>"+listHtml+"</div>"+
       (st.msg?"<div class='bagMsg'>"+esc(st.msg)+"</div>":"")+
-      (sel.iconId!=null&&picUrl("Graphics/Icons/item"+String(sel.iconId).padStart(3,"0"))
+      (!st.bag.commands&&sel.iconId!=null&&picUrl("Graphics/Icons/item"+String(sel.iconId).padStart(3,"0"))
         ?"<img class='bagItemIcon' alt='' src='"+
           picUrl("Graphics/Icons/item"+String(sel.iconId).padStart(3,"0"))+"'>":"")+
-      "<div class='bagDesc'>"+esc(sel.desc||"")+"</div>"+
+      (st.bag.commands?"":"<div class='bagDesc'>"+esc(sel.desc||"")+"</div>")+
       (st.bag.commands?
         "<div class='scrCmd partyHelp'><div class='scrCmdMsg'>"+
-        esc(sel.label+" está seleccionado.")+"</div></div>"+
+        esc(st.bag.helpText||(sel.label+" está seleccionado."))+"</div></div>"+
         "<div class='scrCmd partyCmd'>"+st.items.map((it,i)=>
           "<button type='button' class='menuItem"+(i===st.sel?" sel":"")+
           "' data-i='"+i+"'>"+esc(it.label)+"</button>").join("")+
@@ -10222,8 +10365,14 @@ function renderMenu(){
     html=encounterListHtml(st);
   }else if(st.kind==="quests"){
     html=questLogHtml(st);
+  }else if(st.kind==="achievements"){
+    html=achievementsHtml(st);
+  }else if(st.kind==="mart"){
+    html=martHtml(st);
   }else if(st.kind==="diary"){
     html=diaryHtml(st);
+  }else if(st.kind==="townmap"){
+    html=townMapHtml(st);
   }else{
     const money=G.essentials&&G.ess?G.ess.money:G.gold;
     html="<h3>"+esc(st.title)+"</h3>"+
@@ -10256,9 +10405,12 @@ function renderMenu(){
   if(selEl) selEl.scrollIntoView({block:"nearest"});
 }
 function scrAction(st,act){
-  if(st.kind==="encounters") closeMenu();
+  if(st.kind==="townmap"){ playSe("Cancel"); if(st.back) st.back(); else closeMenu(); }
+  else if(st.kind==="encounters") closeMenu();
   else if(st.kind==="diary"){ playSe("Cancel"); if(st.back) st.back(); else closeMenu(); }
   else if(st.kind==="quests") questAction(st,act);
+  else if(st.kind==="achievements") achievementsAction(st,act);
+  else if(st.kind==="mart") martAction(st,act);
   else if(st.kind==="summary") summaryAction(st,act);
   else if(st.kind==="dex") dexAction(st,act);
   else if(st.kind==="storage") storageAction(st,act);
@@ -10287,7 +10439,9 @@ function gridMove(count,cols,sel,dir,disabled){
 }
 function menuSide(d){
   const st=G.menuState; if(!st) return;
+  if(st.kind==="townmap") return townMapMove(st,d,0);
   if(st.kind==="quests") return questSideKey(st,d);
+  if(st.kind==="mart") return martSideKey(st,d);
   if(st.kind==="bag"){
     playSe("Choose");
     const pocket=((st.bag.pocket-1+d+8)%8)+1;
@@ -10306,7 +10460,9 @@ function menuSide(d){
 }
 function menuMove(d){
   const st=G.menuState; if(!st) return;
+  if(st.kind==="townmap") return townMapMove(st,0,d);
   if(st.kind==="quests") return questMoveKey(st,d);
+  if(st.kind==="mart") return martMoveKey(st,d);
   if(st.kind==="summary") return summaryMoveKey(st,d);
   if(st.kind==="dex") return dexMoveKey(st,d);
   if(st.kind==="storage") return storageMoveKey(st,d);
@@ -10318,7 +10474,10 @@ function menuMove(d){
 async function menuAccept(){
   const st=G.menuState; if(!st) return;
   if(st.kind==="diary"){ playSe("Cancel"); if(st.back) return st.back(); return closeMenu(); }
+  if(st.kind==="townmap"){ playSe("Cancel"); if(st.back) return st.back(); return closeMenu(); }
   if(st.kind==="quests") return questAccept(st);
+  if(st.kind==="achievements") return achievementsAccept(st);
+  if(st.kind==="mart") return martAccept(st);
   if(st.kind==="summary") return summaryAccept(st);
   if(st.kind==="dex") return dexAccept(st);
   if(st.kind==="storage") return storageAccept(st);
@@ -10332,6 +10491,7 @@ async function menuAccept(){
 async function menuBack(){
   const st=G.menuState; if(!st){ closeMenu(); return; }
   if(st.kind==="quests") return questBack(st);
+  if(st.kind==="mart") return martBack(st);
   if(st.kind==="summary") return summaryBack(st);
   if(st.kind==="dex") return dexBack(st);
   if(st.kind==="storage") return storageBack(st);
@@ -10437,6 +10597,10 @@ function openOptionsMenu(){
     {label:"Velocidad del texto",right:["Lenta","Media","Rápida"][o.textSpeedIdx||1],
       action:()=>{ o.textSpeedIdx=((o.textSpeedIdx||1)+1)%3;
         o.textSpeed=[26,14,4][o.textSpeedIdx]; openOptionsMenu(); }},
+    {label:"Estilo de batalla",
+      right:(o.battleStyle||0)===1?"Mantener":"Cambio",
+      action:()=>{ o.battleStyle=(o.battleStyle||0)===1?0:1;
+        openOptionsMenu(); }},
     {label:"Velocidad del juego",right:"×"+speedMul,
       action:()=>{ cycleSpeed(); openOptionsMenu(); }},
     {label:"Correr sin mantener Z",right:o.runToggle?"Sí":"No",
@@ -10738,17 +10902,80 @@ function questAction(st,act){
     q.listSel=+act.slice(5); questAccept(st);
   }else if(act==="qpage") questAccept(st);
 }
-function openAchievements(){
-  /* Partidas guardadas antes de leer las definiciones: refrescar. */
+/* Logros fieles al script «Logros» (Logros_Scene): fondo
+   Logros/fondo, rejilla de 5×3 iconos de 74×74 en (20+84·col,
+   20+82·fila), selector de 82×82, slider a la derecha, caja de
+   texto Logros/textbox en (20,275) con el nombre en (30,276)
+   —verde si completado— y la descripción en (30,308). Ocultos
+   con img/hidden, «????» y «Este es un logro oculto.»; activos
+   img/N y completados img/Nc. A hace scroll de la descripción. */
+function achievementStatus(i){
+  const entry=G.ess&&G.ess.achievements.find(a=>a.id===i);
+  if(entry) return entry.status||3;
+  const def=G.achievementDefs&&G.achievementDefs[i];
+  return def?(def.status||2):2;
+}
+function openAchievements(back){
   for(const a of G.ess.achievements){
     const def=G.achievementDefs&&G.achievementDefs[a.id];
     if(def){ a.name=def.name; a.desc=def.desc; }
   }
-  const items=G.ess.achievements.map(a=>({label:a.name||("Logro "+a.id),
-    sub:esc(a.desc||""),right:"✓"}));
-  if(!items.length) items.push({label:"Sin logros todavía",disabled:true});
-  items.push({label:"Volver",action:()=>openEssMenuRoot()});
-  setMenu("achievements",items,"Logros",()=>openEssMenuRoot());
+  const defs=(G.achievementDefs&&G.achievementDefs.length)?
+    G.achievementDefs:G.ess.achievements.map(a=>({name:a.name,desc:a.desc}));
+  const items=defs.map((d,i)=>({label:d.name||("Logro "+i)}));
+  if(!items.length) items.push({label:"Sin logros",disabled:true});
+  setMenu("achievements",items,"Logros",
+    back||(()=>openEssMenuRoot()),"",{kind:"achievements",cols:5,
+      ach:{defs,descScroll:0}});
+}
+function achievementsHtml(st){
+  const defs=st.ach.defs,sel=clamp(st.sel,0,defs.length-1);
+  const rows=Math.ceil(defs.length/5);
+  const row=Math.floor(sel/5);
+  const scroll=clamp(row-2,0,Math.max(0,rows-3));
+  let html="<div class='scr'>"+scrBg("Graphics/Pictures/Logros/fondo");
+  defs.forEach((def,i)=>{
+    const r=Math.floor(i/5)-scroll;
+    if(r<0||r>2) return;
+    const status=achievementStatus(i);
+    const img=status===1?"hidden":status===3?i+"c":String(i);
+    const x=20+84*(i%5),y=20+82*r;
+    html+=scrImg("Graphics/Pictures/Logros/img/"+img,x,y,74,74);
+    html+="<button type='button' class='scrBtn' data-act='ach"+i+
+      "' aria-label='Logro "+(i+1)+"' style='left:"+PX(x)+";top:"+PY(y)+
+      ";width:"+PX(74)+";height:"+PY(74)+"'></button>";
+  });
+  if(rows>1)
+    html+=scrImg("Graphics/Pictures/Logros/slider",453,
+      73+(183-73)*(rows>1?scroll/(rows-1):0),32,46);
+  const selR=row-scroll;
+  html+=scrImg("Graphics/Pictures/Logros/selector",
+    20+84*(sel%5)-4,20+82*selR-4,82,82);
+  html+=scrImg("Graphics/Pictures/Logros/textbox",20,275,474,100);
+  const def=defs[sel]||{},status=achievementStatus(sel);
+  const name=status===1?"????":(def.name||("Logro "+sel));
+  const desc=status===1?"Este es un logro oculto.":(def.desc||"");
+  html+=scrT(esc(name),30,276,0,
+    status===3?"#64fa4b":SCR_DARK,SCR_DARKSH);
+  html+="<div style='position:absolute;left:"+PX(30)+";top:"+PY(308)+
+    ";width:"+PX(468)+";height:"+PY(62)+";overflow:hidden'>"+
+    "<div class='scrTxt wrap' style='left:0;top:"+
+    PY(-32*(st.ach.descScroll||0))+";width:100%;color:"+SCR_DARK+
+    ";text-shadow:.39cqw .39cqw 0 "+SCR_DARKSH+"'>"+esc(desc)+
+    "</div></div>";
+  return html+"</div>";
+}
+function achievementsAccept(st){
+  playSe("Decision");
+  st.ach.descScroll=st.ach.descScroll?0:1;
+  renderMenu();
+}
+function achievementsAction(st,act){
+  if(act.startsWith("ach")){
+    const i=+act.slice(3);
+    if(i!==st.sel){ st.sel=i; st.ach.descScroll=0; playSe("Choose");
+      renderMenu(); }
+  }
 }
 
 /* ---------- Teléfono / Pokégear ----------
@@ -12345,7 +12572,7 @@ function openBag(pocket,back,targetIndex,msg,keepPocket,opts){
   const items=entries.map(e=>({label:e.it.name,right:"×"+e.n,
     desc:e.it.desc||"",iconId:e.it.id,internal:e.internal,
     action:()=>battle?openBattleBagActions(e.internal,pocket,items):
-      openBagActions(e.internal,pocket,back,targetIndex)}));
+      openBagActions(e.internal,pocket,back,targetIndex,items)}));
   /* Como el original: la última fila cierra la mochila y su
      descripción es «Cerrar la mochila.» */
   items.push({label:"Cerrar la mochila",desc:"Cerrar la mochila.",
@@ -12391,52 +12618,69 @@ function openBattleBagActions(internal,pocket,listItems){
     {kind:"bag",bag:{pocket,battle:true,commands:true,
       listItems,listSel,selItem}});
 }
-function openBagActions(internal,pocket,back,targetIndex){
+function openBagActions(internal,pocket,back,targetIndex,listItems){
   const it=itemData(internal); if(!it) return openBag(pocket,back,targetIndex);
-  const items=[{label:it.name,icon:iconImg("item",it.id),right:"×"+bagQuantity(internal),
-    sub:esc(it.desc||""),disabled:true}];
+  /* Ventanita pequeña de comandos en la esquina inferior derecha
+     sobre la mochila, como pbShowCommands del juego (helpwindow
+     «Has seleccionado X.» abajo a la izquierda y Window_Command
+     abajo a la derecha), sin tapar la lista. Opciones del
+     original: Leer (correo), Usar (si tiene uso fuera de combate
+     o es MT/MO), Dar, Tirar (no en objetos importantes),
+     Registrar/Deseleccionar (objetos clave registrables) y Salir. */
+  const listSel=Math.max(0,(listItems||[]).findIndex(
+    x=>x.internal===internal));
+  const selItem=(listItems||[])[listSel]||{label:it.name,
+    desc:it.desc||"",iconId:it.id,internal};
+  const items=[];
+  const backToBag=()=>openBag(pocket,back,targetIndex);
   if(targetIndex!=null){
-    items.push({label:"Usar en "+pokemonName(G.ess.party[targetIndex]),
-      action:async()=>{
-        const target=G.ess.party[targetIndex];
-        const r=useItemOnPokemon(internal,target);
-        if(r.used&&it.pocket!==8) bagRemove(internal,1);
-        const pending=[...(r.pendingMove?[r.pendingMove]:[]),
-          ...(r.pendingMoves||[])];
-        if(pending.length){
-          closeMenu();
-          await showMessage(r.msg);
-          for(const mv of pending){
-            const learned=await learnMoveInteractive(target,mv,
-              t=>showMessage(t));
-            if(learned&&r.pendingMove===mv&&it.pocket!==8)
-              bagRemove(internal,1);
-          }
-          openBag(pocket,back,targetIndex,"");
-          return;
-        }
-        openBag(pocket,back,targetIndex,r.msg);
-      }});
-  }else{
     items.push({label:"Usar",action:async()=>{
-      const r=await fieldUseItem(internal);
+      const target=G.ess.party[targetIndex];
+      const r=useItemOnPokemon(internal,target);
+      if(r.used&&it.pocket!==8) bagRemove(internal,1);
+      const pending=[...(r.pendingMove?[r.pendingMove]:[]),
+        ...(r.pendingMoves||[])];
+      if(pending.length){
+        closeMenu();
+        await showMessage(r.msg);
+        for(const mv of pending){
+          const learned=await learnMoveInteractive(target,mv,
+            t=>showMessage(t));
+          if(learned&&r.pendingMove===mv&&it.pocket!==8)
+            bagRemove(internal,1);
+        }
+        openBag(pocket,back,targetIndex,"");
+        return;
+      }
+      openBag(pocket,back,targetIndex,r.msg);
+    }});
+  }else{
+    if(isMailItem(internal))
+      items.push({label:"Leer",action:()=>openGiveTarget(internal,pocket,back)});
+    const usable=(it.fieldUse||0)>0||!!it.move||it.pocket===2||
+      it.pocket===5||it.pocket===4||
+      ["EXPALL","EXPALLOFF","DOWSINGMCHN"].includes(internal);
+    if(usable) items.push({label:"Usar",action:async()=>{
+      const r=await fieldUseItem(internal,backToBag);
       if(r&&r.keepMenu) openBag(pocket,back,null,r.msg||"");
     }});
-    if(it.pocket!==8){
-      items.push({label:isMailItem(internal)
-          ?"Escribir carta y darla":"Dar a un Pokémon",
-        disabled:!G.ess.party.length,
-        action:()=>openGiveTarget(internal,pocket,back)});
-      items.push({label:"Tirar uno",action:()=>{
-        bagRemove(internal,1); openBag(pocket,back,null,"Tiraste un "+it.name+"."); }});
-    }
-    items.push({label:"Registrar en SELECT",
-      right:G.ess.registeredItem===internal?"✓":"",
-      action:()=>{ G.ess.registeredItem=internal;
-        openBagActions(internal,pocket,back,targetIndex); }});
+    if(it.pocket!==8&&G.ess.party.length)
+      items.push({label:"Dar",action:()=>openGiveTarget(internal,pocket,back)});
+    if(it.pocket!==8)
+      items.push({label:"Tirar",action:()=>{
+        bagRemove(internal,1);
+        openBag(pocket,back,null,"Se tiraron 1 "+it.name+"."); }});
+    if(it.pocket===8&&(it.fieldUse||0)>0)
+      items.push({label:G.ess.registeredItem===internal?
+        "Deseleccionar":"Registrar",action:()=>{
+        G.ess.registeredItem=G.ess.registeredItem===internal?"":internal;
+        openBagActions(internal,pocket,back,targetIndex,listItems); }});
   }
-  items.push({label:"Volver",action:()=>openBag(pocket,back,targetIndex)});
-  setMenu("bagactions",items,it.name,()=>openBag(pocket,back,targetIndex));
+  items.push({label:"Salir",action:backToBag});
+  setMenu("bagactions",items,it.name,backToBag,"",
+    {kind:"bag",bag:{pocket,back,targetIndex,commands:true,
+      listItems:listItems||[selItem],listSel,selItem,
+      helpText:"Has seleccionado "+it.name+"."}});
 }
 function openGiveTarget(internal,pocket,back){
   const items=G.ess.party.map(p=>Object.assign(partyItemHtml(p),{
@@ -12778,7 +13022,7 @@ async function applyLevelUps(p,say){
     }
   }
 }
-async function fieldUseItem(internal){
+async function fieldUseItem(internal,back){
   const it=itemData(internal);
   if(!it) return {keepMenu:true,msg:"Objeto desconocido."};
   const ess=G.ess;
@@ -12786,8 +13030,8 @@ async function fieldUseItem(internal){
      (it.pocket===2||it.pocket===5)&&internal!=="NUZLOCKEREVIVE")
     return {keepMenu:true,msg:"No puedes usar consumibles fuera de combate (Nuzlocke)."};
   /* Objetos clave del juego con pantalla propia */
-  if(internal==="DIARIO"){ openDiary(); return {}; }
-  if(internal==="TOWNMAP"){ openTownMap(); return {}; }
+  if(internal==="DIARIO"){ openDiary(back); return {}; }
+  if(internal==="TOWNMAP"){ openTownMap(back); return {}; }
   if(internal==="DIPLOMA"){
     closeMenu();
     await showMessage("CERTIFICADO POKÉDEX\nJugador: "+(G.playerName||"")+
@@ -12796,7 +13040,13 @@ async function fieldUseItem(internal){
     return {};
   }
   if(internal==="COINCASE")
-    return {keepMenu:true,msg:"Monedas del casino: "+(ess.coins||0)+"."};
+    return {keepMenu:true,msg:"Fichas: "+(ess.coins||0)+"."};
+  if(internal==="EXPALL"||internal==="EXPALLOFF"){
+    const off=internal==="EXPALL";
+    bagRemove(internal,1); bagAdd(off?"EXPALLOFF":"EXPALL",1);
+    return {keepMenu:true,msg:off?
+      "Has desactivado el Repartir Exp.":"Has activado el Repartir Exp."};
+  }
   if(internal==="POKERADAR"){
     closeMenu();
     const enc=rollEncounter(encounterTypeHere()||"Land")||rollEncounter("Land");
@@ -12805,7 +13055,7 @@ async function fieldUseItem(internal){
     else await showMessage("El Poké Radar no detecta nada aquí.");
     return {};
   }
-  if(internal==="ITEMFINDER"||internal==="DOWSINGMACHINE"){
+  if(internal==="ITEMFINDER"||internal==="DOWSINGMACHINE"||internal==="DOWSINGMCHN"){
     const hidden=G.events&&G.events.some(c=>c.page&&
       /Item|Objeto/i.test(iv(c.event,"name",""))&&
       Math.abs(c.x-G.player.x)+Math.abs(c.y-G.player.y)<=5);
@@ -12953,34 +13203,62 @@ async function fishWithRod(internal){
   await showMessage("¡Ha picado algo!");
   await startWildBattle(enc.internal,enc.level);
 }
-function openTownMap(){
-  /* Lugares del PBS/townmap.txt del juego, sin repetir pueblo:
-     antes salían ~180 interiores con «?» (cada mapa con
-     MapPosition), inútil como mapa y con spoilers. */
-  const visited=G.ess&&G.ess.visitedMaps;
-  const byName=new Map();
-  for(const pt of (G.pbs&&G.pbs.townMap)||[]){
-    const key=pt.name.toLowerCase();
-    const prev=byName.get(key);
-    if(!prev||(!prev.flyMap&&pt.flyMap)) byName.set(key,pt);
-    else if(pt.poi&&!prev.poi) prev.poi=pt.poi;
+function openTownMap(back){
+  /* Mapa de la región fiel a PokemonRegionMapScene (pbShowMap
+     -1,false desde el objeto Mapa): fondo mapbg, gráfico
+     mapRegion{región} 480×320 centrado en (16,32), cuadrícula de
+     16px (30×20), cabeza del jugador en su MapPosition (con
+     ajuste MapSize), cursor mapCursor movible con flechas/WASD y
+     nombre/detalle del lugar abajo. En el original los puntos de
+     vuelo solo salen al volar (mode>0), no al consultar el Mapa.
+     B o toque cierra y vuelve a la mochila si se abrió desde ahí. */
+  const meta=mapMetadata(G.mapId);
+  const pos=String(meta.MapPosition||"").split(",").map(x=>+x);
+  let region=0,mapX=0,mapY=0,hasPlayer=false;
+  if(pos.length>=3&&pos[1]>=0){
+    region=pos[0]||0; mapX=pos[1]; mapY=pos[2]; hasPlayer=true;
+    const size=String(meta.MapSize||"").split(",");
+    const sqw=+size[0]||0;
+    if(sqw>1&&G.map){
+      const sqh=Math.ceil((size[1]||"").length/sqw);
+      mapX+=Math.floor(G.player.x*sqw/iv(G.map,"width",1));
+      if(sqh>1) mapY+=Math.floor(G.player.y*sqh/iv(G.map,"height",1));
+    }
   }
-  let items;
-  if(byName.size){
-    items=[...byName.values()].map(pt=>{
-      const here=pt.flyMap&&pt.flyMap===G.mapId;
-      const seen=here||!visited||(pt.flyMap&&visited.has(pt.flyMap));
-      return {label:pt.name,
-        sub:pt.poi?esc(pt.poi):"",
-        right:here?"Estás aquí":seen?"":"?",
-        _x:pt.x,_y:pt.y};
-    }).sort((a,b)=>a._y-b._y||a._x-b._x);
-  }else{
-    items=[{label:mapName(G.mapId),right:"Estás aquí"}];
+  const close=back||(()=>closeMenu());
+  setMenu("townmap",[{label:"Cerrar",action:close}],"Mapa",close,"",
+    {kind:"townmap",town:{region,mapX:clamp(mapX,0,29),
+      mapY:clamp(mapY,0,19),playerX:mapX,playerY:mapY,hasPlayer}});
+}
+function townMapPoint(x,y){
+  return ((G.pbs&&G.pbs.townMap)||[]).find(pt=>pt.x===x&&pt.y===y&&pt.name);
+}
+function townMapHtml(st){
+  const t=st.town;
+  let html="<div class='scr'>"+scrBg("Graphics/Pictures/mapbg");
+  html+=scrImg("Graphics/Pictures/mapRegion"+t.region,16,32,480,320);
+  if(t.hasPlayer){
+    const female=G.scriptVars&&G.scriptVars.__playerIndex===1;
+    html+=scrImg("Graphics/Pictures/mapPlayer00"+(female?1:0),
+      16+t.playerX*16-11,32+t.playerY*16-9,38,34);
   }
-  items.push({label:"Cerrar",action:()=>closeMenu()});
-  setMenu("townmap",items,"Mapa de pueblos",()=>closeMenu(),
-    "Lugares de Cantabria; «?» = aún no has llegado allí");
+  /* Cursor: primera mitad de la hoja mapCursor 64×32 */
+  html+=scrSheet("Graphics/Pictures/mapCursor",
+    16+t.mapX*16-8,32+t.mapY*16-8,32,32,64,32,0,0);
+  const pt=townMapPoint(t.mapX,t.mapY);
+  const name=pt?pt.name:(t.hasPlayer&&t.mapX===t.playerX&&
+    t.mapY===t.playerY?mapName(G.mapId):"");
+  if(name) html+=scrT(esc(name),18,354,0,SCR_WHITE,"#000");
+  if(pt&&pt.poi) html+=scrT(esc(pt.poi),496,354,1,SCR_WHITE,"#000");
+  html+="<button type='button' class='scrBtn' data-act='close' "+
+    "aria-label='Cerrar mapa' style='left:0;top:0;width:100%;height:100%'></button>";
+  return html+"</div>";
+}
+function townMapMove(st,dx,dy){
+  const t=st.town;
+  const nx=clamp(t.mapX+dx,0,29),ny=clamp(t.mapY+dy,0,19);
+  if(nx!==t.mapX||ny!==t.mapY){ t.mapX=nx; t.mapY=ny;
+    playSe("Choose"); renderMenu(); }
 }
 /* Máquina/cartel de encuentros (EncounterListUI del juego, sección
    «Encounter Script»): ventana x0 y20 512×344 con el nombre del
@@ -13672,80 +13950,272 @@ async function openTrainerPC(){
   }
   closeMenu();
 }
+/* Tienda fiel a PokemonMartScene/PokemonMartScreen del juego:
+   fondo martScreen, ventana de dinero goldskin en (0,0) 190×96,
+   lista a la derecha en (180,12) 346×258 con filas de 32px y
+   selector martSel, icono del objeto en (36,334), descripción
+   abajo desde x=64, SALIR al final de la lista, selector de
+   cantidad con «Llevas: N» y xN $total (↑↓ ±1 con vuelta,
+   ←→ ±10), confirmaciones y mensajes del original. Al comprar
+   10 o más bolas de un tipo de una vez regala UNA Honor Ball
+   («También recibes una Honor Ball extra.»), como su script:
+   quantity>=10, no una por cada diez. */
+function martSellStock(){
+  return [...G.ess.bag.entries()].filter(([,n])=>n>0)
+    .map(([internal])=>internal).filter(internal=>{
+      const it=itemData(internal);
+      return it&&it.pocket!==8&&it.price>0&&Math.floor(it.price/2)>0;
+    });
+}
+function martList(st){
+  return st.mart.mode==="buy"?st.mart.stock:martSellStock();
+}
+function martPrice(st,it){
+  return st.mart.mode==="buy"?it.price:Math.floor(it.price/2);
+}
 function openShop(stockInternals){
   return new Promise(resolve=>{
-    const show=(msg)=>{
-      const items=[{label:"Comprar",action:()=>buy()},
-        {label:"Vender",action:()=>sell()},
-        {label:"Salir",action:()=>{ closeMenu(); }}];
-      setMenu("shop",items,"Tienda · ₽"+G.ess.money,()=>closeMenu(),msg||"");
-      G.menuState.onClose=resolve;
-    };
-    const buyQty=(internal,it)=>{
-      const maxAfford=Math.min(99,Math.floor(G.ess.money/it.price));
-      const qtys=[1,5,10,20,maxAfford].filter((q,i,a)=>
-        q>=1&&q<=maxAfford&&a.indexOf(q)===i);
-      const items=qtys.map(q=>({label:"×"+q,right:"₽"+(it.price*q),
-        action:()=>{
-          G.ess.money-=it.price*q; bagAdd(internal,q); updateHud();
-          buy("Compraste "+q+" × "+it.name+".");
-        }}));
-      items.push({label:"Volver",action:()=>buy()});
-      setMenu("shopbuyqty",items,it.name+" · ₽"+it.price+" c/u · tienes ₽"+
-        G.ess.money,()=>buy());
-      G.menuState.onClose=resolve;
-    };
-    const buy=(msg)=>{
-      const items=stockInternals.map(internal=>{
-        const it=itemData(internal); if(!it) return null;
-        return {label:it.name,icon:iconImg("item",it.id),
-          right:it.price>0?"₽"+it.price:"—",
-          sub:esc(it.desc||""),
-          action:()=>{
-            if(G.ess.nuzlocke&&G.ess.nuzlocke.rules.tiendas&&
-               (it.pocket===2||it.pocket===5)){
-              show("No puedes comprar consumibles (Nuzlocke)."); return; }
-            if(it.price<=0){ show(it.name+" no está a la venta."); return; }
-            if(G.ess.money<it.price){ show("No te llega el dinero."); return; }
-            buyQty(internal,it);
-          }};
-      }).filter(Boolean);
-      items.push({label:"Volver",action:()=>show()});
-      setMenu("shopbuy",items,"Comprar · ₽"+G.ess.money,()=>show(),msg||"");
-      G.menuState.onClose=resolve;
-    };
-    const sellQty=(internal,it,n,price)=>{
-      const qtys=[1,5,10,n].filter((q,i,a)=>
-        q>=1&&q<=n&&a.indexOf(q)===i);
-      const items=qtys.map(q=>({label:q===n&&n>1?"Vender todos (×"+q+")":"×"+q,
-        right:"₽"+(price*q),
-        action:()=>{
-          bagRemove(internal,q); G.ess.money+=price*q; updateHud();
-          sell("Vendiste "+q+" × "+it.name+" por ₽"+(price*q)+".");
-        }}));
-      items.push({label:"Volver",action:()=>sell()});
-      setMenu("shopsellqty",items,it.name+" · te dan ₽"+price+
-        " c/u · tienes ×"+n,()=>sell());
-      G.menuState.onClose=resolve;
-    };
-    const sell=(msg)=>{
-      const items=[...G.ess.bag.entries()].filter(([,n])=>n>0).map(([internal,n])=>{
-        const it=itemData(internal);
-        /* Precio 0 = no vendible (MO, Master Ball, prismas…): antes
-           se vendían por ₽0 y el objeto se perdía para siempre. */
-        if(!it||it.pocket===8||it.price<=0) return null;
-        const price=Math.floor(it.price/2);
-        if(price<=0) return null;
-        return {label:it.name,icon:iconImg("item",it.id),right:"×"+n+" · ₽"+price,
-          action:()=>sellQty(internal,it,n,price)};
-      }).filter(Boolean);
-      if(!items.length) items.push({label:"Nada que vender",disabled:true});
-      items.push({label:"Volver",action:()=>show()});
-      setMenu("shopsell",items,"Vender · ₽"+G.ess.money,()=>show(),msg||"");
-      G.menuState.onClose=resolve;
-    };
-    show();
+    const stock=stockInternals.filter(internal=>{
+      const it=itemData(internal);
+      return it&&!(it.pocket===8&&bagQuantity(internal)>0);
+    });
+    setMenu("shop",[{label:""}], "Tienda",()=>closeMenu(),"",
+      {kind:"mart",mart:{phase:"root",mode:"buy",stock,sel:0,
+        rootSel:0,qty:1,msg:"",afterMsg:null,confirmSel:0}});
+    G.menuState.onClose=resolve;
   });
+}
+function martHtml(st){
+  const m=st.mart,list=martList(st);
+  m.sel=clamp(m.sel,0,list.length);
+  const selInternal=list[m.sel];
+  const selItem=selInternal?itemData(selInternal):null;
+  let html="<div class='scr'>"+scrBg("Graphics/Pictures/martScreen");
+  /* Ventana de dinero */
+  const gold=picUrl("Graphics/Windowskins/goldskin");
+  html+="<div class='scrImg' style='left:0;top:0;width:"+PX(190)+
+    ";height:"+PY(96)+(gold?";background-image:url("+gold+
+    ");background-size:100% 100%":"")+";image-rendering:pixelated'></div>";
+  html+=scrT("Dinero:",16,8,0,SCR_GREY,SCR_GREYSH);
+  html+=scrT("$"+G.ess.money,174,40,1,SCR_GREY,SCR_GREYSH);
+  /* Lista de objetos (en la fase raíz solo saludo y comandos,
+     como pbPokemonMart antes de entrar a comprar/vender) */
+  const scroll=clamp(m.sel-7,0,Math.max(0,list.length+1-8));
+  if(m.phase!=="root")
+  for(let i=0;i<8;i++){
+    const idx=scroll+i;
+    if(idx>list.length) break;
+    const y=12+32*i;
+    if(idx===m.sel)
+      html+=scrImg("Graphics/Pictures/martSel",180,y,312,34);
+    if(idx===list.length){
+      html+=scrT("SALIR",196,y+2,0,SCR_GREY,SCR_GREYSH);
+    }else{
+      const it=itemData(list[idx]);
+      if(!it) continue;
+      html+=scrT(esc(it.name),196,y+2,0,SCR_GREY,SCR_GREYSH);
+      html+=scrT("$ "+martPrice(st,it),494,y+2,1,SCR_GREY,SCR_GREYSH);
+    }
+    html+="<button type='button' class='scrBtn' data-act='mart"+idx+
+      "' style='left:"+PX(180)+";top:"+PY(y)+";width:"+PX(346)+
+      ";height:"+PY(32)+"'></button>";
+  }
+  /* Icono y descripción */
+  if(selItem&&m.phase!=="root"){
+    const icon=picUrl("Graphics/Icons/item"+
+      String(selItem.id).padStart(3,"0"));
+    if(icon)
+      html+="<img class='scrImg' alt='' src='"+icon+"' style='left:"+
+        PX(12)+";top:"+PY(322)+";width:"+PX(48)+";height:"+PY(48)+"'>";
+  }
+  const desc=m.phase==="list"||m.phase==="qty"||m.phase==="confirm"?
+    (selItem?selItem.desc||"":"Salir de la tienda."):"";
+  if(desc)
+    html+="<div class='scrTxt wrap' style='left:"+PX(64)+";top:"+PY(272)+
+      ";width:"+PX(448)+";color:#fff;text-shadow:.39cqw .39cqw 0 #000'>"+
+      esc(desc)+"</div>";
+  if(m.phase==="root"||m.phase==="msg"||m.phase==="confirm"||
+     m.phase==="qty"){
+    const msg=m.phase==="root"?(m.rootMsg||
+      "¡Bienvenido!\n¿En qué puedo ayudarte?"):m.msg;
+    html+="<div class='scrMsg'>"+esc(msg)+"</div>";
+  }
+  if(m.phase==="root"){
+    const cmds=["Me gustaría comprar algo","Me gustaría vender algo",
+      "Solo estoy mirando"];
+    html+="<div class='scrCmd partyCmd' style='bottom:26%;min-width:52%;max-width:62%'>"+
+      cmds.map((c,i)=>"<button type='button' class='menuItem"+
+        (i===m.rootSel?" sel":"")+"' data-act='martroot"+i+"'>"+
+        esc(c)+"</button>").join("")+"</div>";
+  }else if(m.phase==="confirm"){
+    html+="<div class='scrCmd partyCmd' style='bottom:26%;min-width:52%;max-width:62%'>"+
+      ["Sí","No"].map((c,i)=>"<button type='button' class='menuItem"+
+        (i===m.confirmSel?" sel":"")+"' data-act='martconfirm"+i+"'>"+
+        c+"</button>").join("")+"</div>";
+  }else if(m.phase==="qty"&&selItem){
+    const price=martPrice(st,selItem);
+    html+="<div class='scrCmd' style='left:1.5%;bottom:26%;width:37%'>"+
+      "<div class='scrCmdMsg'>Llevas: "+bagQuantity(selInternal)+
+      "</div></div>";
+    html+="<div class='scrCmd partyCmd' style='bottom:26%;min-width:52%;max-width:62%'>"+
+      "<div class='scrCmdMsg'>x"+m.qty+"   $ "+(price*m.qty)+
+      "</div></div>";
+  }
+  return html+"</div>";
+}
+function martMoveKey(st,d){
+  const m=st.mart;
+  playSe("Choose");
+  if(m.phase==="root") m.rootSel=clamp(m.rootSel+d,0,2);
+  else if(m.phase==="confirm") m.confirmSel=clamp(m.confirmSel+d,0,1);
+  else if(m.phase==="qty"){
+    const list=martList(st),it=itemData(list[m.sel]);
+    const max=m.mode==="buy"?
+      Math.min(99,Math.floor(G.ess.money/Math.max(1,it.price))):
+      bagQuantity(list[m.sel]);
+    m.qty+=d>0?-1:1;
+    if(m.qty>max) m.qty=1;
+    if(m.qty<1) m.qty=max;
+  }else if(m.phase==="list"){
+    const list=martList(st);
+    m.sel=clamp(m.sel+d,0,list.length);
+  }
+  renderMenu();
+}
+function martSideKey(st,d){
+  const m=st.mart;
+  if(m.phase!=="qty") return;
+  const list=martList(st),it=itemData(list[m.sel]);
+  const max=m.mode==="buy"?
+    Math.min(99,Math.floor(G.ess.money/Math.max(1,it.price))):
+    bagQuantity(list[m.sel]);
+  playSe("Choose");
+  m.qty=clamp(m.qty+(d>0?10:-10),1,Math.max(1,max));
+  renderMenu();
+}
+function martMsg(st,msg,after){
+  const m=st.mart;
+  m.phase="msg"; m.msg=msg; m.afterMsg=after||"list";
+  renderMenu();
+}
+function martAccept(st){
+  const m=st.mart,list=martList(st);
+  playSe("Decision");
+  if(m.phase==="root"){
+    if(m.rootSel===2){
+      martMsg(st,"¡Vuelve cuando quieras!","close");
+    }else{
+      m.mode=m.rootSel===0?"buy":"sell";
+      m.phase="list"; m.sel=0; renderMenu();
+    }
+    return;
+  }
+  if(m.phase==="msg"){
+    if(m.afterMsg==="close"){ closeMenu(); return; }
+    if(m.afterMsg==="gift"){
+      martMsg(st,m.giftMsg||"También recibes una Honor Ball extra.");
+      return;
+    }
+    if(m.afterMsg==="root"){
+      m.phase="root"; m.rootMsg="¿En qué más puedo ayudarte?";
+      renderMenu(); return;
+    }
+    m.phase="list"; renderMenu(); return;
+  }
+  if(m.phase==="qty"){
+    const it=itemData(list[m.sel]);
+    const total=martPrice(st,it)*m.qty;
+    m.phase="confirm"; m.confirmSel=0;
+    m.msg=m.mode==="buy"?
+      it.name+"... Y quieres "+m.qty+".\nTe costará $"+total+
+        ". ¿De acuerdo?":
+      "Puedo pagarte $"+total+".\n¿Te parece bien?";
+    renderMenu(); return;
+  }
+  if(m.phase==="confirm"){
+    if(m.confirmSel!==0){ m.phase="list"; renderMenu(); return; }
+    const internal=list[m.sel],it=itemData(internal);
+    const total=martPrice(st,it)*m.qty;
+    if(m.mode==="buy"){
+      if(G.ess.money<total){
+        martMsg(st,"No tienes el dinero suficiente."); return;
+      }
+      G.ess.money-=total; bagAdd(internal,m.qty); updateHud();
+      const gift=m.qty>=10&&it.pocket===3&&/BALL$/.test(it.internal)&&
+        itemData("PREMIERBALL");
+      if(gift) bagAdd("PREMIERBALL",1);
+      martMsg(st,"¡Aquí tienes!\n¡Gracias!",
+        gift?"gift":"list");
+      if(gift) m.giftMsg="También recibes una Honor Ball extra.";
+    }else{
+      bagRemove(internal,m.qty); G.ess.money+=total; updateHud();
+      m.sel=clamp(m.sel,0,martList(st).length);
+      martMsg(st,"Entregaste "+it.name+".\nRecibiste $"+total+
+        " por la venta.");
+    }
+    return;
+  }
+  /* phase list */
+  if(m.sel>=list.length){
+    m.phase="root"; m.rootMsg="¿En qué más puedo ayudarte?";
+    renderMenu(); return;
+  }
+  const internal=list[m.sel],it=itemData(internal);
+  if(!it) return;
+  if(m.mode==="buy"){
+    if(G.ess.nuzlocke&&G.ess.nuzlocke.rules.tiendas&&
+       (it.pocket===2||it.pocket===5)){
+      martMsg(st,"No puedes comprar consumibles (Nuzlocke)."); return;
+    }
+    if(it.price<=0||G.ess.money<it.price){
+      martMsg(st,"No tienes el dinero suficiente."); return;
+    }
+    if(it.pocket===8){
+      m.qty=1; m.phase="confirm"; m.confirmSel=0;
+      m.msg=it.name+" es una buena elección.\nTe costará $"+it.price+
+        ". ¿De acuerdo?";
+      renderMenu(); return;
+    }
+    m.qty=1; m.phase="qty";
+    m.msg="¿"+it.name+"? Buena elección.\n¿Cuántas unidades quieres?";
+    renderMenu();
+  }else{
+    const qty=bagQuantity(internal);
+    if(qty<=0) return;
+    if(qty===1){
+      m.qty=1; m.phase="confirm"; m.confirmSel=0;
+      m.msg="Puedo pagarte $"+martPrice(st,it)+".\n¿Te parece bien?";
+    }else{
+      m.qty=1; m.phase="qty";
+      m.msg="¿"+it.name+"?\n¿Cuántas unidades quieres vender?";
+    }
+    renderMenu();
+  }
+}
+function martBack(st){
+  const m=st.mart;
+  playSe("Cancel");
+  if(m.phase==="list"){
+    m.phase="root"; m.rootMsg="¿En qué más puedo ayudarte?";
+    renderMenu();
+  }else if(m.phase==="qty"||m.phase==="confirm"){
+    m.phase="list"; renderMenu();
+  }else if(m.phase==="msg") martAccept(st);
+  else martMsg(st,"¡Vuelve cuando quieras!","close");
+}
+function martAction(st,act){
+  const m=st.mart;
+  if(act.startsWith("martroot")){
+    m.rootSel=+act.slice(8); martAccept(st);
+  }else if(act.startsWith("martconfirm")){
+    m.confirmSel=+act.slice(11); martAccept(st);
+  }else if(act.startsWith("mart")){
+    const i=+act.slice(4);
+    if(m.phase==="list"){
+      if(i===m.sel) martAccept(st);
+      else { m.sel=i; playSe("Choose"); renderMenu(); }
+    }
+  }
 }
 /* ---------------- Batallas Pokémon ----------------
    Batalla jugable sobre los datos PBS del propio juego: tipos,
@@ -14162,6 +14632,27 @@ async function refreshStrongWeather(){
     await battleSay("El clima extremo se disipó.");
   }
 }
+function abilityFxHtml(){
+  const B=G.battle,fx=B&&B._abilityFx;
+  if(!fx||Date.now()-fx.t0>2200) return "";
+  const pos=fx.side==="player"?{x:25,y:30}:{x:75,y:0};
+  const foePos=fx.side==="player"?{x:75,y:6}:{x:25,y:36};
+  let html="<div class='abilityFx' style='left:"+pos.x+"%;top:"+pos.y+"%'>"+
+    (fx.kind==="intimidate"?"<span class='excl'>!!!</span>":"")+
+    "<span class='abName'>"+esc(fx.text)+"</span></div>";
+  if(fx.kind==="intimidate")
+    html+="<div class='abilityFx' style='left:"+foePos.x+"%;top:"+foePos.y+"%'>"+
+      "<span class='react'>▼ Ataque</span></div>";
+  return html;
+}
+async function showAbilityFx(side,text,kind){
+  const B=G.battle; if(!B) return;
+  B._abilityFx={side,text,kind:kind||"generic",t0:Date.now()};
+  B._lastHtml=null; renderBattle();
+  /* Pausa breve visible incluso en turbo: tiempo real, no escalado. */
+  await new Promise(r=>setTimeout(r,1050));
+  if(B._abilityFx) B._abilityFx.t0=Date.now();
+}
 async function battleSwitchIn(side){
   /* Al entrar: peligros del campo, Intimidación, clima por
      habilidad, Rastro, Descarga, Cacheo… */
@@ -14229,10 +14720,20 @@ async function battleSwitchIn(side){
   }
   if(p.hp<=0) return;
   if(ab==="INTIMIDATE"&&foe&&foe.hp>0){
+    await showAbilityFx(side,"¡Intimidación!","intimidate");
     await battleSay(pokemonName(p)+" intimidó a "+pokemonName(foe)+"!");
     await changeStage(otherSide,"atk",-1,side);
+    if(G.battle) G.battle._abilityFx=null;
   }
   const weatherAb={DROUGHT:5,DRIZZLE:1,SANDSTREAM:4,SNOWWARNING:3};
+  /* Aviso visual genérico para habilidades que se activan al
+     entrar (las de clima ya tienen su animación y mensaje). */
+  if(["PRESSURE","ANTICIPATION","FOREWARN","FRISK","DOWNLOAD","TRACE",
+      "SCREENCLEANER","ELECTRICSURGE","GRASSYSURGE","MISTYSURGE",
+      "PSYCHICSURGE","INTREPIDSWORD","DAUNTLESSSHIELD",
+      "NEUTRALIZINGGAS","UNNERVE","CURIOUSMEDICINE","IMPOSTER"]
+      .includes(ab))
+    await showAbilityFx(side,"¡"+abilityName(ab)+"!");
   if(STRONG_WEATHER[ab]){
     B.weather=STRONG_WEATHER[ab]; B.weatherTurns=0;
     await playCommonAnimation(WEATHER_COMMON[B.weather],p,side);
@@ -14575,6 +15076,24 @@ function runBattle(cfg){
     })();
   });
 }
+/* Memoria de cursor de ataques por Pokémon (v1.03): al abrir
+   «Luchar» el cursor queda sobre el último ataque elegido por
+   ese Pokémon en este combate; cada uno recuerda el suyo al
+   cambiar, y se reinicia al salir (vive en el objeto batalla).
+   Los comandos (Luchar/Bolsa/Pokémon/Huir) vuelven a «Luchar»
+   cada turno, como en el juego. */
+function rememberBattleMove(mon,index){
+  const B=G.battle; if(!B||!mon||index<0) return;
+  if(!B._moveCursor) B._moveCursor=new Map();
+  B._moveCursor.set(mon,index);
+}
+function battleMoveCursor(mon){
+  const B=G.battle;
+  if(!B||!mon||!B._moveCursor) return 0;
+  const i=B._moveCursor.get(mon);
+  if(i==null||i<0||i>=mon.moves.length) return 0;
+  return i;
+}
 function battlePrompt(){
   const B=G.battle; if(!B) return;
   /* Un mensaje sin esperar (p. ej. «X usó Y» con animación) no
@@ -14698,7 +15217,8 @@ function battleButtons(){
         action:()=>battleUseMove(locked.index)}];
     }
     return [
-    {label:"Luchar",action:()=>{ B.view="moves"; B.sel=0; renderBattle(); }},
+    {label:"Luchar",action:()=>{ B.view="moves";
+        B.sel=battleMoveCursor(B.player); renderBattle(); }},
     {label:B.arena?"Bolsa (no)":"Bolsa",disabled:!!B.arena,
       action:()=>openBattleBag()},
     {label:B.arena?"Pokémon (no)":"Pokémon",disabled:!!B.arena,
@@ -14743,6 +15263,25 @@ function battleButtons(){
           renderBattle();
           playCommonAnimation("MegaEvolution",B.player,"player"); }});
     /* Sin cuadrito «Volver» en la rejilla de ataques: ya está el botón B. */
+    return btns;
+  }
+  if(B.view==="shiftChoice"){
+    return [
+      {label:"Sí",action:()=>{ const r=B._shiftResolve;
+        B._shiftResolve=null; if(r) r(true); }},
+      {label:"No",action:()=>{ const r=B._shiftResolve;
+        B._shiftResolve=null; if(r) r(false); }},
+    ];
+  }
+  if(B.view==="shiftSwitch"){
+    const btns=G.ess.party.map((p,i)=>({
+      label:pokemonName(p)+"  Nv."+p.level+"  "+p.hp+"/"+p.maxHp+" PS",
+      disabled:p===B.player||p.hp<=0||p.egg,
+      action:()=>{ const r=B._shiftResolve;
+        B._shiftResolve=null; if(r) r(i); },
+    }));
+    btns.push({label:"Volver",action:()=>{ const r=B._shiftResolve;
+      B._shiftResolve=null; if(r) r(-1); }});
     return btns;
   }
   if(B.view==="bag"){
@@ -15564,7 +16103,7 @@ function renderBattle(){
       basesHtml+battleWeatherHtml()+
       mon(B.slots.enemy[0],"enemy",0)+mon(B.slots.enemy[1],"enemy",1)+
       mon(B.slots.player[0],"player",0)+mon(B.slots.player[1],"player",1)+
-      battleFxHtml()+
+      abilityFxHtml()+battleFxHtml()+
       "<canvas class='battleAnimCanvas front'></canvas>";
   }else{
     fieldHtml="<canvas class='battleAnimCanvas back'></canvas>"+
@@ -15572,6 +16111,7 @@ function renderBattle(){
     panel(B.enemy,"enemy")+
     battleShadowHtml(B.enemy,"enemy")+
     (eSpr.url?"<img class='battleMon enemy"+battleAnimClass("enemy")+(B._capture&&B._capture.absorbed?" capturedHidden":"")+(B._faintShown&&B._faintShown.has(B.enemy)?" fainted":"")+"' data-side='enemy' data-slot='0' style=\""+battleMonStyle(B.enemy,"enemy",0,eSpr)+"\" alt='"+esc(pokemonName(B.enemy))+"' src='"+eSpr.url+"'>":"")+
+    abilityFxHtml()+
     (pSpr.url?"<img class='battleMon player"+battleAnimClass("player")+(B._faintShown&&B._faintShown.has(B.player)?" fainted":"")+"' data-side='player' data-slot='0' style=\""+battleMonStyle(B.player,"player",0,pSpr)+"\" alt='"+esc(pokemonName(B.player))+"' src='"+pSpr.url+"'>":"")+
     battleFxHtml()+
     panel(B.player,"player")+
@@ -15734,7 +16274,7 @@ function battleMoveSel(dir){
   /* Comandos y ataques van en rejilla de 2 columnas: S baja en
      la misma columna, D cambia de columna. La pantalla de equipo
      en combate es una lista vertical, como en el juego. */
-  const cols=["party","forceSwitch","switch","itemTarget"]
+  const cols=["party","forceSwitch","switch","itemTarget","shiftChoice","shiftSwitch"]
     .includes(B.view)?1:2;
   const i=gridMove(btns.length,cols,B.sel,dir,j=>btns[j].disabled);
   if(i!==B.sel){ B.sel=i; playSe("Choose"); renderBattle(); }
@@ -15753,6 +16293,11 @@ function battleBack(){
   if(advanceBattleMsg()) return;
   if(B.busy) return;
   if(B.view==="learnMove") return; /* hay que elegir qué olvidar */
+  if(B.view==="shiftChoice"||B.view==="shiftSwitch"){
+    const r=B._shiftResolve; B._shiftResolve=null;
+    if(r) r(B.view==="shiftChoice"?false:-1);
+    return;
+  }
   if(B.double&&B.view==="main"&&B.choiceSlot>0){
     B.choiceSlot--; B.pendingActions[B.choiceSlot]=null;
     B.sel=0; battlePrompt(); return;
@@ -19465,6 +20010,50 @@ async function checkBattleFaints(){
     const nextEnemyIdx=B.enemyParty.findIndex(q=>q.hp>0);
     B.enemyIndex=nextEnemyIdx>=0?nextEnemyIdx:B.enemyParty.length;
     if(B.enemyIndex<B.enemyParty.length){
+      /* Estilo Cambio (shift, por defecto en su juego: Opciones >
+         «Estilo de batalla» Cambio/Mantener): antes de que el
+         entrenador saque el siguiente, avisa de cuál va a sacar y
+         pregunta si quieres cambiar tú también, sin gastar turno.
+         En Mantener, en salvajes y en dobles no pregunta. */
+      const nextMon=B.enemyParty[B.enemyIndex];
+      const canShift=B.kind==="trainer"&&!B.double&&B.player.hp>0&&
+        (!G.ess.options||(G.ess.options.battleStyle||0)!==1)&&
+        G.ess.party.some(q=>q!==B.player&&q.hp>0&&!q.egg)&&
+        !(B.volatile.player&&B.volatile.player.rampage>0);
+      if(canShift){
+        await battleSay(B.trainerLabel+" está por enviar a "+
+          pokemonName(nextMon)+".");
+        B.busy=false; B.view="shiftChoice"; B.sel=0;
+        B.msg=(G.playerName||"")+", ¿quieres cambiar de Pokémon?";
+        renderBattle();
+        const want=await new Promise(res=>{ B._shiftResolve=res; });
+        let switchIdx=-1;
+        if(want){
+          B.view="shiftSwitch";
+          B.sel=Math.max(0,G.ess.party.findIndex(q=>
+            q!==B.player&&q.hp>0&&!q.egg));
+          B.msg="¿A qué Pokémon cambiar?";
+          renderBattle();
+          switchIdx=await new Promise(res=>{ B._shiftResolve=res; });
+        }
+        B.busy=true; B.view="msg"; renderBattle();
+        if(switchIdx>=0&&G.ess.party[switchIdx]&&
+           G.ess.party[switchIdx]!==B.player){
+          if(abilityOf(B.player)==="REGENERATOR"&&B.player.hp>0)
+            B.player.hp=Math.min(B.player.maxHp,
+              B.player.hp+Math.floor(B.player.maxHp/3));
+          if(abilityOf(B.player)==="NATURALCURE") B.player.status=null;
+          await battleRecallMsg("player","¡"+pokemonName(B.player)+
+            ", es suficiente! ¡Regresa!");
+          restoreFormOnSwitchOut(B.player);
+          B.player=G.ess.party[switchIdx];
+          B.participants.add(switchIdx);
+          B.stages.player=freshStages(); B.volatile.player={};
+          await battleSendOutMsg("player",B.player,
+            "¡Adelante, "+pokemonName(B.player)+"!");
+          await battleSwitchIn("player");
+        }
+      }
       B.enemy=B.enemyParty[B.enemyIndex];
       B.stages.enemy=freshStages(); B.volatile.enemy={};
       registerSeenPokemon(B.enemy);
@@ -19623,7 +20212,8 @@ function doubleBattleButtons(){
           target:doubleAlive("enemy")[0]||null,mon:me})}];
     }
     return [
-    {label:"Luchar",action:()=>{ B.view="moves"; B.sel=0; renderBattle(); }},
+    {label:"Luchar",action:()=>{ B.view="moves";
+        B.sel=battleMoveCursor(me); renderBattle(); }},
     {label:B.arena?"Bolsa (no)":"Bolsa",disabled:!!B.arena,
       action:()=>openBattleBag()},
     {label:B.arena?"Pokémon (no)":"Pokémon",disabled:!!B.arena,
@@ -19645,6 +20235,7 @@ function doubleBattleButtons(){
         sub:md?typeName(md.type)+" · "+(md.power||"—"):"",disabled,
         gfxType:md?md.type:null,
         action:()=>{
+          rememberBattleMove(me,i);
           const foes=doubleAlive("enemy");
           if(md&&moveTargetKind(md)==="any"){
             B._pendingMove=i; B.view="target"; B.sel=0;
@@ -19696,7 +20287,9 @@ function doubleBattleButtons(){
       action:()=>doubleSetAction({type:"move",index:B._pendingMove,
         target:e,mon:me}),
     });
-    btns.push({label:"Volver",action:()=>{ B.view="moves"; B.sel=0; renderBattle(); }});
+    btns.push({label:"Volver",action:()=>{ B.view="moves";
+        B.sel=B._pendingMove!=null?B._pendingMove:battleMoveCursor(me);
+        renderBattle(); }});
     return btns;
   }
   if(B.view==="bag"){
@@ -20385,6 +20978,7 @@ async function battleTurn(playerAction){
 }
 function battleUseMove(index){
   const B=G.battle;
+  rememberBattleMove(B.player,index);
   const md=index>=0?moveData(B.player.moves[index].internal):null;
   battleTurn({type:"move",index,priority:md?md.priority||0:0});
 }
@@ -21851,7 +22445,7 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openDiary,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,tryCapture,battleAccept,battleMoveSel,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openDiary,openShop,openAchievements,openTownMap,openBag,fieldUseItem,mapLoadingBegin,mapLoadingEnd,mapLoadingProgress,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,tryCapture,battleAccept,battleMoveSel,battleMoveCursor,rememberBattleMove,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,runBattle,openPhone,openJukebox,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
 lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,ledgeJumpDirs,startMove,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,
 audioState:()=>({muted:G.muted,masterVolume:G.masterVolume,
