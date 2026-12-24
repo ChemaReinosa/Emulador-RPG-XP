@@ -277,6 +277,31 @@ button{min-height:40px;cursor:pointer}
 /* Equipo del juego: paneles partyPanelRound de 512×66 en
    y=24+50·i sobre partybg; barra partyHP en (300,30) y relleno
    de 96×8 en (332,32) con los colores por zona del script. */
+/* Seleccionado en la pantalla de equipo: el partyPanelSel del
+   juego apenas contrasta con el panel normal, así que encima va
+   un velo dorado con borde izquierdo para que se vea de un
+   vistazo dónde está el cursor (petición de Chema v1.06). */
+.partySelGlow{position:absolute;left:0;width:100%;pointer-events:none;
+  background:linear-gradient(90deg,rgba(255,216,61,.42),
+    rgba(255,216,61,.16) 55%,rgba(255,216,61,.05));
+  box-shadow:inset 1.6cqw 0 0 #ffd83d,
+    inset 0 .45cqw 0 rgba(255,216,61,.75),
+    inset 0 -.45cqw 0 rgba(255,216,61,.75)}
+/* Iconos del equipo con idle como el original: los iconos son
+   hojas de 2 fotogramas que se alternan y un balanceo suave;
+   el seleccionado se mueve más y más rápido. */
+.partyIcon{animation:partyBob .9s ease-in-out infinite alternate,
+  partyIconFrame .5s steps(1) infinite}
+.partyIcon.fb{animation:partyBob .9s ease-in-out infinite alternate}
+.partyIcon.sel{animation:partyBobSel .45s ease-in-out infinite alternate,
+  partyIconFrame .28s steps(1) infinite}
+.partyIcon.fb.sel{animation:partyBobSel .45s ease-in-out infinite alternate}
+@keyframes partyBob{from{transform:translateY(0)}
+  to{transform:translateY(-.7cqw)}}
+@keyframes partyBobSel{from{transform:translateY(0) scale(1.06)}
+  to{transform:translateY(-1.6cqw) scale(1.06)}}
+@keyframes partyIconFrame{0%,49%{background-position:0 0}
+  50%,100%{background-position:100% 0}}
 .partyGauge{position:absolute;height:2.08%;pointer-events:none}
 .partyGauge>i{display:block;height:100%}
 .partyGauge.g0>i{background:linear-gradient(#18c020 25%,#60f860 25% 75%,#18c020 75%)}
@@ -535,7 +560,7 @@ button{min-height:40px;cursor:pointer}
 .battleBox .hpbar>span{transition:width calc(.4s/var(--ff)) ease}
 .battleBox .expbar>span{transition:width calc(.65s/var(--ff)) ease}
 @media (prefers-reduced-motion:reduce){
-  .battleMon,.battleFx i,.battleProj,.battleBall,.battleWeather{animation:none!important}
+  .battleMon,.battleFx i,.battleProj,.battleBall,.battleWeather,.partyIcon{animation:none!important}
 }
 /* --- Minijuegos (Voltorb Flip / Tríada Triple) --- */
 .miniOverlay{position:absolute;inset:0;z-index:25;display:none;background:rgba(6,12,28,.94);
@@ -734,6 +759,22 @@ button{min-height:40px;cursor:pointer}
 .battlePanel.view-list .battleMsg{left:4%;right:4%;top:3%;height:23%;
   font-size:4.2cqw;line-height:1.05;white-space:nowrap;
   text-overflow:ellipsis}
+/* Estilo Cambio: pregunta en la caja de diálogo y ventana de
+   comandos Sí/No a la derecha, sobre la caja, como el original
+   (pbDisplayConfirm). Antes eran dos botones enormes de la
+   lista genérica tapando el mensaje. */
+.battlePanel.view-shift .battleMsg{left:5%;width:64%;top:12%;bottom:8%}
+.battlePanel.view-shift .battleBtns{left:auto;right:2.5%;bottom:104%;
+  width:25%;grid-template-columns:1fr;gap:0;
+  background:#f8f8f8;border:.7cqw solid #404040;border-radius:1.2cqw;
+  box-shadow:inset 0 0 0 .45cqw #b8b8b8;padding:1cqw 0}
+.battlePanel.view-shift .battleBtns button{background:transparent;
+  border:0;border-radius:0;color:#404040;text-align:left;
+  padding:.5cqw 1cqw .5cqw 5cqw;font-size:5cqw;position:relative}
+.battlePanel.view-shift .battleBtns button.sel{color:#404040}
+.battlePanel.view-shift .battleBtns button.sel::before{content:"▶";
+  position:absolute;left:1.2cqw;top:50%;transform:translateY(-50%);
+  font-size:3.6cqw}
 .battlePanel.noGfx{background:rgba(8,16,38,.96);
   border-top:.6cqw solid rgba(210,225,255,.85)}
 .battlePanel.noGfx .battleMsg{color:#eef4ff;text-shadow:none}
@@ -1304,7 +1345,7 @@ const $ = id => document.getElementById(id);
 /* Versión del emulador: subir este número en cada tanda que se suba
    a GitHub, para no confundir una entrega con la anterior. Se pinta
    arriba a la derecha, con ChemaJuveGames arriba a la izquierda. */
-const EMULATOR_VERSION="v1.05";
+const EMULATOR_VERSION="v1.06";
 $("emuVersion").textContent=EMULATOR_VERSION;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -4038,21 +4079,39 @@ function tilePassable(x,y,dir,self){
     if((p&0x0F)===0x0F) return false;
     if(bit&&(p&bit)) return false;
     const prio=priorities?tableGet(priorities,id,0,0):0;
-    /* Copa de árbol (Ruta 2, junto al edificio del sur): el tile
-       de copa tiene paso 0 y prioridad 3 para dibujarse sobre el
-       jugador, y con la regla de Essentials se podía meter uno
-       debajo del árbol y quedar tapado por la copa. Si un tile
-       alto y «pasable» corona un tile sólido justo debajo (el
-       tronco), esa casilla es parte del árbol y bloquea. No toca
-       puentes (tag propio, resuelto arriba), bordes de salto,
-       hierba alta (prioridad 1) ni tiles que se pisan. */
-    if(prio>=3&&(p&0x0F)===0&&y+1<h){
-      for(let zz=2;zz>=0;zz--){
-        const below=tableGet(data,x,y+1,zz);
-        if(below<=0) continue;
-        const bp=passages?tableGet(passages,below,0,0):0;
-        const bpr=priorities?tableGet(priorities,below,0,0):0;
-        if((bp&0x0F)===0x0F&&bpr===0) return false;
+    /* Copa de árbol (tiles 488/489: paso 0, prioridad 3 para
+       dibujarse sobre el jugador; debajo van el cuerpo 496/497 y
+       la base 504/505, sólidos de prioridad 0). Regla afinada
+       con dos reportes de Chema:
+       - Ruta 3 (mapa 82, árbol en 21-22,26): por la fila superior
+         de la copa SÍ se pasa por detrás, entrando de lado.
+       - Ruta 2 (mapa 80, copa 39-40,91 junto al edificio): no
+         hay que meterse debajo del árbol en vertical ni pisar la
+         casilla que ya lleva el cuerpo/base sólido en una capa
+         inferior (40,91 lleva el 504 en la misma casilla).
+       Así: si la propia casilla lleva un sólido de prioridad 0
+       bajo el tile alto, bloquea siempre. Si el sólido está en la
+       casilla de debajo (cuerpo del árbol), la copa solo se
+       atraviesa en horizontal (pasar por detrás de la parte alta)
+       y bloquea en vertical. No toca puentes (tag propio,
+       resuelto arriba), bordes de salto, hierba alta (prioridad
+       1) ni tiles que se pisan. */
+    if(prio>=3&&(p&0x0F)===0){
+      for(let zz=z-1;zz>=0;zz--){
+        const same=tableGet(data,x,y,zz);
+        if(same<=0) continue;
+        const sp=passages?tableGet(passages,same,0,0):0;
+        const spr=priorities?tableGet(priorities,same,0,0):0;
+        if((sp&0x0F)===0x0F&&spr===0) return false;
+      }
+      if(y+1<h&&(dir===2||dir===8)){
+        for(let zz=2;zz>=0;zz--){
+          const below=tableGet(data,x,y+1,zz);
+          if(below<=0) continue;
+          const bp=passages?tableGet(passages,below,0,0):0;
+          const bpr=priorities?tableGet(priorities,below,0,0):0;
+          if((bp&0x0F)===0x0F&&bpr===0) return false;
+        }
       }
     }
     if(prio===0) return true;
@@ -4061,10 +4120,14 @@ function tilePassable(x,y,dir,self){
 }
 /* Dirección de salto de un borde (ledge, tag 1): en los datos del
    juego cada tile de borde tiene bloqueadas tres direcciones en
-   sus bits de paso y abierta solo una, que es hacia donde se
-   salta (p. ej. paso 14 = solo abierto hacia abajo: se salta de
-   arriba a abajo y desde abajo no se puede subir). Devuelve las
-   direcciones abiertas, o null si la casilla no es un borde. */
+   sus bits de paso y abierta solo una, que es el lado por el que
+   se ENTRA al borde; se salta hacia la contraria. P. ej. el seto
+   de Ruta 3 (mapa 82, 35,10, tiles 1172-1174) tiene paso 7 =
+   solo abierto hacia arriba: se llega desde arriba y se salta
+   hacia abajo; desde abajo no se puede subir. Antes se devolvía
+   la dirección abierta y todos los bordes saltaban al revés
+   (reporte de Chema el 2026-12-24). Devuelve las direcciones de
+   salto, o null si la casilla no es un borde. */
 function ledgeJumpDirs(x,y){
   if(!G.map||!G.tileset) return null;
   const data=iv(G.map,"data",null),tags=iv(G.tileset,"terrain_tags",null),
@@ -4075,7 +4138,8 @@ function ledgeJumpDirs(x,y){
     const tag=tableGet(tags,id,0,0);
     if(tag===TERRAIN.LEDGE){
       const p=passages?tableGet(passages,id,0,0):0;
-      return [2,4,6,8].filter(d=>!(p&DIRBIT[d]));
+      const opp={2:8,8:2,4:6,6:4};
+      return [2,4,6,8].filter(d=>!(p&DIRBIT[d])).map(d=>opp[d]);
     }
     if(tag&&tag!==TERRAIN.NEUTRAL) return null;
   }
@@ -11749,8 +11813,11 @@ document.addEventListener("keydown",e=>{
        (G.title.phase==="load"||G.title.phase==="menu")&&!e.repeat)
       titleMove(d===2||d===6?1:-1);
     else if(G.choiceResolve&&(d===2||d===8)) G.choiceResolve.move(d===2?1:-1);
-    else if(G.menuOpen&&G.menuState&&G.menuState.bag&&
-      G.menuState.bag.battle){
+    else if(G.menuOpen&&G.menuState&&((G.menuState.bag&&
+      G.menuState.bag.battle)||G.menuState._captureDexResolve)){
+      /* Menú abierto durante el combate (mochila o ficha de la
+         Pokédex tras capturar): las direcciones son del menú,
+         no de la batalla (antes la ficha no cambiaba de pestaña). */
       if(!e.repeat){ if(d===2||d===8) menuMove(d===2?1:-1);
         else menuSide(d===6?1:-1); } }
     else if(G.battle){ if(!e.repeat) battleMoveSel(d); }
@@ -11831,8 +11898,8 @@ function dpadUiAction(d){
      (G.title.phase==="load"||G.title.phase==="menu")){
     titleMove(d===2||d===6?1:-1); return true; }
   if(G.choiceResolve&&(d===2||d===8)){ G.choiceResolve.move(d===2?1:-1); return true; }
-  if(G.menuOpen&&G.menuState&&G.menuState.bag&&
-     G.menuState.bag.battle){
+  if(G.menuOpen&&G.menuState&&((G.menuState.bag&&
+     G.menuState.bag.battle)||G.menuState._captureDexResolve)){
     if(d===4||d===6) menuSide(d===6?1:-1); else menuMove(d===2?1:-1);
     return true;
   }
@@ -13977,21 +14044,27 @@ function pokeIconPath(p){
   }
   return base;
 }
-function scrIcon(p,x,y){
+function scrIcon(p,x,y,opts){
+  /* opts {sel,i}: icono de la pantalla de equipo con idle
+     (balanceo + alternancia de fotogramas), más vivo si es el
+     seleccionado. Sin opts, icono quieto como hasta ahora. */
+  const cls=opts?" partyIcon"+(opts.sel?" sel":""):"";
+  const delay=opts?"animation-delay:-"+((opts.i||0)*0.13)+"s":"";
   const url=picUrl(pokeIconPath(p));
   if(url)
-    return "<div class='scrImg' style='left:"+PX(x)+";top:"+PY(y)+
+    return "<div class='scrImg"+cls+"' style='left:"+PX(x)+";top:"+PY(y)+
       ";width:"+PX(64)+";height:"+PY(64)+";background-image:url("+url+
-      ");background-size:200% 100%;background-position:0 0'></div>";
+      ");background-size:200% 100%;background-position:0 0;"+delay+"'></div>";
   /* Sin Graphics/Icons en el proyecto (p. ej. el zip ligero de
      pruebas): el sprite de seguidor Characters/NNN hace de icono. */
   if(cachedImage(pokeIconPath(p))){
     const fb=picUrl("Graphics/Characters/"+
       String(p.species).padStart(3,"0")+(p.shiny?"s":""));
     if(fb)
-      return "<div class='scrImg' style='left:"+PX(x)+";top:"+PY(y)+
+      return "<div class='scrImg"+(cls?cls+" fb":"")+"' style='left:"+PX(x)+
+        ";top:"+PY(y)+
         ";width:"+PX(64)+";height:"+PY(64)+";background-image:url("+fb+
-        ");background-size:400% 400%;background-position:0 0'></div>";
+        ");background-size:400% 400%;background-position:0 0;"+delay+"'></div>";
   }
   return "";
 }
@@ -15017,6 +15090,14 @@ function dexAccept(st){
     dexSaveFormLastSeen(st);
     playSe("Decision"); renderMenu(); return;
   }
+  if(d.mode==="entry"&&st._captureDexResolve){
+    /* Ficha tras capturar especie nueva: Intro (OK) cierra y
+       sigue el flujo (mote), igual que Escape/X. Espacio no
+       acepta, como en todo el juego. En el selector de formas
+       Intro confirma la forma (rama de arriba). */
+    const resolve=st._captureDexResolve;
+    playSe("Decision"); closeMenu(); resolve(); return;
+  }
   if(d.mode==="list"){
     const id=d.list[d.sel];
     if(id==null||!dexSeen(id)) return;
@@ -15195,9 +15276,11 @@ function partyHtml(st){
     const y=24+50*i, sel=i===selIndex;
     html+=scrImg("Graphics/Pictures/partyPanelRound"+(sel?"Sel":""),
       0,y,512,66);
+    if(sel) html+="<div class='partySelGlow' style='top:"+PY(y+4)+
+      ";height:"+PY(50)+"'></div>";
     html+=scrImg("Graphics/Pictures/partyBall"+(sel?"Sel":""),
       10,y,44,56);
-    html+=scrIcon(p,0,y-15);
+    html+=scrIcon(p,0,y-15,{sel,i});
     html+=scrT(esc(pokemonName(p)),60,y+16,0,"#f8f8f8","#282828");
     if(!p.egg){
       if(p.gender==="M")
@@ -17503,11 +17586,16 @@ async function refreshStrongWeather(){
 function abilityFxHtml(){
   const B=G.battle,fx=B&&B._abilityFx;
   if(!fx||Date.now()-fx.t0>2200) return "";
-  const pos=fx.side==="player"?{x:25,y:30}:{x:75,y:0};
+  /* Intimidación: solo las exclamaciones, bajas sobre el Pokémon
+     y sin pastilla con el nombre (petición de Chema v1.06). */
+  const pos=fx.kind==="intimidate"
+    ?(fx.side==="player"?{x:25,y:46}:{x:75,y:14})
+    :(fx.side==="player"?{x:25,y:30}:{x:75,y:0});
   const foePos=fx.side==="player"?{x:75,y:6}:{x:25,y:36};
   let html="<div class='abilityFx' style='left:"+pos.x+"%;top:"+pos.y+"%'>"+
-    (fx.kind==="intimidate"?"<span class='excl'>!!!</span>":"")+
-    "<span class='abName'>"+esc(fx.text)+"</span></div>";
+    (fx.kind==="intimidate"
+      ?"<span class='excl'>!!!</span>"
+      :"<span class='abName'>"+esc(fx.text)+"</span>")+"</div>";
   if(fx.kind==="intimidate")
     html+="<div class='abilityFx' style='left:"+foePos.x+"%;top:"+foePos.y+"%'>"+
       "<span class='react'>▼ Ataque</span></div>";
@@ -18857,9 +18945,11 @@ function battlePartyHtml(B,btns){
     const disabled=btns[i]&&btns[i].disabled;
     html+=scrImg("Graphics/Pictures/partyPanelRound"+(sel?"Sel":""),
       0,y,512,66);
+    if(sel) html+="<div class='partySelGlow' style='top:"+PY(y+4)+
+      ";height:"+PY(50)+"'></div>";
     html+=scrImg("Graphics/Pictures/partyBall"+(sel?"Sel":""),
       10,y,44,56);
-    html+=scrIcon(p,0,y-15);
+    html+=scrIcon(p,0,y-15,{sel,i});
     html+=scrT(esc(pokemonName(p)),60,y+16,0,"#f8f8f8","#282828");
     if(!p.egg){
       if(p.gender==="M")
@@ -19012,6 +19102,7 @@ function renderBattle(){
      van como lista sobre battleMessage. */
   const viewCls=!btns.length?"view-msg":
     B.view==="main"?"view-main":
+    B.view==="shiftChoice"?"view-shift":
     (B.view==="moves"||B.view==="learnMove")?"view-moves":"view-list";
   const panelGfx=battlePicUrl("Graphics/Pictures/"+
     (viewCls==="view-main"?"battleCommand":
@@ -19069,7 +19160,8 @@ function renderBattle(){
     (btns.length?"<div class='battleBtns'>"+
       btns.map(btnHtml).join("")+"</div>":"")+
     "</div>";
-  if(["party","forceSwitch","switch","itemTarget"].includes(B.view))
+  if(["party","forceSwitch","switch","itemTarget","shiftSwitch"]
+      .includes(B.view))
     html=battlePartyHtml(B,btns);
   if(html===B._lastHtml&&el.classList.contains("show")) return;
   B._lastHtml=html;
@@ -22963,18 +23055,22 @@ async function checkBattleFaints(){
       if(canShift){
         await battleSay(B.trainerLabel+" está por enviar a "+
           pokemonName(nextMon)+".");
-        B.busy=false; B.view="shiftChoice"; B.sel=0;
-        B.msg=(G.playerName||"")+", ¿quieres cambiar de Pokémon?";
-        renderBattle();
-        const want=await new Promise(res=>{ B._shiftResolve=res; });
         let switchIdx=-1;
-        if(want){
+        while(true){
+          B.busy=false; B.view="shiftChoice"; B.sel=0;
+          B.msg=(G.playerName||"")+", ¿quieres cambiar de Pokémon?";
+          renderBattle();
+          const want=await new Promise(res=>{ B._shiftResolve=res; });
+          if(!want) break;
           B.view="shiftSwitch";
           B.sel=Math.max(0,G.ess.party.findIndex(q=>
             q!==B.player&&q.hp>0&&!q.egg));
           B.msg="¿A qué Pokémon cambiar?";
           renderBattle();
           switchIdx=await new Promise(res=>{ B._shiftResolve=res; });
+          if(switchIdx>=0) break;
+          /* Volver/B en la pantalla de equipo: otra vez la
+             pregunta, como en el original. */
         }
         B.busy=true; B.view="msg"; renderBattle();
         if(switchIdx>=0&&G.ess.party[switchIdx]&&
