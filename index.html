@@ -397,6 +397,10 @@ button{min-height:40px;cursor:pointer}
 /* Debilitado: sigue invisible aunque la animación de caída ya
    haya terminado y la batalla se repinte (antes reaparecía). */
 .battleMon.fainted{opacity:0}
+/* Debilitado en blanco y negro durante el mensaje, antes de la
+   caída (petición de Chema): solo el sprite, no la caja de PS. */
+.battleMon.faintGrey{filter:grayscale(1) drop-shadow(0 .8cqw .6cqw rgba(0,0,0,.35));
+  transition:filter calc(.35s/var(--ff)) ease}
 .battleMon.recallP{animation:recallP calc(.45s/var(--ff)) ease-in forwards}
 .battleMon.recallE{animation:recallE calc(.45s/var(--ff)) ease-in forwards}
 @keyframes recallP{0%{transform:translate(0,0) scale(1);opacity:1}
@@ -418,7 +422,7 @@ button{min-height:40px;cursor:pointer}
 @keyframes dodgeP{0%,100%{transform:translateX(0)}40%{transform:translateX(-16%)}}
 @keyframes dodgeE{0%,100%{transform:translateX(0)}40%{transform:translateX(16%)}}
 .battleMon.faint{animation:faintFall calc(.8s/var(--ff)) ease-in forwards}
-@keyframes faintFall{0%{transform:translateY(0);opacity:1}100%{transform:translateY(46%);opacity:0}}
+@keyframes faintFall{0%{transform:translateY(0);opacity:1;filter:grayscale(1)}100%{transform:translateY(46%);opacity:0;filter:grayscale(1)}}
 .battleMon.preEnter{opacity:0}
 .battleMon.enterP{animation:enterP calc(.55s/var(--ff)) ease-out}
 .battleMon.enterE{animation:enterE calc(.55s/var(--ff)) ease-out}
@@ -942,9 +946,10 @@ kbd{
   border-bottom-width:2px;border-radius:5px;padding:1px 6px;font-size:.82em;color:var(--ink);
 }
 input[type=file]{display:none}
-.fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity calc(.28s/var(--ff));z-index:25}
+.fade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity calc(.45s/var(--ff)) linear;z-index:31}
+.freezeFrame{position:absolute;inset:0;width:100%;height:100%;z-index:30;pointer-events:none;display:none}
 .mapLoading{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);
-  z-index:26;display:none;align-items:center;gap:10px;pointer-events:none;
+  z-index:32;display:none;align-items:center;gap:10px;pointer-events:none;
   background:rgba(8,16,38,.92);color:#eef4ff;border:2px solid rgba(210,225,255,.8);
   border-radius:10px;padding:8px 16px;font-weight:700;font-size:.95rem;
   box-shadow:0 8px 24px rgba(0,0,0,.5);white-space:nowrap}
@@ -1188,6 +1193,7 @@ body.fs-lock{overflow:hidden}
         <div class="chainOverlay" id="chainOverlay" aria-label="Secuencia de comandos"></div>
         <div class="miniOverlay" id="miniOverlay" aria-label="Minijuego"></div>
         <div class="contestTimer" id="contestTimer" aria-label="Tiempo del concurso">20:00</div>
+        <canvas class="freezeFrame" id="freezeFrame" width="512" height="384" aria-hidden="true"></canvas>
         <div class="fade" id="fade"></div>
         <div class="mapLoading" id="mapLoading" role="status" aria-live="polite"><span class="spin"></span><span id="mapLoadingTxt">Cargando...</span><span class="bar"><i id="mapLoadingBar"></i></span></div>
         <div class="dropHint">Suelta aquí la carpeta, el ZIP, el Game.rgssad o el Game.exe<br>de tu proyecto RPG Maker XP</div>
@@ -1354,7 +1360,7 @@ const $ = id => document.getElementById(id);
 /* Versión del emulador: subir este número en cada tanda que se suba
    a GitHub, para no confundir una entrega con la anterior. Se pinta
    arriba a la derecha, con ChemaJuveGames arriba a la izquierda. */
-const EMULATOR_VERSION="v1.07";
+const EMULATOR_VERSION="v1.08";
 $("emuVersion").textContent=EMULATOR_VERSION;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -3446,7 +3452,7 @@ async function findPlayerChoices(vfs){
   /* Cada elegible lleva también sus charsets de correr/bici/surf
      de la metadata (boy_run/girl_run…): sin ellos el personaje
      corría con el gráfico de andar. */
-  const add=(charset,label,variants)=>{
+  const add=(charset,label,variants,trainerType)=>{
     const cs=graphicBase(String(charset||"").replace(/^["']|["']$/g,""));
     if(!cs) return;
     const clean=v=>graphicBase(String(v||"").replace(/^["']|["']$/g,""))||"";
@@ -3455,7 +3461,8 @@ async function findPlayerChoices(vfs){
       if(clean(variants[k])) vars[k]=clean(variants[k]);
     const prev=seen.get(cs.toLowerCase());
     if(prev){ Object.assign(prev,vars); return; }
-    const choice=Object.assign({charset:cs,label:label||cs},vars);
+    const choice=Object.assign({charset:cs,label:label||cs,
+      trainerType:trainerType||""},vars);
     seen.set(cs.toLowerCase(),choice); choices.push(choice);
   };
   const metaEntry=vfs.get("PBS/metadata.txt")||vfs.get("PBS/Metadata.txt");
@@ -3500,7 +3507,7 @@ async function findPlayerChoices(vfs){
           /* Campos tras el de andar: bici, surf, correr, buceo,
              pesca… (PlayerA=…,trchar000,boy_bike,boy_surf,boy_run) */
           add(charset,"Player"+m[1].toUpperCase(),
-            {bike:fields[2],surf:fields[3],run:fields[4]});
+            {bike:fields[2],surf:fields[3],run:fields[4]},fields[0]);
         }
       }
       for(const [sec,vars] of modern)
@@ -3523,7 +3530,8 @@ async function findPlayerChoices(vfs){
             const meta=data[0][i];
             if(Array.isArray(meta)&&typeof meta[1]==="string"&&meta[1])
               add(meta[1],"metadata.dat",
-                {bike:meta[2],surf:meta[3],run:meta[4]});
+                {bike:meta[2],surf:meta[3],run:meta[4]},
+                typeof meta[0]==="string"?meta[0]:"");
           }
           if(choices.length){
             log("Personajes elegibles desde Data/metadata.dat: "+
@@ -3695,7 +3703,9 @@ function resetGameState(){
   G.party=G.system?asArr(iv(G.system,"party_members",[1])).slice():[1];
   if(!G.party.length) G.party=[1];
   G.steps=0; G.playSeconds=0; G.saveCount=0; G.timerEnd=0;
-  G.pictures.clear(); G.weather={type:0,power:0}; G.tone=null; G.transparent=false;
+  G.pictures.clear(); G.weather={type:0,power:0}; G.tone=null; G.toneAnim=null; G.flash=null; G.shake=0; G.fadeBlack=false; G._frozen=false; G.transparent=false;
+  { const f=$("fade"); if(f){ f.style.transitionDuration="0ms"; f.style.opacity=0; }
+    const fz=$("freezeFrame"); if(fz) fz.style.display="none"; }
   G.camOffsetX=0; G.camOffsetY=0; G.startTime=Date.now();
   G.playerName=""; G.playerGraphicOverride=""; G.playerGraphicHue=0; G._graphicFallbackWarned=false;
   G.scriptVars={}; G.lastScriptResult=null;
@@ -3820,7 +3830,8 @@ function setPlayerGraphic(charset,hue){
 function choosePlayer(index){
   const i=clamp(Math.round(+index)||0,0,Math.max(0,G.playerChoices.length-1));
   const choice=G.playerChoices[i]||G.playerChoices[0];
-  if(choice) setPlayerGraphic(choice.charset,0);
+  if(choice){ setPlayerGraphic(choice.charset,0);
+    G.playerTrainerType=choice.trainerType||""; G.playerChoiceIndex=i; }
   else log("pbChangePlayer("+index+"): no encontré charsets elegibles en los datos","warn");
 }
 /* Elección chico/chica de la intro cuando viene como opciones de diálogo
@@ -4380,6 +4391,191 @@ function preloadMapEventAudio(){
    Se oculta siempre al terminar (finally), también si falla, y
    va en una esquina inferior sin tapar diálogos (z bajo el de
    elecciones) ni combates (no se muestra si hay batalla). */
+
+/* ---------------- Fundidos y tono de pantalla ----------------
+   Tiempos del original (scripts del propio juego): el motor va a
+   40 fps (Graphics.frame_rate=40, 25 ms por fotograma) y los
+   comandos de evento del editor cuentan fotogramas de 20 fps: el
+   intérprete los multiplica por 2 (command_106/223/224/225/232:
+   duration*2). Antes aquí se usaba *25 para esos comandos, así que
+   el tono de las puertas (6 fotogramas) duraba 150 ms en vez de
+   300, y encima el negro solo llegaba al 55 % de opacidad: por eso
+   los fundidos «prácticamente no se veían». pbFadeOutIn de
+   Essentials son 18 fotogramas de motor por sentido (450 ms) y
+   Graphics.transition(20) son 500 ms. */
+const ENGINE_FRAME_MS=25, EDITOR_FRAME_MS=50;
+function fadeElementTo(opacity,ms){
+  const el=$("fade");
+  if(!el) return sleep(ms);
+  const cur=parseFloat(getComputedStyle(el).opacity)||0;
+  el.style.transitionDuration=(ms/speedMul)+"ms";
+  el.style.opacity=opacity;
+  if(Math.abs(cur-opacity)<0.01) return sleep(Math.min(ms,50));
+  /* Esperar a que la transición CSS termine de verdad: con una
+     captura o un fotograma pesado puede arrancar tarde y el
+     sleep solo resolvía antes de que el velo llegara. */
+  return new Promise(resolve=>{
+    let done=false;
+    const finish=()=>{ if(done) return; done=true;
+      el.removeEventListener("transitionend",onEnd); resolve(); };
+    const onEnd=e=>{ if(e.propertyName==="opacity") finish(); };
+    el.addEventListener("transitionend",onEnd);
+    setTimeout(finish,ms/speedMul+250);
+  });
+}
+async function screenFadeOutIn(nofadeout){
+  await fadeElementTo(1,18*ENGINE_FRAME_MS);
+  G.fadeBlack=true;
+  if(!nofadeout){
+    await fadeElementTo(0,18*ENGINE_FRAME_MS);
+    G.fadeBlack=false;
+  }
+}
+function currentScreenTone(){
+  if(G.toneAnim){
+    const k=clamp((vNow()-G.toneAnim.t0)/G.toneAnim.dur,0,1),tone={};
+    for(const key of ["red","green","blue","alpha"])
+      tone[key]=(G.toneAnim.from[key]||0)+
+        ((G.toneAnim.to[key]||0)-(G.toneAnim.from[key]||0))*k;
+    if(k>=1) G.toneAnim=null;
+    return tone;
+  }
+  return G.tone||{red:0,green:0,blue:0,alpha:0};
+}
+function startScreenToneChange(to,durMs,alsoPictures){
+  const from=currentScreenTone();
+  const target={red:to.red||0,green:to.green||0,blue:to.blue||0,
+    alpha:to.alpha||0};
+  if(durMs>0){ G.toneAnim={from,to:target,t0:vNow(),dur:durMs}; G.tone=target; }
+  else { G.tone=target; G.toneAnim=null; }
+  if(alsoPictures) for(const pic of G.pictures.values()){
+    pic._toneFrom=pic._toneCurrent||pic._tone||{red:0,green:0,blue:0,alpha:0};
+    pic._tone=target; pic._toneT0=vNow(); pic._toneDur=durMs;
+  }
+}
+function startMapScroll(dir,distance,speed){
+  const v=DIRV[dir]||[0,0];
+  const toX=G.camOffsetX+v[0]*(distance||0)*32;
+  const toY=G.camOffsetY+v[1]*(distance||0)*32;
+  if(!speed){ G.camOffsetX=toX; G.camOffsetY=toY; G.camAnim=null; return; }
+  /* Game_Map: scroll_rest=distance*128 y avanza 2^speed por
+     fotograma de motor. */
+  const frames=(distance||0)*128/Math.pow(2,speed);
+  G.camAnim={fromX:G.camOffsetX,fromY:G.camOffsetY,toX,toY,
+    t0:vNow(),dur:frames*ENGINE_FRAME_MS};
+  G.camOffsetX=toX; G.camOffsetY=toY;
+}
+function currentCamOffset(){
+  if(G.camAnim){
+    const k=clamp((vNow()-G.camAnim.t0)/G.camAnim.dur,0,1);
+    const x=G.camAnim.fromX+(G.camAnim.toX-G.camAnim.fromX)*k;
+    const y=G.camAnim.fromY+(G.camAnim.toY-G.camAnim.fromY)*k;
+    if(k>=1) G.camAnim=null;
+    return [x,y];
+  }
+  return [G.camOffsetX,G.camOffsetY];
+}
+function startScreenFlash(color,durMs){
+  const dur=Math.max(ENGINE_FRAME_MS,durMs||0);
+  G.flash={color,dur,until:vNow()+dur};
+}
+/* Graphics.freeze / Graphics.transition: foto de la pantalla que
+   se funde con la nueva (con máscara de Graphics/Transitions si
+   el evento la nombra, como el «battle1» de los mapas 232/233). */
+function freezeSnapshot(){
+  const cv=$("freezeFrame"),gameCv=$("game");
+  if(!cv||!gameCv) return false;
+  cv.width=gameCv.width; cv.height=gameCv.height;
+  cv.getContext("2d").drawImage(gameCv,0,0);
+  cv.style.opacity="1"; cv.style.display="block";
+  G._frozen=true;
+  return true;
+}
+async function executeFrozenTransition(name,ms){
+  ms=ms||20*ENGINE_FRAME_MS;
+  const cv=$("freezeFrame");
+  if(!cv||!G._frozen){
+    /* Sin foto previa: fundido desde negro, como transition(20)
+       tras un freeze que no pudimos capturar. */
+    const el=$("fade");
+    if(el&&(+el.style.opacity||0)<1){
+      el.style.transitionDuration="0ms"; el.style.opacity=1;
+    }
+    G.fadeBlack=true;
+    await fadeElementTo(0,ms);
+    G.fadeBlack=false;
+    return;
+  }
+  const ctx=cv.getContext("2d");
+  let maskData=null,snap=null;
+  if(name){
+    const mask=await loadImage("Graphics/Transitions/"+name);
+    if(mask&&mask.naturalWidth){
+      const mc=document.createElement("canvas");
+      mc.width=cv.width; mc.height=cv.height;
+      const mctx=mc.getContext("2d");
+      mctx.drawImage(mask,0,0,mc.width,mc.height);
+      try{
+        maskData=mctx.getImageData(0,0,mc.width,mc.height).data;
+        snap=ctx.getImageData(0,0,cv.width,cv.height);
+      }catch(e){ maskData=null; snap=null; }
+    }
+  }
+  const steps=Math.max(1,Math.round(ms/ENGINE_FRAME_MS));
+  for(let step=1;step<=steps;step++){
+    if(maskData&&snap){
+      const threshold=step/steps*255,px=snap.data;
+      for(let i=0;i<px.length;i+=4)
+        if(maskData[i]<threshold) px[i+3]=0;
+      ctx.putImageData(snap,0,0);
+    }else cv.style.opacity=(1-step/steps).toFixed(3);
+    await sleep(ENGINE_FRAME_MS);
+  }
+  cv.style.display="none"; cv.style.opacity="1";
+  G._frozen=false;
+}
+/* Tono de evento fiel: -255,-255,-255 es negro total y
+   255,255,255 blanco total (antes el relleno se quedaba en
+   0,55/0,68 de alfa y el fundido a negro no llegaba a negro).
+   El tono día/noche conserva su relleno de siempre. */
+function drawScreenTone(tone,isDay,VW,VH){
+  if(!tone||!(tone.red||tone.green||tone.blue||tone.alpha)) return;
+  const t=tone;
+  if(isDay){
+    const gray=clamp((t.alpha||0)/255,0,1);
+    const r=clamp(128+(t.red||0),0,255),g=clamp(128+(t.green||0),0,255),
+          b=clamp(128+(t.blue||0),0,255);
+    const a=clamp(gray*0.9+Math.max(Math.abs(t.red||0),
+      Math.abs(t.green||0),Math.abs(t.blue||0))/255*0.55,0,0.68);
+    if(a>0.01){ ctx.fillStyle="rgba("+r+","+g+","+b+","+a+")";
+      ctx.fillRect(0,0,VW,VH); }
+    return;
+  }
+  ctx.save();
+  const neg=[t.red,t.green,t.blue].some(v=>v<0);
+  const pos=[t.red,t.green,t.blue].some(v=>v>0);
+  if(neg){
+    ctx.globalCompositeOperation="multiply";
+    ctx.fillStyle="rgb("+clamp(255+Math.min(0,t.red||0),0,255)+","+
+      clamp(255+Math.min(0,t.green||0),0,255)+","+
+      clamp(255+Math.min(0,t.blue||0),0,255)+")";
+    ctx.fillRect(0,0,VW,VH);
+  }
+  if(pos){
+    ctx.globalCompositeOperation="screen";
+    ctx.fillStyle="rgb("+clamp(Math.max(0,t.red||0),0,255)+","+
+      clamp(Math.max(0,t.green||0),0,255)+","+
+      clamp(Math.max(0,t.blue||0),0,255)+")";
+    ctx.fillRect(0,0,VW,VH);
+  }
+  if(t.alpha){
+    /* Gris RGSS: desatura; aproximación con velo gris. */
+    ctx.globalCompositeOperation="source-over";
+    ctx.fillStyle="rgba(128,128,128,"+clamp((t.alpha/255)*0.55,0,0.55)+")";
+    ctx.fillRect(0,0,VW,VH);
+  }
+  ctx.restore();
+}
 let mapLoadDepth=0,mapLoadTimer=null,mapLoadPct=null;
 function mapLoadingShow(pct){
   const el=$("mapLoading"); if(!el) return;
@@ -4410,24 +4606,43 @@ function mapLoadingEnd(){
   mapLoadPct=null;
   const el=$("mapLoading"); if(el) el.classList.remove("show");
 }
-async function transferTo(mapId,x,y,dir,instant){
+async function transferTo(mapId,x,y,dir,instant,opts){
   mapLoadingBegin();
-  try{ return await transferToInner(mapId,x,y,dir,instant); }
+  try{ return await transferToInner(mapId,x,y,dir,instant,opts); }
   finally{ mapLoadingEnd(); }
 }
-async function transferToInner(mapId,x,y,dir,instant){
+async function transferToInner(mapId,x,y,dir,instant,opts){
   const data=await getMapData(mapId);
   if(!data){ log("Mapa "+mapId+" no encontrado en Data/","err");
     noteUnsupported("Mapa ausente #"+mapId); return false; }
+  /* Fundido del teletransporte, como el original:
+     - comando 201 con fade=0: Graphics.freeze + transition(20),
+       fundido cruzado de 500 ms de la foto vieja a la nueva;
+     - comando 201 con fade=1 (las puertas): sin fundido propio,
+       lo hace el tono a negro del evento (6 fotogramas de editor
+       = 300 ms a negro total, espera 8, teletransporte, tono de
+       vuelta en otros 300 ms);
+     - resto de llamadas internas (volar, cargar, blackout):
+       pbFadeOutIn, 450 ms a negro y 450 de vuelta.
+     Antes todo era un velo negro de 280 ms y el fundido de vuelta
+     no se esperaba; si la pantalla ya estaba en negro por un
+     evento, se aclaraba igual y se rompía el 221/222. */
+  const fadeMode=instant?"none":((opts&&opts.fade)||"black");
   const toneBlack=G.tone&&G.tone.red<=-200&&G.tone.green<=-200&&G.tone.blue<=-200;
-  if(!instant&&!toneBlack&&!G.fadeBlack){ G.fadeBlack=true; $("fade").style.opacity=1; await sleep(300); }
+  const wasFadeBlack=!!G.fadeBlack;
+  let fadedOut=false;
+  if(fadeMode==="transition") freezeSnapshot();
+  else if(fadeMode==="black"&&!toneBlack&&!wasFadeBlack){
+    await fadeElementTo(1,18*ENGINE_FRAME_MS);
+    G.fadeBlack=true; fadedOut=true;
+  }
   stopAllParallels();
   const oldMapId=G.mapId;
   G.map=data; G.mapId=mapId;
   const tilesetId=iv(data,"tileset_id",1);
   G.tileset=G.tilesets[tilesetId]||null;
   G.panoramaOverride=null; G.fogOverride=null;
-  G.camOffsetX=0; G.camOffsetY=0; G.pictures.clear(); G.mapAnimations=[];
+  G.camOffsetX=0; G.camOffsetY=0; G.camAnim=null; G.pictures.clear(); G.mapAnimations=[];
   if(!G.player) G.player=makeCharacter({isPlayer:true});
   G.player.x=clamp(x,0,iv(data,"width",1)-1);
   G.player.y=clamp(y,0,iv(data,"height",1)-1);
@@ -4507,7 +4722,13 @@ async function transferToInner(mapId,x,y,dir,instant){
   if(iv(data,"autoplay_bgs",false)) playBgsFile(iv(data,"bgs",null));
   log("Mapa "+mapId+": "+mapName(mapId)+" ("+iv(data,"width",0)+"×"+iv(data,"height",0)+", "+G.events.length+" eventos)");
   updateHud(); buildMapList(); renderReport();
-  if(!instant){ G.fadeBlack=false; $("fade").style.opacity=0; }
+  if(fadeMode==="transition"){
+    render();
+    await executeFrozenTransition("",20*ENGINE_FRAME_MS);
+  }else if(fadedOut){
+    await fadeElementTo(0,18*ENGINE_FRAME_MS);
+    G.fadeBlack=false;
+  }
   checkAutorun();
   return true;
 }
@@ -4580,6 +4801,13 @@ function titleSaveEntries(){
   return entries;
 }
 async function showTitleScreen(){
+  /* Como IntroEventScene: la imagen entra fundiendo en 15
+     fotogramas (375 ms) desde negro, y al volver al título desde
+     el juego primero se funde a negro. Antes aparecía de golpe. */
+  const fromGame=G.screen==="game"||G.screen==="title";
+  if(fromGame) await fadeElementTo(1,15*ENGINE_FRAME_MS);
+  else { const f=$("fade"); if(f){ f.style.transitionDuration="0ms"; f.style.opacity=1; } }
+  G.fadeBlack=true;
   stopAllParallels();
   if(G.interpreter) G.interpreter.done=true;
   G.interpreter=null; hideMessage(); closeMenu();
@@ -4608,6 +4836,9 @@ async function showTitleScreen(){
       if(G.vfs&&G.vfs.getAny("Audio/BGM/"+n,AUD_EXTS)){ playAudio("bgm","BGM",n,100,100); break; }
   }
   renderTitleMenu(); updateHud();
+  render();
+  await fadeElementTo(0,15*ENGINE_FRAME_MS);
+  G.fadeBlack=false;
   if(G.title.phase==="intro") scheduleTitleIntro();
   log(splashes.length
     ? "Intro: "+splashes.length+" pantalla(s) del juego, luego el título."
@@ -4621,16 +4852,26 @@ function scheduleTitleIntro(){
       titleAdvanceIntro();
   },2000);
 }
-function titleAdvanceIntro(){
-  if(G.title._timer){ clearTimeout(G.title._timer); G.title._timer=0; }
-  G.title.index++;
-  if(G.title.index<G.title.splashes.length){
-    renderTitleMenu(); scheduleTitleIntro(); return;
-  }
-  const info=G.titleInfo||{};
-  G.title.phase=info.titleImg?"splash":(G.title.faithful?"load":"menu");
-  G.title.sel=0;
-  renderTitleMenu();
+async function titleAdvanceIntro(){
+  if(G.title._fading) return;
+  G.title._fading=true;
+  try{
+    if(G.title._timer){ clearTimeout(G.title._timer); G.title._timer=0; }
+    /* closePic/openPic: fundido a negro y de vuelta, 15+15
+       fotogramas, entre pantallas de intro y el splash. */
+    await fadeElementTo(1,15*ENGINE_FRAME_MS);
+    G.title.index++;
+    if(G.title.index<G.title.splashes.length){
+      renderTitleMenu(); render();
+      await fadeElementTo(0,15*ENGINE_FRAME_MS);
+      scheduleTitleIntro(); return;
+    }
+    const info=G.titleInfo||{};
+    G.title.phase=info.titleImg?"splash":(G.title.faithful?"load":"menu");
+    G.title.sel=0;
+    renderTitleMenu(); render();
+    await fadeElementTo(0,15*ENGINE_FRAME_MS);
+  }finally{ if(G.title) G.title._fading=false; }
 }
 function titleOptions(){
   if(G.title&&G.title.faithful){
@@ -4779,7 +5020,8 @@ function renderTitleMenu(){
   menu.classList.add("show");
 }
 function titleMove(d){
-  if(G.screen!=="title"||(G.title.phase!=="load"&&G.title.phase!=="menu"))
+  if(G.screen!=="title"||(G.title.phase!=="load"&&G.title.phase!=="menu")||
+     G.title._fading)
     return;
   const opts=G.title.options.length?G.title.options:titleOptions();
   let sel=G.title.sel;
@@ -4798,13 +5040,23 @@ function titleCancel(){
 async function titleSelect(){
   if(G.screen!=="title"||G.menuOpen) return;
   resumeAudio();
-  if(G.title.phase==="intro"){ titleAdvanceIntro(); return; }
+  if(G.title.phase==="intro"){ await titleAdvanceIntro(); return; }
   if(G.title.phase==="splash"){
-    G.title.phase=G.title.faithful?"load":"menu";
-    G.title.sel=0;
-    renderTitleMenu(); return;
+    /* closeSplash: el splash se funde a negro en 15 fotogramas
+       y la pantalla de carga entra fundiendo. */
+    if(G.title._fading) return;
+    G.title._fading=true;
+    try{
+      await fadeElementTo(1,15*ENGINE_FRAME_MS);
+      G.title.phase=G.title.faithful?"load":"menu";
+      G.title.sel=0;
+      renderTitleMenu(); render();
+      await fadeElementTo(0,15*ENGINE_FRAME_MS);
+    }finally{ if(G.title) G.title._fading=false; }
+    return;
   }
   if(G.title.phase!=="load"&&G.title.phase!=="menu") return;
+  if(G.title._fading) return; /* pictureWait del original */
   const opt=(G.title.options.length?G.title.options:titleOptions())[G.title.sel];
   if(!opt||!opt.enabled) return;
   playSe("Decision");
@@ -4840,7 +5092,7 @@ async function startNewGame(){
   const startMap=iv(sys,"start_map_id",1),startX=iv(sys,"start_x",0),startY=iv(sys,"start_y",0);
   setStatus("Jugando <b>"+esc(G.projectName)+"</b>"+(G.essentials?" · Essentials: sistemas recreados en el navegador":""));
   log("Nueva partida: mapa inicial "+startMap+" ("+mapName(startMap)+")");
-  await transferTo(startMap,startX,startY,2,true);
+  await transferTo(startMap,startX,startY,2);
   renderReport(); updateHud();
 }
 function drawTitleScreen(){
@@ -5243,7 +5495,8 @@ function render(){
     return;
   }
   const mw=iv(G.map,"width",0)*32, mh=iv(G.map,"height",0)*32;
-  let camX=G.player.px+16-VW/2+G.camOffsetX, camY=G.player.py+16-VH/2+G.camOffsetY;
+  const camOff=currentCamOffset();
+  let camX=G.player.px+16-VW/2+camOff[0], camY=G.player.py+16-VH/2+camOff[1];
   /* SnapEdges (metadata): la cámara no enseña fuera del mapa.
      Sin él (interiores), Essentials centra al jugador aunque se vea
      el vacío negro alrededor de la habitación. */
@@ -5252,7 +5505,7 @@ function render(){
     camX=mw<=VW?(mw-VW)/2:clamp(camX,0,mw-VW);
     camY=mh<=VH?(mh-VH)/2:clamp(camY,0,mh-VH);
   }
-  if(G.shake>0){ camX+=(Math.random()-0.5)*G.shake; camY+=(Math.random()-0.5)*G.shake; }
+  if(G.shake>0&&vNow()<(G.shakeUntil||0)){ camX+=(Math.random()-0.5)*G.shake; camY+=(Math.random()-0.5)*G.shake; }
   /* Cámara a píxel entero: con cámara subpíxel y el lienzo escalado
      a un tamaño no múltiplo en el móvil, tiles y sprites temblaban
      (parpadeo) al caminar. */
@@ -5338,13 +5591,33 @@ function render(){
     sx:iv(G.tileset,"fog_sx",0),sy:iv(G.tileset,"fog_sy",0)}:null);
   if(fog&&fog.name){
     const img=cachedImage("Graphics/Fogs/"+fog.name);
-    if(img){ ctx.save(); ctx.globalAlpha=clamp((fog.opacity==null?64:fog.opacity)/255,0,1);
+    let fogOpacity=fog.opacity==null?64:fog.opacity;
+    if(G.fogOpacityAnim){
+      const k=clamp((vNow()-G.fogOpacityAnim.t0)/G.fogOpacityAnim.dur,0,1);
+      fogOpacity=G.fogOpacityAnim.from+(G.fogOpacityAnim.to-G.fogOpacityAnim.from)*k;
+      if(k>=1) G.fogOpacityAnim=null;
+    }
+    if(img){ ctx.save(); ctx.globalAlpha=clamp(fogOpacity/255,0,1);
       if(fog.blend===1) ctx.globalCompositeOperation="lighter";
       const zw=img.width*(fog.zoom||200)/100, zh=img.height*(fog.zoom||200)/100;
       const ox=(((-camX+frameTime*(fog.sx||0)*4)%zw)+zw)%zw;
       const oy=(((-camY+frameTime*(fog.sy||0)*4)%zh)+zh)%zh;
       for(let x=ox-zw;x<VW;x+=zw)for(let y=oy-zh;y<VH;y+=zh) ctx.drawImage(img,x,y,zw,zh);
-      ctx.restore(); }
+      ctx.restore();
+      if(G.fogToneAnim||G.fogTone){
+        let ft=G.fogTone||{red:0,green:0,blue:0,alpha:0};
+        if(G.fogToneAnim){
+          const k=clamp((vNow()-G.fogToneAnim.t0)/G.fogToneAnim.dur,0,1);
+          ft={}; for(const key of ["red","green","blue","alpha"])
+            ft[key]=(G.fogToneAnim.from[key]||0)+
+              ((G.fogToneAnim.to[key]||0)-(G.fogToneAnim.from[key]||0))*k;
+          if(k>=1) G.fogToneAnim=null;
+        }
+        ctx.save(); ctx.globalAlpha=clamp(fogOpacity/255,0,1);
+        drawScreenTone(ft,false,VW,VH);
+        ctx.restore();
+      }
+    }
   }
   /* imágenes Show Picture */
   const pics=G.pictures.size?
@@ -5361,10 +5634,37 @@ function render(){
     const x=pic.origin===1?pic.x-w/2:pic.x, y=pic.origin===1?pic.y-h/2:pic.y;
     ctx.save(); ctx.globalAlpha=clamp((pic.opacity==null?255:pic.opacity)/255,0,1);
     if(pic.blend===1) ctx.globalCompositeOperation="lighter";
-    if(isBackdrop(img,VW,VH,pic.x,pic.y,pic.origin,pic.zoomX,pic.zoomY))
+    const backdrop=isBackdrop(img,VW,VH,pic.x,pic.y,pic.origin,pic.zoomX,pic.zoomY);
+    if(pic._rotateSpeed){
+      const now=vNow();
+      pic._angle=((pic._angle||0)+
+        pic._rotateSpeed*((now-(pic._rotT||now))/ENGINE_FRAME_MS))%360;
+      pic._rotT=now;
+      ctx.translate(x+w/2,y+h/2); ctx.rotate(pic._angle*Math.PI/180);
+      ctx.drawImage(img,-w/2,-h/2,w,h);
+    }else if(backdrop)
       drawCover(img,VW,VH); /* fondo de intro: cubrir la pantalla entera */
     else ctx.drawImage(img,x,y,w,h);
     ctx.restore();
+    if(pic._tone){
+      let pt=pic._tone;
+      if(pic._toneDur>0){
+        const k=clamp((vNow()-pic._toneT0)/pic._toneDur,0,1);
+        pt={}; for(const key of ["red","green","blue","alpha"])
+          pt[key]=((pic._toneFrom||{})[key]||0)+
+            ((pic._tone[key]||0)-((pic._toneFrom||{})[key]||0))*k;
+        if(k>=1) pic._toneDur=0;
+      }
+      pic._toneCurrent=pt;
+      if(pt.red||pt.green||pt.blue||pt.alpha){
+        ctx.save();
+        ctx.beginPath();
+        if(backdrop) ctx.rect(0,0,VW,VH); else ctx.rect(x,y,w,h);
+        ctx.clip();
+        drawScreenTone(pt,false,VW,VH);
+        ctx.restore();
+      }
+    }
   }
   /* clima */
   if(G.weather.type>0&&G.weather.type!==5){
@@ -5376,7 +5676,13 @@ function render(){
     /* Potencia RGSS: Essentials usa 8 para el clima de mapa. Con
        la fórmula anterior (30+potencia*2,2) una lluvia normal eran
        ~96 trazos; ahora son ~48, como el efecto del original. */
-    const n=clamp(Math.round((G.weather.power||8)*6),8,180);
+    let weatherPower=G.weather.power||8;
+    if(G.weatherAnim){
+      const k=clamp((vNow()-G.weatherAnim.t0)/G.weatherAnim.dur,0,1);
+      weatherPower=G.weatherAnim.from+(G.weatherAnim.to-G.weatherAnim.from)*k;
+      if(k>=1) G.weatherAnim=null;
+    }
+    const n=clamp(Math.round(weatherPower*6),8,180);
     if(snow){
       /* Nieve natural: antes eran 48 cuadrados de 3x3 idénticos
          cayendo en diagonal a la misma velocidad, muy pobres.
@@ -5386,7 +5692,7 @@ function render(){
          que cambia con el tiempo. Todo determinista por semilla,
          sin estado ni partículas guardadas: ~110 arcos por
          fotograma como máximo, sin castigar el móvil. */
-      const ns=clamp(Math.round((G.weather.power||8)*14),24,150);
+      const ns=clamp(Math.round(weatherPower*14),24,150);
       const wind=Math.sin(frameTime*0.23)*14+Math.sin(frameTime*0.071)*10;
       for(let i=0;i<ns;i++){
         const h1=((i*2654435761)>>>0)/4294967296;
@@ -5409,32 +5715,15 @@ function render(){
     }
     ctx.restore();
   }
-  /* Tono: el del evento (interpolado) o el día/noche exterior */
-  let tone=G.tone;
-  if(G.toneAnim){
-    const k=clamp((vNow()-G.toneAnim.t0)/G.toneAnim.dur,0,1);
-    tone={};
-    for(const key of ["red","green","blue","alpha"])
-      tone[key]=(G.toneAnim.from[key]||0)+((G.toneAnim.to[key]||0)-(G.toneAnim.from[key]||0))*k;
-    if(k>=1) G.toneAnim=null;
-  }else if(G.essentials&&mapOutdoor(G.mapId)&&
-           !(tone&&(tone.red||tone.green||tone.blue))){
-    tone=dayTone();
+  /* Tono: el del evento (interpolado, fiel: -255 es negro total)
+     o el día/noche exterior (su relleno de siempre, un solo
+     relleno semitransparente para no hundir los fps en móvil). */
+  let tone=currentScreenTone(),isDayTone=false;
+  if(!G.toneAnim&&G.essentials&&mapOutdoor(G.mapId)&&
+     !(tone&&(tone.red||tone.green||tone.blue))){
+    tone=dayTone(); isDayTone=true;
   }
-  if(tone&&(tone.red||tone.green||tone.blue||tone.alpha)){
-    /* Tono día/noche en UN solo relleno semitransparente. Antes eran
-       hasta 4 rellenos a pantalla completa con composite
-       saturation/multiply por fotograma: en exteriores de noche
-       (Fresno del Río al salir de casa) eso hundía los fps en móvil. */
-    const t=tone;
-    const gray=clamp((t.alpha||0)/255,0,1);
-    const r=clamp(128+(t.red||0),0,255), g=clamp(128+(t.green||0),0,255),
-          b=clamp(128+(t.blue||0),0,255);
-    const a=clamp(gray*0.9+Math.max(Math.abs(t.red||0),Math.abs(t.green||0),
-      Math.abs(t.blue||0))/255*0.55,0,0.68);
-    if(a>0.01){ ctx.fillStyle="rgba("+r+","+g+","+b+","+a+")";
-      ctx.fillRect(0,0,VW,VH); }
-  }
+  drawScreenTone(tone,isDayTone,VW,VH);
   if(G.darkMap&&G.player){
     /* Mapa oscuro (DarkMap): solo se ve un radio alrededor del
        jugador; Destello lo amplía. */
@@ -6367,6 +6656,17 @@ async function runMoveRouteInner(c,route,currentEventId,token,opts){
     const cycleStart=Date.now();
     for(const mc of list){
       if(token!==c.routeToken||!G.map) return;
+      /* Patrulla autónoma ya en marcha: se congela mientras dure
+         una escena/diálogo o un combate, para que el NPC que está
+         hablando no se gire ni se vaya a mitad de conversación
+         (también en el diálogo posterior al combate, que sigue
+         en el mismo intérprete). Las rutas forzadas de escena
+         (opts.forced) no se pausan. */
+      if(!opts.forced&&!c.isPlayer)
+        while((G.interpreter||G.battle||G.menuOpen)&&
+              token===c.routeToken&&G.map)
+          await sleep(120);
+      if(token!==c.routeToken||!G.map) return;
       const code=iv(mc,"code",0), p=asArr(iv(mc,"parameters",[]));
       switch(code){
         case 0: break;
@@ -6390,7 +6690,7 @@ async function runMoveRouteInner(c,route,currentEventId,token,opts){
           c.moving=true;c.moveFromX=c.px;c.moveFromY=c.py;c.x=nx;c.y=ny;
           c.moveToX=nx*32;c.moveToY=ny*32;c.moveDur=0.35;c.moveT=0;c.jumpH=24;
           await new Promise(r=>c.moveResolve=r); break; }
-        case 15: await sleep((p[0]||0)*25); break;
+        case 15: await sleep((p[0]||0)*EDITOR_FRAME_MS); break; /* espera de ruta: p*2 fotogramas */
         case 16: c.direction=2; break;
         case 17: c.direction=4; break;
         case 18: c.direction=6; break;
@@ -9735,7 +10035,58 @@ async function runScriptCommand(src,interp,eventId){
   if(m=s.match(/pbBGSPlay\s*\(/)){ const str=rubyString(s,m.index);
     if(str){ playAudio("bgs","BGS",str.value,100,100); handled=true; } }
   if(/pbBGMStop|pbBGSStop/.test(s)){ fadeAudio("bgm",1); fadeAudio("bgs",1); handled=true; }
-  if(/pbFadeOutIn/.test(s)) handled=true;
+  if(m=s.match(/pb(BGM|BGS|ME)Fade\s*\(\s*([\d.]+)/)){
+    fadeAudio(m[1].toLowerCase(),Math.max(0.1,+m[2]||1)); handled=true;
+  }
+  /* Fundidos de script, con los tiempos de su definición en los
+     scripts del juego. Antes pbFadeOutIn y pbToneChangeAll se
+     marcaban como hechos sin hacer nada: el Kecleon invisible y
+     la intro no fundían en absoluto. */
+  if(/pbFadeOutIn\s*\(/.test(s)){
+    await screenFadeOutIn(/,\s*true\s*\)/.test(s));
+    handled=true;
+  }
+  if(/pbFadeOutAndHide\s*\(/.test(s)){
+    await fadeElementTo(1,18*ENGINE_FRAME_MS); G.fadeBlack=true;
+    handled=true;
+  }
+  if(/pbFadeInAndShow\s*\(/.test(s)){
+    await fadeElementTo(0,18*ENGINE_FRAME_MS); G.fadeBlack=false;
+    handled=true;
+  }
+  if(m=s.match(/pbToneChangeAll\s*\(\s*Tone\.new\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*,\s*(\d+)/)){
+    /* pbToneChangeAll(tone,duration): start_tone_change(tone,
+       duration*2) en pantalla y en cada imagen. */
+    startScreenToneChange({red:+m[1],green:+m[2],blue:+m[3],alpha:+m[4]},
+      (+m[5])*EDITOR_FRAME_MS,true);
+    handled=true;
+  }
+  if(m=s.match(/\$game_screen\.start_tone_change\s*\(\s*Tone\.new\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*,\s*(\d+)/)){
+    startScreenToneChange({red:+m[1],green:+m[2],blue:+m[3],alpha:+m[4]},
+      (+m[5])*ENGINE_FRAME_MS,false);
+    handled=true;
+  }
+  if(m=s.match(/(?:Kernel\.)?pbFlash\s*\(\s*Color\.new\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)\s*,\s*(\d+)/)){
+    startScreenFlash({red:+m[1],green:+m[2],blue:+m[3],alpha:+m[4]},
+      (+m[5])*EDITOR_FRAME_MS);
+    handled=true;
+  }
+  if(m=s.match(/\$game_screen\.start_flash\s*\(\s*Color\.new\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)\s*,\s*(\d+)/)){
+    startScreenFlash({red:+m[1],green:+m[2],blue:+m[3],alpha:+m[4]},
+      (+m[5])*ENGINE_FRAME_MS);
+    handled=true;
+  }
+  if(m=s.match(/(?:Kernel\.)?pbShake\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)){
+    G.shake=clamp((+m[1])*2,0,20);
+    G.shakeUntil=vNow()+(+m[3])*EDITOR_FRAME_MS;
+    handled=true;
+  }
+  if(/Graphics\.freeze\b/.test(s)){ freezeSnapshot(); handled=true; }
+  if(m=s.match(/Graphics\.transition\s*\(\s*(\d+)\s*(?:,\s*["']([^"']*)["'])?/)){
+    const tname=m[2]?m[2].replace(/^Graphics\/Transitions\//,""):"";
+    await executeFrozenTransition(tname,(+m[1])*ENGINE_FRAME_MS);
+    handled=true;
+  }
   if(/pbHallOfFameEntry|HallOfFame/.test(s)){
     /* Registro en el Hall de la Fama tras vencer al campeón:
        Essentials muestra el equipo y lo cura. Sin esto la escena
@@ -10420,7 +10771,10 @@ async function runScriptCommand(src,interp,eventId){
     G.weather={type:wtype,power:+(m[2]||20)}; handled=true;
   }
   if(!loopHandled&&(m=s.match(/\bpbWait\s*\(\s*(\d+)\s*\)/))){ await sleep(Math.min(5000,+m[1]*25)); handled=true; }
-  if(/pbToneChangeAll|pbScrollMap|pbUpdateSceneMap|setMapName|pbSetMapName/.test(s)) handled=true;
+  if(m=s.match(/pbScrollMap\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)){
+    startMapScroll(+m[1],+m[2],+m[3]); handled=true;
+  }
+  if(/pbUpdateSceneMap|setMapName|pbSetMapName/.test(s)) handled=true;
   /* ---- Auditoría de mecánicas: llamadas alcanzables que antes se
      saltaban en silencio (guardería, tutor, Kurt, fósiles…) ---- */
   if(m=s.match(/(?:Kernel\.)?pbChoose(?:NonEgg|Able)Pokemon\s*\(\s*(\d+)\s*(?:,\s*(\d+))?/)){
@@ -10956,7 +11310,7 @@ class Interpreter{
       case 103: { const v=await showChoices(["0","1","2","3","4","5","6","7","8","9"],0);
         if(v>=0) G.variables[p[0]]=v; break; }
       case 104: case 105: break;
-      case 106: await sleep(clamp((p[0]||0)*25,0,10000)); break;
+      case 106: await sleep(clamp((p[0]||0)*EDITOR_FRAME_MS,0,20000)); break; /* wait_count=p*2 en el original */
       case 111: {
         const condOk=p[0]===12?await evalScriptConditionAsync(String(p[1]||""),frame.eventId)
           :evalConditional(p,frame.eventId);
@@ -11034,7 +11388,10 @@ class Interpreter{
         if(p[0]===0){ mapId=p[1]; x=p[2]; y=p[3]; }
         else { mapId=G.variables[p[1]]||0; x=G.variables[p[2]]||0; y=G.variables[p[3]]||0; }
         const dir=p[4]||0;
-        await transferTo(mapId,x,y,dir||G.player.direction);
+        /* p[5]==0: fade (freeze+transition 20); p[5]==1: sin
+           fundido propio, lo hace el tono del evento (puertas). */
+        await transferTo(mapId,x,y,dir||G.player.direction,false,
+          {fade:p[5]===0?"transition":"none"});
         break; }
       case 202: { const c=charById(p[0],frame.eventId);
         if(c){ if(p[1]===0){ c.x=p[2]; c.y=p[3]; }
@@ -11044,15 +11401,26 @@ class Interpreter{
           if(p[4]) c.direction=p[4];
           c.moving=false; syncPixels(c); }
         break; }
-      case 203: { const v=DIRV[p[0]]||[0,0];
-        G.camOffsetX+=v[0]*(p[1]||0)*32; G.camOffsetY+=v[1]*(p[1]||0)*32;
-        await sleep(300); break; }
+      case 203: startMapScroll(p[0],p[1]||0,p[2]||4); break;
       case 204: if(p[0]===0){ G.panoramaOverride=p[1]||"";
           if(p[1]) await loadImage("Graphics/Panoramas/"+p[1]); }
         else if(p[0]===1){ G.fogOverride={name:p[1]||"",opacity:p[3],blend:p[4],zoom:p[5],sx:p[6],sy:p[7]};
           if(p[1]) await loadImage("Graphics/Fogs/"+p[1]); }
         break;
-      case 205: case 206: break;
+      case 205: { /* tono de niebla, duración de editor */
+        const to=p[0]&&p[0].__class==="Tone"?p[0]:{red:0,green:0,blue:0,alpha:0};
+        const dur=(p[1]||0)*EDITOR_FRAME_MS;
+        if(dur>0) G.fogToneAnim={from:G.fogTone||{red:0,green:0,blue:0,alpha:0},
+          to,t0:vNow(),dur};
+        G.fogTone=to; break; }
+      case 206: { /* opacidad de niebla, duración de editor */
+        const dur=(p[1]||0)*EDITOR_FRAME_MS;
+        const cur=G.fogOpacityAnim?G.fogOpacityAnim.to:
+          (G.fogOverride?G.fogOverride.opacity:64);
+        if(dur>0) G.fogOpacityAnim={from:cur==null?64:cur,to:p[0]||0,
+          t0:vNow(),dur};
+        else if(G.fogOverride) G.fogOverride.opacity=p[0]||0;
+        break; }
       case 207: { const c=charById(p[0],frame.eventId);
         if(!startMapAnimation(c,p[1])) noteUnsupported("Animación en mapa (207)");
         break; }
@@ -11061,20 +11429,23 @@ class Interpreter{
         if(c) runMoveRoute(c,p[1],frame.eventId,{forced:true});
         break; }
       case 210: await waitForMoveRoutes(); break;
-      case 221: G.fadeBlack=true; $("fade").style.opacity=1; await sleep(300); break;
-      case 222: G.fadeBlack=false; $("fade").style.opacity=0; await sleep(300); break;
-      case 223: { /* tono interpolado, no de golpe */
+      case 221: freezeSnapshot(); break; /* Graphics.freeze */
+      case 222: /* Graphics.transition(20[, máscara]) */
+        await executeFrozenTransition(p[0]||"",20*ENGINE_FRAME_MS);
+        break;
+      case 223: { /* tono: duración de editor (p*2 fotogramas de
+           motor) y sin esperar, como command_223 del original;
+           la puerta espera 8 fotogramas después por su cuenta.
+           Antes: mitad de duración y bloqueando el evento. */
         const to=p[0]&&p[0].__class==="Tone"?p[0]:{red:0,green:0,blue:0,alpha:0};
-        const from=G.tone||{red:0,green:0,blue:0,alpha:0};
-        const dur=clamp((p[1]||0)*25,0,3000);
-        if(dur>0){ G.toneAnim={from,to,t0:vNow(),dur}; G.tone=to; }
-        else { G.tone=to; G.toneAnim=null; }
-        await sleep(dur); break; }
+        startScreenToneChange(to,(p[1]||0)*EDITOR_FRAME_MS,false);
+        break; }
       case 224: if(p[0]&&p[0].__class==="Color")
-          G.flash={color:p[0],dur:Math.max(50,(p[1]||0)*25),until:vNow()+Math.max(50,(p[1]||0)*25)};
-        await sleep(clamp((p[1]||0)*25,0,3000)); break;
+          startScreenFlash(p[0],(p[1]||0)*EDITOR_FRAME_MS);
+        break;
       case 225: G.shake=clamp((p[0]||0)*2,0,20);
-        await sleep(clamp((p[2]||0)*25,0,3000)); G.shake=0; break;
+        G.shakeUntil=vNow()+(p[2]||0)*EDITOR_FRAME_MS;
+        break;
       case 231: {
         /* Show Picture XP: [num,nombre,origen,tipo,x,y,zoomX,zoomY,
            opacidad,blend]; tipo 1 = x/y son variables. Leerlo sin el
@@ -11095,7 +11466,7 @@ class Interpreter{
           const x=p[3]===1?(G.variables[p[4]]||0):p[4];
           const y=p[3]===1?(G.variables[p[5]]||0):p[5];
           const to={origin:p[2],x,y,zoomX:p[6],zoomY:p[7],opacity:p[8],blend:p[9]};
-          const dur=Math.max(0,(p[1]||0)*50); /* frames a 20 fps en XP */
+          const dur=Math.max(0,(p[1]||0)*EDITOR_FRAME_MS); /* p*2 fotogramas de motor */
           if(dur>0){
             pic._from={x:pic.x,y:pic.y,zoomX:pic.zoomX,zoomY:pic.zoomY,opacity:pic.opacity};
             pic._to=to; pic._t0=vNow(); pic._dur=dur;
@@ -11103,13 +11474,30 @@ class Interpreter{
           }else Object.assign(pic,to);
         }
         break; }
-      case 233: case 234: break;
+      case 233: { const pic=G.pictures.get(p[0]);
+        if(pic){ pic._rotateSpeed=p[1]||0; pic._rotT=vNow(); }
+        break; }
+      case 234: { const pic=G.pictures.get(p[0]);
+        if(pic){
+          pic._toneFrom=pic._toneCurrent||pic._tone||
+            {red:0,green:0,blue:0,alpha:0};
+          pic._tone=p[1]&&p[1].__class==="Tone"?p[1]:
+            {red:0,green:0,blue:0,alpha:0};
+          pic._toneT0=vNow();
+          pic._toneDur=(p[2]||0)*EDITOR_FRAME_MS;
+        }
+        break; }
       case 235: G.pictures.delete(p[0]); break;
-      case 236: G.weather={type:p[0]||0,power:p[1]||5}; break;
+      case 236: { /* clima: p[2] fotogramas de motor de transición */
+        const fromPower=G.weather&&G.weather.type===p[0]?G.weather.power||0:0;
+        G.weather={type:p[0]||0,power:p[1]||5};
+        const dur=(p[2]||0)*ENGINE_FRAME_MS;
+        G.weatherAnim=dur>0?{from:fromPower,to:G.weather.power,t0:vNow(),dur}:null;
+        break; }
       case 241: playBgmFile(p[0]); break;
-      case 242: fadeAudio("bgm",Math.max(0.1,(p[0]||0)/1000)||1); break;
+      case 242: fadeAudio("bgm",Math.max(0.1,p[0]||0)); break; /* p[0] en segundos */
       case 245: playBgsFile(p[0]); break;
-      case 246: fadeAudio("bgs",Math.max(0.1,(p[0]||0)/1000)||1); break;
+      case 246: fadeAudio("bgs",Math.max(0.1,p[0]||0)); break;
       case 247: G.memorizedBgm=audioEls.bgm._name||""; break;
       case 248: if(G.memorizedBgm) playAudio("bgm","BGM",G.memorizedBgm,100,100); break;
       case 249: { const n=audioName(p[0]); if(n) playAudio("me","ME",n,iv(p[0],"volume",100),iv(p[0],"pitch",100)); break; }
@@ -12102,7 +12490,14 @@ function updateNPCs(dt){
     if(c._facePlayer) continue;
     const moveType=iv(c.page,"move_type",0);
     if(moveType===0) continue;
-    if(G.interpreter&&moveType!==3) continue;
+    /* Durante una escena/diálogo ningún NPC retoma su movimiento
+       autónomo, tampoco la ruta personalizada de patrulla: Marisa
+       llegaba mirando al jugador (ruta forzada con giro final) y
+       su patrulla de giros la ponía a mirar a otro lado mientras
+       hablaba, antes y después del combate. En el original el
+       evento que habla queda bloqueado mirando al jugador
+       (Game_Character#lock) y su movimiento autónomo se para. */
+    if(G.interpreter) continue;
     c.autoTimer-=dt;
     if(c.autoTimer>0) continue;
     const intervals=[4,2.5,1.6,1,0.6,0.3];
@@ -16305,7 +16700,8 @@ function storageSelPokemon(st){
 function storageCursorPos(st){
   const pc=st.pc;
   if(pc.partyOpen){
-    if(pc.partySel>=6) return [182+54,32+272];
+    /* pbPartySetArrow: cerrar equipo en (118,114)*2. */
+    if(pc.partySel>=6) return [236,228];
     const rel=[[16,0],[92,16],[16,64],[92,80],[16,128],[92,144]][pc.partySel];
     return [182+rel[0],32+rel[1]-32];
   }
@@ -16313,11 +16709,11 @@ function storageCursorPos(st){
     const k=pc.sel%6,j=Math.floor(pc.sel/6);
     return [194+48*k,16+48*j];
   }
-  if(pc.sel===-1) return [314,-16];
-  if(pc.sel===-2) return [60,336];
-  if(pc.sel===-3) return [388,336];
-  if(pc.sel===-4) return [168,-16];
-  return [452,-16];
+  /* pbSetArrow: nombre/flechas comparten (157,-8)*2; equipo y
+     cerrar, (119,143)*2 y (207,143)*2 sobre sus botones. */
+  if(pc.sel===-1||pc.sel===-4||pc.sel===-5) return [314,-16];
+  if(pc.sel===-2) return [238,286];
+  return [414,286];
 }
 function storageHtml(st){
   const pc=st.pc;
@@ -16372,10 +16768,13 @@ function storageHtml(st){
   /* Cursor y Pokémon en la mano */
   const [cx,cy]=storageCursorPos(st);
   if(pc.held){
-    const hx=pc.partyOpen?cx:(pc.sel>=0?194+48*(pc.sel%6):cx+8);
-    const hy=pc.partyOpen?cy+32:(pc.sel>=0?48+48*Math.floor(pc.sel/6):cy+32);
-    html+=scrIcon(pc.held,hx,hy);
-    html+=scrImg("Graphics/Pictures/boxgrab",cx,cy,64,64);
+    /* PokemonBoxArrow: el agarrado va en (mano.x, mano.y+16),
+       levantado 16 px sobre su hueco, y la mano que lo lleva es
+       el puño (boxfist); boxgrab solo es el gesto de coger/soltar.
+       Antes el sprite colgaba 16 px más abajo (cy+32) y la mano
+       quedaba flotando sin tocarlo, en caja y en equipo. */
+    html+=scrIcon(pc.held,cx,cy+16);
+    html+=scrImg("Graphics/Pictures/boxfist",cx,cy,64,64);
   }else{
     html+=scrImg("Graphics/Pictures/"+
       (pc.sel===-1||pc.sel===-4||pc.sel===-5?"boxpoint2":"boxpoint1"),
@@ -17558,7 +17957,34 @@ function desiredBattleForm(p){
 }
 /* Al cambiar, la forma temporal se pierde salvo Greninja Ash y
    Zygarde Completo, que aguantan hasta el fin del combate. */
+/* Efectos ligados a un Pokémon concreto que cesan cuando su
+   origen se debilita o sale del campo (reglas Essentials):
+   atrapamiento de varios turnos (Constricción/Repetición y
+   similares), enamoramiento, Mal de Ojo/Anclaje y Octopresa.
+   NO cesan: Drenadoras, Maldición, Pesadilla ni Canto Mortal,
+   que persisten aunque el origen caiga o cambie. */
+function clearSourceBoundEffects(source){
+  const B=G.battle; if(!B||!source) return;
+  const vols=[];
+  if(B.volatile) vols.push(B.volatile.player,B.volatile.enemy);
+  if(B.slotState) for(const st of B.slotState.values())
+    if(st&&st.volatile) vols.push(st.volatile);
+  for(const vol of vols){
+    if(!vol) continue;
+    if(vol.trapBy===source){
+      vol.trappedTurns=0; vol.trapMove=null;
+      vol.trapBy=null; vol.trapItem=null;
+    }
+    if(vol.attractBy===source){ vol.attract=false; vol.attractBy=null; }
+    if(vol.trappedBy===source){ vol.trapped=false; vol.trappedBy=null; }
+    if(vol.octolockBy===source){ vol.octolock=false; vol.octolockBy=null; }
+  }
+}
+function sourceStillActive(source){
+  return !!(source&&source.hp>0&&activeBattlers().includes(source));
+}
 function restoreFormOnSwitchOut(p){
+  clearSourceBoundEffects(p);
   if(!p||p._formRestore==null) return;
   const sp=String(p.internal||"").toUpperCase();
   if(sp==="GRENINJA"||sp==="ZYGARDE") return;
@@ -17847,7 +18273,8 @@ async function startTrainerBattle(typeInternal,name,partyId,opts){
     label+=" y compañía";
   }
   return runBattle({kind:"trainer",enemyParty,canRun:false,canCatch:false,
-    trainerLabel:label,trainerType:type,trainerItems:trainer.items||[],
+    trainerLabel:label,trainerName:name,trainerType:type,
+    trainerItems:trainer.items||[],
     double:enemySplit!=null||!!opts.double,enemySplit,
     canLose:!!opts.canLose});
 }
@@ -17875,6 +18302,16 @@ async function battleTransition(){
         await sleep(25); }
     }
     flash.style.opacity="0";
+    /* Entrenadores especiales: si el juego trae vsBar+vsTrainer
+       para su tipo (Lucius, líderes, Alto Mando, campeón…), la
+       pantalla VS sustituye al barrido, como
+       pbBattleAnimationOverride. Los normales no tienen esos
+       gráficos y siguen con la transición de siempre. */
+    const gameCv=$("game");
+    const ctx=cv.getContext("2d");
+    ctx.clearRect(0,0,512,384);
+    if(gameCv) ctx.drawImage(gameCv,0,0,512,384);
+    if(await vsBattleIntro(cv)) return;
     /* Foto del mapa y barrido con la máscara elegida al azar,
        como la lista de transiciones del script. */
     const names=["Battle","battle1","battle2","battle3","battle4",
@@ -17882,10 +18319,6 @@ async function battleTransition(){
       "hexatr","hexatrc","computertr"];
     const available=names.filter(n=>G.vfs&&
       G.vfs.findByBasename("Graphics/Transitions/"+n,IMG_EXTS));
-    const gameCv=$("game");
-    const ctx=cv.getContext("2d");
-    ctx.clearRect(0,0,512,384);
-    if(gameCv) ctx.drawImage(gameCv,0,0,512,384);
     /* Esperar a los sprites (con el tope de la precarga) antes de
        revelar el campo: si no, el rival entraba invisible y
        aparecía de golpe cuando su gráfico llegaba por red. */
@@ -17893,15 +18326,15 @@ async function battleTransition(){
     /* La batalla ya está renderizada debajo de la foto. */
     renderBattle();
     if(!available.length){
-      for(let i=1;i<=10;i++){ cv.style.opacity=(1-i/10).toFixed(3);
-        await sleep(40); }
+      for(let i=1;i<=20;i++){ cv.style.opacity=(1-i/20).toFixed(3);
+        await sleep(ENGINE_FRAME_MS); }
       return;
     }
     const name=available[Math.floor(Math.random()*available.length)];
     const mask=await loadImage("Graphics/Transitions/"+name);
     if(!mask||!mask.naturalWidth){
-      for(let i=1;i<=10;i++){ cv.style.opacity=(1-i/10).toFixed(3);
-        await sleep(40); }
+      for(let i=1;i<=20;i++){ cv.style.opacity=(1-i/20).toFixed(3);
+        await sleep(ENGINE_FRAME_MS); }
       return;
     }
     const mc=document.createElement("canvas"); mc.width=512; mc.height=384;
@@ -17927,6 +18360,157 @@ async function battleTransition(){
     ctx.clearRect(0,0,512,384);
   }
 }
+
+/* Pantalla VS previa a entrenadores especiales, fiel a
+   pbBattleAnimationOverride (Luka S.J./Maruno) del juego:
+   solo si existen Graphics/Transitions/vsBar<tipo> y
+   vsTrainer<tipo> del rival (por nombre interno o por id).
+   Barras del jugador y del rival entran desde los lados en la
+   franja central (y=128, alto 128), destello, sprites VS con
+   el rival en silueta negra, nombres abajo, logo VS que
+   tiembla y crece, y fundido a negro que revela el combate.
+   Duración del original: 168 fotogramas a 40 fps (~4,2 s),
+   acortada por el turbo como el resto de esperas. */
+async function vsBattleIntro(cv){
+  const B=G.battle;
+  if(!B||B.kind!=="trainer"||!B.trainerType||!G.vfs) return false;
+  const type=B.trainerType;
+  const findVs=(prefix,t)=>{
+    if(!t) return null;
+    for(const suffix of [t.internal,t.id])
+      if(suffix!=null&&suffix!==""&&
+         G.vfs.findByBasename("Graphics/Transitions/"+prefix+suffix,IMG_EXTS))
+        return "Graphics/Transitions/"+prefix+suffix;
+    return null;
+  };
+  const oppBarName=findVs("vsBar",type), oppName=findVs("vsTrainer",type);
+  if(!oppBarName||!oppName) return false;
+  /* Lado del jugador: su tipo de entrenador (PlayerA/B); si no
+     consta, el primero/segundo tipo del PBS según la elección. */
+  let playerType=G.playerTrainerType&&G.pbs?
+    G.pbs.trainerTypes.get(String(G.playerTrainerType).toUpperCase()):null;
+  if(!playerType&&G.pbs)
+    for(const t of G.pbs.trainerTypes.values())
+      if(t.id===(G.playerChoiceIndex===1?1:0)){ playerType=t; break; }
+  const [oppBar,opp,playerBar,player,vsLogo,vsFlash]=await Promise.all([
+    loadImage(oppBarName),loadImage(oppName),
+    loadImage(findVs("vsBar",playerType)||"Graphics/Transitions/vsBar0"),
+    loadImage(findVs("vsTrainer",playerType)||"Graphics/Transitions/vsTrainer0"),
+    loadImage("Graphics/Transitions/vs"),
+    loadImage("Graphics/Transitions/vsFlash")]);
+  if(!oppBar||!opp||!playerBar||!player) return false;
+  if(B._preload) await B._preload;
+  renderBattle();
+  const ctx=cv.getContext("2d");
+  const snap=document.createElement("canvas");
+  snap.width=512; snap.height=384;
+  snap.getContext("2d").drawImage(cv,0,0);
+  const FRAME=ENGINE_FRAME_MS;
+  const drawBar=(img,x,scroll)=>{
+    ctx.save(); ctx.beginPath();
+    ctx.rect(x<256?0:256,128,256,128); ctx.clip();
+    const w=img.naturalWidth||256,h=img.naturalHeight||128;
+    let ox=x-(((scroll%w)+w)%w);
+    for(;ox<512;ox+=w) ctx.drawImage(img,ox,128,w,h);
+    ctx.restore();
+  };
+  const draw=(o)=>{
+    ctx.clearRect(0,0,512,384);
+    ctx.drawImage(snap,0,0);
+    ctx.fillStyle="rgba(0,0,0,0.39)"; ctx.fillRect(0,0,512,384);
+    if(o.bars){
+      drawBar(playerBar,0,o.scroll);
+      drawBar(oppBar,256,-o.scroll);
+    }
+    if(o.sprites){
+      ctx.drawImage(player,o.playerX,128);
+      if(o.silhouette){
+        const t=document.createElement("canvas");
+        t.width=opp.naturalWidth; t.height=opp.naturalHeight;
+        const tc=t.getContext("2d");
+        tc.drawImage(opp,0,0);
+        tc.globalCompositeOperation="source-in";
+        tc.fillStyle="#000"; tc.fillRect(0,0,t.width,t.height);
+        ctx.drawImage(t,256+o.oppX,128);
+      }else ctx.drawImage(opp,256+o.oppX,128);
+    }
+    if(o.names){
+      ctx.font="bold 24px sans-serif"; ctx.textAlign="center";
+      ctx.lineWidth=4; ctx.strokeStyle="rgb(72,72,72)";
+      ctx.fillStyle="rgb(248,248,248)";
+      const pn=G.playerName||"Jugador", on=B.trainerName||B.trainerLabel;
+      ctx.strokeText(pn,128,286); ctx.fillText(pn,128,286);
+      ctx.strokeText(on,384,286); ctx.fillText(on,384,286);
+    }
+    if(o.vs&&vsLogo){
+      const z=o.vsZoom||1,w=vsLogo.naturalWidth*z,h=vsLogo.naturalHeight*z;
+      ctx.drawImage(vsLogo,256+(o.vsX||0)-w/2,256+(o.vsY||0)-h/2,w,h);
+    }
+    if(o.flash>0){
+      ctx.globalAlpha=Math.min(1,o.flash);
+      if(vsFlash) ctx.drawImage(vsFlash,0,0,512,384);
+      else { ctx.fillStyle=o.flashBlack?"#000":"#fff";
+        ctx.fillRect(0,0,512,384); }
+      if(o.flashBlack){ ctx.fillStyle="#000"; ctx.fillRect(0,0,512,384); }
+      ctx.globalAlpha=1;
+    }
+  };
+  const XOFF=260;
+  /* 1) Las barras entran desde los lados (10 fotogramas). */
+  for(let i=1;i<=10;i++){
+    const x=-XOFF+XOFF*i/10;
+    ctx.clearRect(0,0,512,384); ctx.drawImage(snap,0,0);
+    ctx.fillStyle="rgba(0,0,0,0.39)"; ctx.fillRect(0,0,512,384);
+    ctx.save(); ctx.beginPath(); ctx.rect(0,128,256,128); ctx.clip();
+    ctx.drawImage(playerBar,x,128); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(256,128,256,128); ctx.clip();
+    ctx.drawImage(oppBar,256-x,128); ctx.restore();
+    await sleep(FRAME);
+  }
+  playSe("Vs flash"); playSe("Vs sword");
+  /* 2) Destello y barras en movimiento; el rival, silueta. */
+  let scroll=0;
+  for(let i=1;i<=25;i++){ scroll+=16;
+    draw({bars:true,scroll,sprites:false,flash:1-i/5});
+    await sleep(FRAME); }
+  /* 3) Entran los sprites VS (11+2 fotogramas, con rebote). */
+  for(let i=1;i<=11;i++){ scroll+=16;
+    draw({bars:true,scroll,sprites:true,silhouette:true,
+      playerX:-XOFF+26*i,oppX:XOFF-26*i});
+    await sleep(FRAME); }
+  for(let i=1;i<=2;i++){ scroll+=16;
+    draw({bars:true,scroll,sprites:true,silhouette:true,
+      playerX:26-13*i,oppX:-26+13*i});
+    await sleep(FRAME); }
+  for(let i=0;i<10;i++){ scroll+=16;
+    draw({bars:true,scroll,sprites:true,silhouette:true,
+      playerX:0,oppX:0});
+    await sleep(FRAME); }
+  /* 4) Destello: se revela el rival, nombres y logo VS. */
+  playSe("Vs sword");
+  let val=2,vsX=0;
+  for(let i=1;i<=70;i++){ scroll+=16; vsX+=val;
+    if(vsX<=-2) val=2; if(vsX>=2) val=-2;
+    draw({bars:true,scroll,sprites:true,playerX:0,oppX:0,
+      names:true,vs:true,vsX,vsY:-vsX,flash:1-i/10});
+    await sleep(FRAME); }
+  /* 5) El logo crece (30 fotogramas). */
+  for(let i=1;i<=30;i++){ scroll+=16;
+    draw({bars:true,scroll,sprites:true,playerX:0,oppX:0,
+      names:true,vs:true,vsZoom:1+0.2*i});
+    await sleep(FRAME); }
+  /* 6) Fundido a negro y revelado del combate. */
+  for(let i=1;i<=10;i++){ scroll+=16;
+    draw({bars:true,scroll,sprites:true,playerX:0,oppX:0,
+      names:true,vs:true,vsZoom:7,flash:i/10,flashBlack:true});
+    await sleep(FRAME); }
+  ctx.fillStyle="#000"; ctx.fillRect(0,0,512,384);
+  renderBattle();
+  for(let i=1;i<=18;i++){ cv.style.opacity=(1-i/18).toFixed(3);
+    await sleep(FRAME); }
+  cv.style.opacity="1";
+  return true;
+}
 /* Transición de salida de combate, como el fundido del original
    al volver al mapa (pbFadeOutIn): la batalla se funde a negro,
    se retira bajo el negro y el mapa reaparece fundiendo. Antes
@@ -17938,12 +18522,13 @@ async function battleExitTransition(hideBattle){
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if(!fade||reduced){ hideBattle(); if(!reduced) await sleep(60); return; }
   const wasBlack=!!G.fadeBlack;
-  fade.style.opacity=1;
-  await sleep(300);
+  /* pbFadeOutIn: 18 fotogramas por sentido (450 ms). */
+  await fadeElementTo(1,18*ENGINE_FRAME_MS);
+  G.fadeBlack=true;
   hideBattle();
   if(!wasBlack){
-    fade.style.opacity=0;
-    await sleep(300);
+    await fadeElementTo(0,18*ENGINE_FRAME_MS);
+    G.fadeBlack=false;
   }
 }
 function runBattle(cfg){
@@ -17963,7 +18548,8 @@ function runBattle(cfg){
       slotState:new Map(),choiceSlot:0,pendingActions:[null,null],
       player:able[0],enemy:cfg.enemyParty[0],
       canRun:cfg.canRun,canCatch:cfg.canCatch,
-      trainerLabel:cfg.trainerLabel||"",trainerType:cfg.trainerType||null,
+      trainerLabel:cfg.trainerLabel||"",trainerName:cfg.trainerName||"",
+      trainerType:cfg.trainerType||null,
       trainerItems:(cfg.trainerItems||[]).slice(),
       stages:{player:freshStages(),enemy:freshStages()},
       volatile:{player:{},enemy:{}},
@@ -17998,6 +18584,12 @@ function runBattle(cfg){
         const found=md&&findMoveAnimation(md,side);
         if(found) preloadAnimSheet(found.anim);
       }
+    /* Y las comunes de estado/clima: sin precargar, la primera
+       parálisis/quemadura pedía la hoja por demanda y su
+       animación corta terminaba antes de que llegara. */
+    if(G.commonAnims)
+      for(const anim of G.commonAnims.values())
+        preloadAnimSheet(anim);
     if(B.enemy){
       registerSeenPokemon(B.enemy);
       if(B.kind==="wild"&&G.switches[31]) B.enemy.shiny=true;
@@ -18398,6 +18990,24 @@ function battleAnimClass(side){
     default: return "";
   }
 }
+/* Secuencia de debilitado: el sprite se pone en blanco y negro,
+   sale el mensaje «¡X se debilitó!» con el sprite gris aún en su
+   sitio, y solo después viene la caída/desaparición. Antes la
+   caída empezaba antes del mensaje. */
+async function battleFaintMsg(mon,side){
+  const B=G.battle; if(!B||!mon) return;
+  if(!B._faintGrey) B._faintGrey=new Set();
+  B._faintGrey.add(mon); B._animMon=mon;
+  clearSourceBoundEffects(mon);
+  renderBattle();
+  await sleep(380);
+  await battleSay("¡"+pokemonName(mon)+" se debilitó!");
+  playCry(mon);
+  setBattleAnim({kind:"faint",side}); playAnimSe("faint",80,100);
+  renderBattle();
+  await sleep(850);
+  B._faintGrey.delete(mon);
+}
 function captureFxHtml(){
   const B=G.battle,c=B&&B._capture; if(!c) return "";
   const it=itemData(c.ball);
@@ -18620,6 +19230,19 @@ async function playBattleAnimation(anim,userRef,targetRef,opts){
     const path=animGraphicPath(anim["@graphic"]);
     const im=cachedImage(path);
     if(im&&!im._placeholder) sheet=im;
+    else if(opts.waitSheet){
+      /* Animaciones comunes cortas (parálisis/quemadura: 7
+         fotogramas = 350 ms): si la hoja se descarga por demanda
+         y no se espera, la animación termina antes de que llegue
+         y no se ve nada, que es lo que le pasaba a Chema con las
+         chispas de parálisis. Esperar acotado; si no llega, se
+         devuelve false y actúa la reserva visual de estado. */
+      const im2=await Promise.race([loadImage(path),
+        new Promise(res=>setTimeout(()=>res(null),1800))]);
+      if(im2&&!im2._placeholder) sheet=im2;
+      else return false;
+      if(G.battle!==B) return false;
+    }
     else loadImage(path).then(im2=>{
       if(im2&&!im2._placeholder) sheet=im2; });
   }
@@ -18912,7 +19535,169 @@ async function playCommonAnimation(name,mon,side,targetMon,targetSide){
   if(!anim||!G.battle||!mon||!animSheetExists(anim)) return false;
   const uRef=battlerRef(mon,side);
   const tRef=targetMon?battlerRef(targetMon,targetSide||side):uRef;
-  return playBattleAnimation(anim,uRef,tRef,{cryMon:mon});
+  return playBattleAnimation(anim,uRef,tRef,
+    {cryMon:mon,waitSheet:true});
+}
+/* Animación de estado fiel a Essentials: primero la común
+   original del juego (Common:Paralysis, Sleep, Frozen, Burn,
+   Poison, Confusion, Attract) esperando su hoja; si el juego no
+   la trae o la hoja no llega, reserva dibujada alrededor del
+   sprite (chispas amarillas, Z, hielo, llamas, burbujas moradas,
+   estrellas, corazones) para que nunca pase «nada» visualmente. */
+const STATUS_COMMON={PAR:"Paralysis",SLP:"Sleep",FRZ:"Frozen",
+  BRN:"Burn",PSN:"Poison",TOX:"Poison",CONF:"Confusion",
+  ATTRACT:"Attract"};
+async function playStatusAnimation(kind,mon,side){
+  if(!G.battle||!mon||mon.hp<=0) return false;
+  if(G.ess&&G.ess.options&&G.ess.options.battleAnim===1) return false;
+  const name=STATUS_COMMON[kind];
+  if(name&&await playCommonAnimation(name,mon,side)) return true;
+  return playStatusFallback(kind,mon,side);
+}
+async function playStatusFallback(kind,mon,side){
+  const B=G.battle; if(!B) return false;
+  if(window.matchMedia&&
+     matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return false;
+  const ref=battlerRef(mon,side);
+  const overlay=$("battleOverlay");
+  const bgEl=overlay&&overlay.querySelector(".battleBg");
+  const el=overlay&&overlay.querySelector(
+    ".battleMon[data-side='"+ref.side+"'][data-slot='"+ref.slot+"']");
+  const canvas=overlay&&overlay.querySelector(".battleAnimCanvas.front");
+  if(!bgEl||!el||!canvas) return false;
+  const rect=bgEl.getBoundingClientRect();
+  const r=el.getBoundingClientRect();
+  const W=rect.width,H=rect.height/0.75;
+  if(W<10||H<10) return false;
+  const cx=r.left-rect.left+r.width/2,cy=r.top-rect.top+r.height*0.6;
+  const rw=r.width,rh=r.height;
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  if(canvas.width!==Math.round(W*dpr)||
+     canvas.height!==Math.round(H*dpr)){
+    canvas.width=Math.round(W*dpr); canvas.height=Math.round(H*dpr);
+  }
+  const g=canvas.getContext("2d");
+  const dur=kind==="FLINCH"?420:760;
+  const t0=vNow();
+  const rnd=(i,k)=>{ const x=Math.sin(i*127.1+k*311.7)*43758.5453;
+    return x-Math.floor(x); };
+  return await new Promise(resolve=>{
+    const step=()=>{
+      if(G.battle!==B){ g.clearRect(0,0,canvas.width,canvas.height);
+        resolve(false); return; }
+      const t=(vNow()-t0)/dur;
+      if(t>=1){ g.setTransform(1,0,0,1,0,0);
+        g.clearRect(0,0,canvas.width,canvas.height);
+        if(kind==="FLINCH") el.style.transform="";
+        resolve(true); return; }
+      g.setTransform(dpr,0,0,dpr,0,0);
+      g.clearRect(0,0,W,H);
+      const fade=t<0.15?t/0.15:t>0.8?(1-t)/0.2:1;
+      g.globalAlpha=Math.max(0,Math.min(1,fade));
+      if(kind==="FLINCH"){
+        const dx=Math.sin(t*Math.PI*6)*(1-t)*rw*0.06;
+        el.style.transform="translateX("+dx+"px)";
+      }else if(kind==="PAR"){
+        /* Chispas amarillas alrededor del sprite. */
+        g.strokeStyle="#ffe600"; g.lineWidth=Math.max(3,rw*0.045);
+        g.lineCap="round";
+        for(let i=0;i<12;i++){
+          const a=rnd(i,1)*Math.PI*2+t*2.2;
+          const rad=0.27+0.15*rnd(i,2);
+          const x=cx+Math.cos(a)*rw*rad,y=cy+Math.sin(a)*rh*rad;
+          const s=rw*(0.075+0.06*rnd(i,3))*(0.6+0.4*Math.sin(t*20+i));
+          g.beginPath();
+          g.moveTo(x-s,y+s*0.4); g.lineTo(x,y-s*0.5);
+          g.lineTo(x+s*0.3,y); g.lineTo(x+s,y-s*0.4);
+          g.stroke();
+        }
+      }else if(kind==="SLP"){
+        g.fillStyle="#7ab8ff"; g.textAlign="center";
+        for(let i=0;i<3;i++){
+          const ph=(t+i/3)%1;
+          g.font="bold "+Math.round(rw*(0.16+0.12*ph))+"px sans-serif";
+          g.globalAlpha=fade*(1-ph*0.6);
+          g.fillText("Z",cx+rw*0.18+ph*rw*0.22,
+            cy-rh*0.32-ph*rh*0.34);
+        }
+      }else if(kind==="FRZ"){
+        g.fillStyle="rgba(160,225,255,0.55)";
+        g.strokeStyle="#dff6ff"; g.lineWidth=Math.max(2,rw*0.025);
+        const w=rw*0.62,h=rh*0.74;
+        g.beginPath();
+        g.moveTo(cx-w/2,cy+h/2); g.lineTo(cx-w/2,cy-h*0.18);
+        g.lineTo(cx-w*0.22,cy-h/2); g.lineTo(cx+w*0.24,cy-h/2);
+        g.lineTo(cx+w/2,cy-h*0.12); g.lineTo(cx+w/2,cy+h/2);
+        g.closePath(); g.fill(); g.stroke();
+        g.beginPath();
+        g.moveTo(cx-w*0.2,cy-h*0.42); g.lineTo(cx-w*0.05,cy);
+        g.lineTo(cx-w*0.24,cy+h*0.3);
+        g.moveTo(cx+w*0.22,cy-h*0.4); g.lineTo(cx+w*0.08,cy+h*0.05);
+        g.stroke();
+      }else if(kind==="BRN"){
+        for(let i=0;i<9;i++){
+          const ph=(t*1.4+rnd(i,4))%1;
+          const x=cx+(rnd(i,5)-0.5)*rw*0.72;
+          const y=cy+rh*0.42-ph*rh*0.75;
+          const s=rw*(0.09-0.045*ph);
+          g.fillStyle=i%2?"#ff7a1a":"#ffc21a";
+          g.beginPath();
+          g.moveTo(x,y-s*1.7);
+          g.quadraticCurveTo(x+s,y-s*0.2,x,y+s);
+          g.quadraticCurveTo(x-s,y-s*0.2,x,y-s*1.7);
+          g.fill();
+        }
+      }else if(kind==="PSN"||kind==="TOX"){
+        for(let i=0;i<10;i++){
+          const ph=(t+rnd(i,6))%1;
+          const x=cx+(rnd(i,7)-0.5)*rw*0.78+
+            Math.sin(ph*9+i)*rw*0.03;
+          const y=cy+rh*0.42-ph*rh*0.85;
+          const s=rw*(0.035+0.05*rnd(i,8));
+          g.fillStyle="rgba(176,64,224,0.75)";
+          g.beginPath(); g.arc(x,y,s,0,Math.PI*2); g.fill();
+          g.fillStyle="rgba(255,255,255,0.8)";
+          g.beginPath(); g.arc(x-s*0.35,y-s*0.35,s*0.32,0,Math.PI*2);
+          g.fill();
+        }
+      }else if(kind==="CONF"){
+        g.fillStyle="#ffd83d"; g.strokeStyle="#c78a00";
+        g.lineWidth=1;
+        for(let i=0;i<5;i++){
+          const a=t*Math.PI*3+i*Math.PI*2/5;
+          const x=cx+Math.cos(a)*rw*0.34;
+          const y=cy-rh*0.34+Math.sin(a)*rh*0.07;
+          const s=rw*0.07;
+          g.beginPath();
+          for(let k=0;k<10;k++){
+            const aa=-Math.PI/2+k*Math.PI/5;
+            const rr=k%2?s*0.45:s;
+            const px=x+Math.cos(aa)*rr,py=y+Math.sin(aa)*rr;
+            if(k===0) g.moveTo(px,py); else g.lineTo(px,py);
+          }
+          g.closePath(); g.fill(); g.stroke();
+        }
+      }else if(kind==="ATTRACT"){
+        g.fillStyle="#ff5b8f";
+        for(let i=0;i<6;i++){
+          const ph=(t+rnd(i,9))%1;
+          const x=cx+(rnd(i,10)-0.5)*rw*0.8;
+          const y=cy+rh*0.3-ph*rh*0.8;
+          const s=rw*(0.06+0.04*rnd(i,11));
+          g.globalAlpha=fade*(1-ph*0.5);
+          g.beginPath();
+          g.moveTo(x,y+s*0.9);
+          g.bezierCurveTo(x-s*1.4,y-s*0.1,x-s*0.55,y-s*1.15,x,y-s*0.35);
+          g.bezierCurveTo(x+s*0.55,y-s*1.15,x+s*1.4,y-s*0.1,x,y+s*0.9);
+          g.fill();
+        }
+      }
+      g.globalAlpha=1;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
 }
 const WEATHER_COMMON={1:"Rain",3:"Hail",4:"Sandstorm",5:"Sunny",
   9:"HeavyRain",10:"HarshSun",11:"StrongWinds"};
@@ -19096,7 +19881,7 @@ function renderBattle(){
         btns[B.sel].targetMon===p?" targetSel":"";
       return panel(p,side,cls)+
         (side==="enemy"?battleShadowHtml(p,cls):"")+
-        (spr.url?"<img class='battleMon "+cls+tgt+anim+(B._capture&&B._capture.absorbed&&p===B._capture.target?" capturedHidden":"")+(B._faintShown&&B._faintShown.has(p)?" fainted":"")+
+        (spr.url?"<img class='battleMon "+cls+tgt+anim+(B._capture&&B._capture.absorbed&&p===B._capture.target?" capturedHidden":"")+(B._faintShown&&B._faintShown.has(p)?" fainted":"")+(B._faintGrey&&B._faintGrey.has(p)?" faintGrey":"")+
         "' data-side='"+side+"' data-slot='"+i+
         "' style=\""+battleMonStyle(p,side,i,spr)+"\""+
         " alt='"+esc(pokemonName(p))+"' src='"+spr.url+"'>":"");
@@ -19112,9 +19897,9 @@ function renderBattle(){
     basesHtml+battleWeatherHtml()+
     panel(B.enemy,"enemy")+
     battleShadowHtml(B.enemy,"enemy")+
-    (eSpr.url?"<img class='battleMon enemy"+battleAnimClass("enemy")+(B._capture&&B._capture.absorbed?" capturedHidden":"")+(B._faintShown&&B._faintShown.has(B.enemy)?" fainted":"")+"' data-side='enemy' data-slot='0' style=\""+battleMonStyle(B.enemy,"enemy",0,eSpr)+"\" alt='"+esc(pokemonName(B.enemy))+"' src='"+eSpr.url+"'>":"")+
+    (eSpr.url?"<img class='battleMon enemy"+battleAnimClass("enemy")+(B._capture&&B._capture.absorbed?" capturedHidden":"")+(B._faintShown&&B._faintShown.has(B.enemy)?" fainted":"")+(B._faintGrey&&B._faintGrey.has(B.enemy)?" faintGrey":"")+"' data-side='enemy' data-slot='0' style=\""+battleMonStyle(B.enemy,"enemy",0,eSpr)+"\" alt='"+esc(pokemonName(B.enemy))+"' src='"+eSpr.url+"'>":"")+
     abilityFxHtml()+
-    (pSpr.url?"<img class='battleMon player"+battleAnimClass("player")+(B._faintShown&&B._faintShown.has(B.player)?" fainted":"")+"' data-side='player' data-slot='0' style=\""+battleMonStyle(B.player,"player",0,pSpr)+"\" alt='"+esc(pokemonName(B.player))+"' src='"+pSpr.url+"'>":"")+
+    (pSpr.url?"<img class='battleMon player"+battleAnimClass("player")+(B._faintShown&&B._faintShown.has(B.player)?" fainted":"")+(B._faintGrey&&B._faintGrey.has(B.player)?" faintGrey":"")+"' data-side='player' data-slot='0' style=\""+battleMonStyle(B.player,"player",0,pSpr)+"\" alt='"+esc(pokemonName(B.player))+"' src='"+pSpr.url+"'>":"")+
     battleFxHtml()+
     panel(B.player,"player")+
     "<canvas class='battleAnimCanvas front'></canvas>";
@@ -19485,8 +20270,10 @@ function volatileOf(p){
 function isTrapped(p,foes){
   if(!p) return false;
   const vol=volatileOf(p);
+  const boundActive=(vol.trappedTurns>0&&sourceStillActive(vol.trapBy))||
+    (vol.trapped&&(!vol.trappedBy||sourceStillActive(vol.trappedBy)));
   if(p.heldItem!=="SHEDSHELL"&&
-     (vol.trappedTurns>0||vol.trapped||vol.noRetreat||vol.ingrain))
+     (boundActive||vol.noRetreat||vol.ingrain))
     return true;
   if(typesOf(p).includes("GHOST")) return false;
   if(p.heldItem==="SMOKEBALL"||p.heldItem==="SHEDSHELL") return false;
@@ -19791,7 +20578,7 @@ async function applyStatus(p,status,side){
     if(abilityOf(p)==="OWNTEMPO") return false;
     if(B.volatile[side].safeguard>0||B.terrain==="MISTY") return false;
     B.volatile[side].confusion=2+Math.floor(Math.random()*3);
-    await playCommonAnimation("Confusion",p,side);
+    await playStatusAnimation("CONF",p,side);
     await battleSay(pokemonName(p)+" se confundió!");
     return true;
   }
@@ -19830,8 +20617,7 @@ async function applyStatus(p,status,side){
   if(status==="TOX") p.toxicCounter=1;
   const msgs={PSN:" fue envenenado!",TOX:" fue gravemente envenenado!",
     BRN:" se quemó!",PAR:" quedó paralizado!",SLP:" se durmió!",FRZ:" se congeló!"};
-  await playCommonAnimation({PSN:"Poison",TOX:"Poison",BRN:"Burn",
-    PAR:"Paralysis",SLP:"Sleep",FRZ:"Frozen"}[status],p,side);
+  await playStatusAnimation(status,p,side);
   await battleSay(pokemonName(p)+(msgs[status]||" cambió de estado!"));
   /* Sincronía devuelve veneno/quemadura/parálisis al rival. */
   if(ab==="SYNCHRONIZE"&&["PSN","TOX","BRN","PAR"].includes(status)&&
@@ -20105,6 +20891,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
         (abilityOf(attacker)==="EARLYBIRD"?2:1);
       if(attacker.sleepTurns>0){
         cancelLockedMove(vol);
+        await playStatusAnimation("SLP",attacker,side);
         await battleSay(pokemonName(attacker)+" está dormido…");
         return;
       }
@@ -20130,20 +20917,25 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
   if(attacker.status==="FRZ"){
     if(Math.random()<0.2||md.type==="FIRE"){ attacker.status=null;
       await battleSay(pokemonName(attacker)+" se descongeló!"); }
-    else { cancelLockedMove(vol); await battleSay(pokemonName(attacker)+" está congelado…"); return; }
+    else { cancelLockedMove(vol);
+      await playStatusAnimation("FRZ",attacker,side);
+      await battleSay(pokemonName(attacker)+" está congelado…"); return; }
   }
   if(attacker.status==="PAR"&&Math.random()<0.25){
     cancelLockedMove(vol);
+    await playStatusAnimation("PAR",attacker,side);
     await battleSay(pokemonName(attacker)+" está paralizado y no puede moverse!");
     return;
   }
   if(vol.attract&&Math.random()<0.5){
     cancelLockedMove(vol);
+    await playStatusAnimation("ATTRACT",attacker,side);
     await battleSay(pokemonName(attacker)+" está enamorado y no puede moverse!");
     return;
   }
   if(vol.confusion>0){
     vol.confusion--;
+    await playStatusAnimation("CONF",attacker,side);
     await battleSay(pokemonName(attacker)+" está confuso…");
     if(Math.random()<1/3){
       const dmg=Math.max(1,Math.floor(attacker.maxHp/8));
@@ -20763,11 +21555,12 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     if(code==="016"){
       if(attacker.gender&&defender.gender&&attacker.gender!==defender.gender&&
          dAb!=="OBLIVIOUS"&&!aromaVeilProtects(defender)){
-        ovol.attract=true;
+        ovol.attract=true; ovol.attractBy=attacker;
+        await playStatusAnimation("ATTRACT",defender,otherSide);
         await battleSay(pokemonName(defender)+" se enamoró!");
         if(defender.heldItem==="DESTINYKNOT"&&!vol.attract&&
            abilityOf(attacker)!=="OBLIVIOUS"){
-          vol.attract=true;
+          vol.attract=true; vol.attractBy=defender;
           await battleSay("¡El Lazo Destino de "+pokemonName(defender)+
             " también enamoró a "+pokemonName(attacker)+"!");
         }
@@ -20898,7 +21691,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     if(code==="0ED"){ vol.switchOut=true; vol.batonPass=true;
       await battleSay(pokemonName(attacker)+" pasa el relevo.");
       return; }
-    if(code==="0EF"){ ovol.trapped=true;
+    if(code==="0EF"){ ovol.trapped=true; ovol.trappedBy=attacker;
       await battleSay(pokemonName(defender)+" ya no puede escapar.");
       return; }
     if(code==="0F8"){ ovol.embargo=5;
@@ -22159,7 +22952,10 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     }
   }
   if(code==="0E0"||code==="1CF"){
-    attacker.hp=0; renderBattle();
+    attacker.hp=0;
+    if(!B._faintGrey) B._faintGrey=new Set();
+    B._faintGrey.add(attacker); renderBattle();
+    await sleep(380);
     await battleSay(pokemonName(attacker)+" se debilitó con la explosión!");
   }
   if(code==="0E1"){
@@ -22246,13 +23042,13 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     }
     /* Puntada Sombría / Anclaje / Presa Maxilar: no puede huir. */
     if(code==="CF11"||code==="181"){
-      ovol.trapped=true;
-      if(code==="181") vol.trapped=true;
+      ovol.trapped=true; ovol.trappedBy=attacker;
+      if(code==="181"){ vol.trapped=true; vol.trappedBy=defender; }
       await battleSay(pokemonName(defender)+" ya no puede escapar.");
     }
     /* Octopresa: bajada de defensas cada turno. */
     if(code==="185"){
-      ovol.octolock=true;
+      ovol.octolock=true; ovol.octolockBy=attacker;
       await battleSay(pokemonName(defender)+" quedó atrapado!");
     }
     /* Robo: roba el objeto si no lleva nada. */
@@ -22384,10 +23180,11 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
         await applyStatus(attacker,"PSN",side);
       if(dAb==="CUTECHARM"&&Math.random()<0.3&&attacker.gender&&
          defender.gender&&attacker.gender!==defender.gender){
-        vol.attract=true;
+        vol.attract=true; vol.attractBy=defender;
+        await playStatusAnimation("ATTRACT",attacker,side);
         if(attacker.heldItem==="DESTINYKNOT"&&!ovol.attract&&
            dAb!=="OBLIVIOUS"){
-          ovol.attract=true;
+          ovol.attract=true; ovol.attractBy=attacker;
           await battleSay("¡El Lazo Destino de "+pokemonName(attacker)+
             " también enamoró a "+pokemonName(defender)+"!");
         }
@@ -22696,8 +23493,7 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
       }else if(ab!=="MAGICGUARD"){
         const dmg=Math.max(1,Math.floor(p.maxHp/(p.status==="BRN"?16:8)));
         p.hp=Math.max(0,p.hp-dmg); renderBattle();
-        await playCommonAnimation(
-          p.status==="PSN"?"Poison":"Burn",p,side);
+        await playStatusAnimation(p.status,p,side);
         await battleSay(pokemonName(p)+(p.status==="PSN"?" sufre el veneno.":" sufre la quemadura."));
       }
     }else if(p.status==="TOX"){
@@ -22707,7 +23503,7 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
       }else if(ab!=="MAGICGUARD"){
         const dmg=Math.max(1,Math.floor(p.maxHp*p.toxicCounter/16));
         p.hp=Math.max(0,p.hp-dmg); renderBattle();
-        await playCommonAnimation("Poison",p,side);
+        await playStatusAnimation("TOX",p,side);
         await battleSay(pokemonName(p)+" sufre el veneno grave.");
       }
       p.toxicCounter++;
@@ -22732,6 +23528,12 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
       renderBattle();
       await playCommonAnimation("LeechSeed",p,side);
       await battleSay("Las semillas drenan a "+pokemonName(p)+".");
+    }
+    if(vol.trappedTurns>0&&p.hp>0&&!sourceStillActive(vol.trapBy)){
+      /* Quien atrapaba cayó o cambió: el atrapamiento termina
+         sin daño residual (el caso de Chema con su Ekans). */
+      vol.trappedTurns=0; vol.trapMove=null;
+      vol.trapBy=null; vol.trapItem=null;
     }
     if(vol.trappedTurns>0&&p.hp>0){
       vol.trappedTurns--;
@@ -22853,6 +23655,9 @@ async function battleEndTurnEffects(onlySide,skipGlobal){
       await checkMentalHerb(p,side);
       await checkTerrainSeed(p,side);
       await checkRoomService(p,side);
+    }
+    if(vol.octolock&&p.hp>0&&!sourceStillActive(vol.octolockBy)){
+      vol.octolock=false; vol.octolockBy=null;
     }
     if(vol.octolock&&p.hp>0){
       await changeStage(side,"def",-1,side==="player"?"enemy":"player");
@@ -23064,10 +23869,7 @@ async function checkBattleFaints(){
     await setBattleForm(B.enemy,1);
   }
   if(B.enemy.hp<=0){
-    setBattleAnim({kind:"faint",side:"enemy"}); playAnimSe("faint",80,100); renderBattle();
-    await sleep(400);
-    await battleSay("¡"+pokemonName(B.enemy)+" se debilitó!");
-    playCry(B.enemy);
+    await battleFaintMsg(B.enemy,"enemy");
     restoreBattleForm(B.enemy);
     if(!B.noExp) await gainExperience(B.enemy);
     /* Siguiente rival vivo, no simplemente el siguiente índice:
@@ -23138,7 +23940,7 @@ async function checkBattleFaints(){
     }else if(B.player.hp<=0&&!ableParty().length){
       /* Caída simultánea sin relevos: derrota, salvo cláusula de
          Explosión de copa (pierde quien la usó). */
-      await battleSay("¡"+pokemonName(B.player)+" se debilitó!");
+      await battleFaintMsg(B.player,"player");
       restoreBattleForm(B.player);
       await endBattle(B.cupClauses&&B._explosionSide==="enemy"?1:2);
       return "ended";
@@ -23157,10 +23959,7 @@ async function checkBattleFaints(){
     }
   }
   if(B.player.hp<=0){
-    setBattleAnim({kind:"faint",side:"player"}); playAnimSe("faint",80,100); renderBattle();
-    await sleep(400);
-    await battleSay("¡"+pokemonName(B.player)+" se debilitó!");
-    playCry(B.player);
+    await battleFaintMsg(B.player,"player");
     restoreBattleForm(B.player);
     /* Debilitarse resta felicidad (Essentials: -1). */
     B.player.happiness=Math.max(0,(B.player.happiness||0)-1);
@@ -23482,10 +24281,7 @@ async function doubleCheckFaints(){
       e._faintHandled=true;
       bindPair(doubleAlive("player")[0]||e,e,"player");
       B._animMon=e;
-      setBattleAnim({kind:"faint",side:"enemy"}); playAnimSe("faint",80,100); renderBattle();
-      await sleep(400);
-      await battleSay("¡"+pokemonName(e)+" se debilitó!");
-      playCry(e);
+      await battleFaintMsg(e,"enemy");
       restoreBattleForm(e);
       /* Fuerte Afecto en dobles: Greninja que remató. */
       if(B._lastAttacker&&B._lastAttacker.defender===e&&
@@ -23542,10 +24338,7 @@ async function doubleCheckFaints(){
     if(p&&p.hp<=0&&!p._faintHandled){
       p._faintHandled=true;
       B._animMon=p;
-      setBattleAnim({kind:"faint",side:"player"}); playAnimSe("faint",80,100); renderBattle();
-      await sleep(400);
-      await battleSay("¡"+pokemonName(p)+" se debilitó!");
-      playCry(p);
+      await battleFaintMsg(p,"player");
       restoreBattleForm(p);
       p.happiness=Math.max(0,(p.happiness||0)-1);
       if(B._lastAttacker&&B._lastAttacker.defender===p&&
@@ -23761,7 +24554,7 @@ async function doubleTurn(skipPlayerActions){
     /* Movimiento */
     const vol=slotStateOf(a.mon).volatile;
     if(vol.flinch){
-      cancelLockedMove(vol);
+      await playStatusFallback("FLINCH",a.mon,a.side);
       await battleSay(pokemonName(a.mon)+" retrocedió y no pudo atacar!");
       vol.flinch=false; continue;
     }
@@ -23915,7 +24708,7 @@ async function battleTurn(playerAction){
   const doPlayer=async()=>{
     if(B.player.hp<=0||!G.battle) return;
     if(playerAction.type==="move"&&B.volatile.player.flinch){
-      cancelLockedMove(B.volatile.player);
+      await playStatusFallback("FLINCH",B.player,"player");
       await battleSay(pokemonName(B.player)+" retrocedió y no pudo atacar!");
       B.volatile.player.flinch=false; return;
     }
@@ -23927,7 +24720,7 @@ async function battleTurn(playerAction){
   const doEnemy=async()=>{
     if(!G.battle||B.enemy.hp<=0||B.player.hp<=0) return;
     if(B.volatile.enemy.flinch){
-      cancelLockedMove(B.volatile.enemy);
+      await playStatusFallback("FLINCH",B.enemy,"enemy");
       await battleSay(pokemonName(B.enemy)+" retrocedió y no pudo atacar!");
       B.volatile.enemy.flinch=false; return;
     }
@@ -25581,9 +26374,9 @@ async function loadDemo(){
 /* ---------------- Inicio ---------------- */
 renderReport(); updateHud();
 log("Prototipo listo. Carga la carpeta/ZIP/Game.rgssad de tu juego, elige su Game.exe o prueba la demo.");
-window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openDiary,openShop,openAchievements,openTownMap,openTravelMenu,pokeriderBlock,showNameInput,titleCancel,openBag,fieldUseItem,mapLoadingBegin,mapLoadingEnd,mapLoadingProgress,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,tryCapture,battleAccept,battleMoveSel,battleMoveCursor,rememberBattleMove,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,ensureTriadCollection,triadCardFromSpecies,parseTriadDuelArgs,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,frontierEntryScreen,frontierRulesFor,frontierHasEligible,frontierBattleOnce,frontierCancel,frontierPrepareOpponent,factoryListScreen,frontierSwapScreen,bugContestHeld,bugContestScore,bugContestStartJudging,bugContestEnd,bugContestTimerText,bugContestStart,bugContestSetPokemon,arenaJudge,endBattle,makePokemon,speciesData,runBattle,openPhone,openPhoneList,openJukebox,openOptionsMenu,openGiveTarget,learnMoveInteractive,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
+window.__RMXP__={setSpeedMul,cycleSpeed,speedMul:()=>speedMul,vNow,parseMarshal,parseZipDirectory,parseRgssad,rgssadEntryBytes,extractEmbeddedRgssad,extractEmbeddedZip,G,loadDemo,handleFiles,parseMessage,processText,rubyString,showTitleScreen,startNewGame,titleSelect,setViewport,paginateTokens,showMessage,showChoices,hideMessage,runMoveRoute,parsePbMoveRouteList,runScriptCommand,evalScriptCondition,evalScriptConditionAsync,findPlayerChoices,refreshPlayerGraphic,choosePlayer,actionButton,cancelButton,startButton,selectButton,waitForMoveRoutes,openMenu,closeMenu,menuMove,menuSide,menuAccept,menuBack,openQuestLog,openDiary,openShop,openAchievements,openTownMap,openTravelMenu,pokeriderBlock,showNameInput,titleCancel,openBag,fieldUseItem,mapLoadingBegin,mapLoadingEnd,mapLoadingProgress,openPartyMenu,openPartyActions,openTrainerCard,openBattleBag,preloadMapEventAudio,gridMove,saveSnapshot,loadSnapshot,exportSaveFile,importSaveFile,isCantabriaSave,saveFileState:()=>({name:lastSaveFileName,hasHandle:!!lastSaveHandle,picker:typeof window.showSaveFilePicker==="function"}),lockFacingPlayer,unlockFacingPlayer,hosted:()=>({manifest:!!hostedManifest,downloading:hostedDownloading}),makeSnapshot,applySnapshot,startWildBattle,startTrainerBattle,doubleTurn,tryCapture,battleAccept,battleMoveSel,battleMoveCursor,rememberBattleMove,advanceBattleMsg,preloadBattleGraphics,preloadBattlerSprite,battlerSprite,showExclaim,input,findMoveAnimation,playMoveAnimation,playCommonAnimation,playStatusAnimation,playStatusFallback,playBattleAnimation,battlerRef,moveData,playVoltorbFlip,playTriadDuel,playTilePuzzle,ensureTriadCollection,triadCardFromSpecies,parseTriadDuelArgs,healingSpotValid,metadataHealingSpot,blackoutSpot,triadShop,frontierSet,frontierRunSet,frontierEnd,frontierEntryScreen,frontierRulesFor,frontierHasEligible,frontierBattleOnce,frontierCancel,frontierPrepareOpponent,factoryListScreen,frontierSwapScreen,bugContestHeld,bugContestScore,bugContestStartJudging,bugContestEnd,bugContestTimerText,bugContestStart,bugContestSetPokemon,arenaJudge,endBattle,makePokemon,speciesData,runBattle,openPhone,openPhoneList,openJukebox,openOptionsMenu,openGiveTarget,learnMoveInteractive,openTrainerPC,openPcMove,openPcBoxes,openSaveMenu,loadSaveSlot,openPartySummary,openPokemonSummary,openPokedex,openDexDetail,registerSeenPokemon,registerOwnedPokemon,
 dexFormsAvailable,dexSearchList,dexListFor,seedFormSeenFromState,
-lockedMoveOf,isTrapped,battleEndTurnEffects,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,canMoveTo,tilePassable,terrainTagAt,ledgeJumpDirs,startMove,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,
+lockedMoveOf,isTrapped,battleEndTurnEffects,battleFaintMsg,checkBattleFaints,battleForceSwitch,clearSourceBoundEffects,vsBattleIntro,speciesData,enemyChooseMove,battleAttack,estimateDamage,makePokemon,pokemonStats,typesOf,abilityOf,openBag,transferTo,fadeElementTo,screenFadeOutIn,startScreenToneChange,currentScreenTone,freezeSnapshot,executeFrozenTransition,canMoveTo,tilePassable,terrainTagAt,ledgeJumpDirs,startMove,tryInteract,checkTrainerSight,startMapAnimation,tryStartSurf,canUseSurf,tryStartWaterfall,canUseWaterfall,refreshEventPages,getMapData,parseMidi,midiState,sniffAudio,playAudio,stopAudio,
 audioState:()=>({muted:G.muted,masterVolume:G.masterVolume,
   els:Object.fromEntries(Object.entries(audioEls).map(([k,el])=>[k,
     {name:el._name||"",paused:el.paused,volume:+el.volume.toFixed(3),
