@@ -923,7 +923,16 @@ button{min-height:40px;cursor:pointer}
   margin-top:14px;border:1px solid var(--line);border-radius:var(--radius);
   background:var(--panel);padding:14px 16px;
 }
-.scope h2{font-family:"Chakra Petch",sans-serif;font-size:1.05rem;margin:0 0 8px}
+.scope summary{
+  font-family:"Chakra Petch",sans-serif;font-size:1.05rem;font-weight:700;
+  cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;
+}
+.scope summary::-webkit-details-marker{display:none}
+.scope summary::after{content:"▾";margin-left:auto;color:var(--accent)}
+.scope[open] summary::after{content:"▴"}
+.scope summary:hover{color:var(--accent)}
+.scope[open] .cols{margin-top:8px}
+.scope:not([open]) .cols{display:none}
 .scope .cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px}
 @media (max-width:700px){.scope .cols{grid-template-columns:1fr}}
 .scope li{color:var(--muted);line-height:1.5;font-size:.92rem}
@@ -1321,8 +1330,8 @@ body.fs-lock{overflow:hidden}
     </aside>
   </div>
 
-  <section class="scope">
-    <h2>Alcance de este prototipo</h2>
+  <details class="scope" id="scopeDetails">
+    <summary>Alcance de este prototipo</summary>
     <div class="cols">
       <ul>
         <li><b class="ok">Funciona:</b> lector Ruby Marshal (.rxdata), ZIP, Game.rgssad y Game.exe con el juego incrustado dentro; intro y pantalla de título del juego con nueva partida, a su resolución real (512×384 en Essentials, 640×480 en XP); personaje según los datos (actor en XP; elegibles de metadata en Essentials, también compilada); diálogos con códigos de texto de XP/Essentials (\n, colores, nombre, pausas); mapas con tilesets, autotiles animados, panoramas y prioridades; colisiones por dirección; eventos con páginas y condiciones; elecciones; interruptores, variables e interruptores locales; teletransportes; rutas de movimiento de evento y por script (pbMoveRoute), con espera a que terminen; eventos comunes, automáticos y paralelos; controles táctiles con Z, B, A, SELECT y START; BGM/BGS/ME/SE del propio juego, incluidos los MIDI con un sintetizador integrado (timbres propios, no idénticos a los del sintetizador de Windows) y los MP3/WAV renombrados a .mid; imágenes (Show Picture) y animaciones de mapa; y en Essentials, sobre sus datos PBS: equipo y mochila reales, menú START navegable, batallas salvajes/de entrenador con captura y experiencia, habilidades, objetos equipados y bayas, estados y cambios de características, clima y campos de batalla, peligros de entrada, sustituto, megaevolución, reversión primigenia y Ultra Burst, encuentros, visión de entrenadores, seguidor, tienda, PC con cajas con nombre y fondo, mover/intercambiar y liberar, correo que llevan los Pokémon, radio del Pokégear, tres ranuras de guardado, guardería y cría, tutor/recordador/borrador de movimientos, intercambios e Intercambio Prodigioso, Zona Safari, Concurso de Captura, lotería, minería, rompecabezas deslizante de las ruinas, bayas plantables, misiones y logros con su nombre real, modo Nuzlocke con sus reglas, mapas oscuros con Destello, clima de mapa y guardado exportable a archivo. Las animaciones de batalla son las originales del juego (PkmnAnimations.rxdata + move2anim.dat: celdas, focos, sonidos y fondos), con una reserva simplificada por tipo cuando falta la de un movimiento.</li>
@@ -1331,7 +1340,7 @@ body.fs-lock{overflow:hidden}
         <li><b class="warn">Todavía no:</b> ejecutar los scripts Ruby (RGSS) en general —los sistemas muy propios de cada fan game pueden faltar o simplificarse—, ni batallas estándar de XP, o el RTP gráfico. Las batallas dobles simultáneas 2 contra 2 funcionan (con elección de objetivo y movimientos de área), y el Frente Batalla está recreado de forma simplificada; Voltorb Flip, el rompecabezas de baldosas y la Tríada Triple usan los gráficos y coordenadas del propio juego. El informe detalla qué detecta en tu proyecto y qué comandos ha tenido que saltarse.</li>
       </ul>
     </div>
-  </section>
+  </details>
 </div>
 <script>
 "use strict";
@@ -1345,7 +1354,7 @@ const $ = id => document.getElementById(id);
 /* Versión del emulador: subir este número en cada tanda que se suba
    a GitHub, para no confundir una entrega con la anterior. Se pinta
    arriba a la derecha, con ChemaJuveGames arriba a la izquierda. */
-const EMULATOR_VERSION="v1.06";
+const EMULATOR_VERSION="v1.07";
 $("emuVersion").textContent=EMULATOR_VERSION;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -4081,21 +4090,21 @@ function tilePassable(x,y,dir,self){
     const prio=priorities?tableGet(priorities,id,0,0):0;
     /* Copa de árbol (tiles 488/489: paso 0, prioridad 3 para
        dibujarse sobre el jugador; debajo van el cuerpo 496/497 y
-       la base 504/505, sólidos de prioridad 0). Regla afinada
-       con dos reportes de Chema:
-       - Ruta 3 (mapa 82, árbol en 21-22,26): por la fila superior
-         de la copa SÍ se pasa por detrás, entrando de lado.
-       - Ruta 2 (mapa 80, copa 39-40,91 junto al edificio): no
-         hay que meterse debajo del árbol en vertical ni pisar la
-         casilla que ya lleva el cuerpo/base sólido en una capa
-         inferior (40,91 lleva el 504 en la misma casilla).
-       Así: si la propia casilla lleva un sólido de prioridad 0
-       bajo el tile alto, bloquea siempre. Si el sólido está en la
-       casilla de debajo (cuerpo del árbol), la copa solo se
-       atraviesa en horizontal (pasar por detrás de la parte alta)
-       y bloquea en vertical. No toca puentes (tag propio,
-       resuelto arriba), bordes de salto, hierba alta (prioridad
-       1) ni tiles que se pisan. */
+       la base 504/505, sólidos de prioridad 0). Regla del
+       original, aclarada por Chema el 2026-12-24: la copa sobre
+       suelo pasable se atraviesa en CUALQUIER dirección quedando
+       tapado por ella (Ruta 3 mapa 82, árbol en 21-22,26, y la
+       hilera de árboles de pueblo donde entraba de lado pero no
+       podía subir ni bajar en vertical). Lo de Ruta 2 (mapa 80,
+       40,91) era una excepción casual: esa casilla lleva además
+       la base sólida 504 en otra capa de la misma casilla, y es
+       ese elemento el que bloquea, no la copa. Por eso aquí solo
+       se bloquea si la propia casilla lleva un sólido de
+       prioridad 0 bajo el tile alto; el cuerpo del árbol de la
+       casilla de debajo no impide entrar ni salir de la copa en
+       vertical. No toca puentes (tag propio, resuelto arriba),
+       bordes de salto, hierba alta (prioridad 1) ni tiles que
+       se pisan. */
     if(prio>=3&&(p&0x0F)===0){
       for(let zz=z-1;zz>=0;zz--){
         const same=tableGet(data,x,y,zz);
@@ -4103,15 +4112,6 @@ function tilePassable(x,y,dir,self){
         const sp=passages?tableGet(passages,same,0,0):0;
         const spr=priorities?tableGet(priorities,same,0,0):0;
         if((sp&0x0F)===0x0F&&spr===0) return false;
-      }
-      if(y+1<h&&(dir===2||dir===8)){
-        for(let zz=2;zz>=0;zz--){
-          const below=tableGet(data,x,y+1,zz);
-          if(below<=0) continue;
-          const bp=passages?tableGet(passages,below,0,0):0;
-          const bpr=priorities?tableGet(priorities,below,0,0):0;
-          if((bp&0x0F)===0x0F&&bpr===0) return false;
-        }
       }
     }
     if(prio===0) return true;
@@ -10248,11 +10248,35 @@ async function runScriptCommand(src,interp,eventId){
     handled=true;
   }
   if(m=s.match(/(?:Kernel\.)?pbPickBerry\s*\(/)){
+    /* Como el pbPickBerry original: pregunta si cosechar y, al
+       hacerlo, activa el interruptor local A del evento. La
+       página 2 de los BerryPlant (condición interruptor local A)
+       es la tierra blanda con pbBerryPlant, así que el arbusto
+       se agota y solo vuelve a dar si se replanta y crece. Sin
+       activar el interruptor la página 1 quedaba para siempre y
+       se podía cosechar infinitas veces (reporte de Chema el
+       2026-12-24). El interruptor local se guarda en la partida
+       y persiste al cambiar de mapa. */
     const call=callArgs(s,/(?:Kernel\.)?pbPickBerry\s*\(/);
     if(call&&call.args.length){
       const internal=itemInternalFromArg(call.args[0]);
       const qty=call.args[1]&&/^\d+$/.test(call.args[1])?+call.args[1]:1;
-      if(internal) await receiveItem(internal,qty);
+      if(internal){
+        const name=(itemData(internal)||{}).name||internal;
+        await showMessage(qty>1
+          ?"¡El arbusto de "+name+" ha dado "+qty+" bayas!\n¿Quieres cosecharlas?"
+          :"¡El arbusto de "+name+" ha dado una baya!\n¿Quieres cosecharlas?",
+          {keepOpen:true});
+        const sel=await showChoices(["Sí","No"],0);
+        hideMessage();
+        if(sel===0){
+          await receiveItem(internal,qty);
+          await showMessage("El suelo se ha vuelto blando y fértil de nuevo.");
+          if(G.ess&&G.ess.berryPlants) G.ess.berryPlants.delete(G.mapId+":"+evId);
+          G.selfSwitches.set(G.mapId+":"+evId+":A",true);
+          refreshEventPages();
+        }
+      }
     }
     handled=true;
   }
@@ -19802,8 +19826,7 @@ async function applyStatus(p,status,side){
   if(B.volatile[side].safeguard>0) return false;
   if(B.terrain==="MISTY") return false;
   p.status=status;
-  if(status==="SLP") p.sleepTurns=ab==="EARLYBIRD"
-    ?1:1+Math.floor(Math.random()*3);
+  if(status==="SLP") p.sleepTurns=2+Math.floor(Math.random()*3);
   if(status==="TOX") p.toxicCounter=1;
   const msgs={PSN:" fue envenenado!",TOX:" fue gravemente envenenado!",
     BRN:" se quemó!",PAR:" quedó paralizado!",SLP:" se durmió!",FRZ:" se congeló!"};
@@ -20078,7 +20101,8 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       await battleSay("¡"+pokemonName(attacker)+
         " se despertó por el Alboroto!");
     }else{
-      attacker.sleepTurns=(attacker.sleepTurns||1)-1;
+      attacker.sleepTurns=(attacker.sleepTurns||1)-
+        (abilityOf(attacker)==="EARLYBIRD"?2:1);
       if(attacker.sleepTurns>0){
         cancelLockedMove(vol);
         await battleSay(pokemonName(attacker)+" está dormido…");
@@ -20095,7 +20119,8 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       await battleSay("¡Pero falló!");
       return;
     }
-    attacker.sleepTurns=(attacker.sleepTurns||1)-1;
+    attacker.sleepTurns=(attacker.sleepTurns||1)-
+      (abilityOf(attacker)==="EARLYBIRD"?2:1);
     if(attacker.sleepTurns<=0){
       attacker.status=null;
       await battleSay(pokemonName(attacker)+" se despertó!");
@@ -20481,7 +20506,8 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     }
   }
   vol.semiInvulnerable=false;
-  if(ovol.protect&&fx.target!=="self"&&md.category!=="Status"&&
+  if(ovol.protect&&fx.target!=="self"&&
+     (md.category!=="Status"||code==="004")&&
      code!=="0AD"&&code!=="147"&&code!=="13B"&&
      (ovol.protectKind!=="quick"||movePriority(attacker,md)>0)&&
      (ovol.protectKind!=="wide"||
@@ -20660,7 +20686,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       return;
     }
     if(code==="0E5"){
-      vol.perish=vol.perish||3; ovol.perish=ovol.perish||3;
+      vol.perish=vol.perish||4; ovol.perish=ovol.perish||4;
       await battleSay("¡Todos los que oyeron la canción caerán en 3 turnos!");
       return;
     }
@@ -20722,7 +20748,16 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
     if(code==="0BB"){ ovol.healBlock=5;
       await battleSay(pokemonName(defender)+" no puede curarse.");
       return; }
-    if(code==="004"){ ovol.yawn=2;
+    if(code==="004"){
+      const uproarOn=dAb!=="SOUNDPROOF"&&activeBattlers().some(q=>
+        volatileOf(q).uproar>0);
+      if(defender.status||ovol.yawn>0||ovol.safeguard>0||
+         B.terrain==="MISTY"||uproarOn||
+         ["INSOMNIA","VITALSPIRIT","COMATOSE","SWEETVEIL"].includes(dAb)||
+         (dAb==="LEAFGUARD"&&battleWeather()===5)||
+         (ovol.substitute>0&&aAb!=="INFILTRATOR")){
+        await battleSay("¡Pero no tuvo efecto!"); return; }
+      ovol.yawn=2;
       await battleSay(pokemonName(defender)+" empezó a bostezar…");
       return; }
     if(code==="016"){
@@ -21238,7 +21273,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
       attacker.hp=Math.min(attacker.maxHp,
         attacker.hp+Math.floor(attacker.maxHp*frac));
       if(code==="0D9"||fx.status){
-        attacker.status="SLP"; attacker.sleepTurns=2;
+        attacker.status="SLP"; attacker.sleepTurns=3;
       }
       playSe("Heal"); renderBattle();
       await battleSay(pokemonName(attacker)+" recuperó salud.");
@@ -22367,7 +22402,7 @@ async function battleAttackInner(attacker,defender,moveIndex,side,opts){
         await applyStatus(attacker,st,side);
       }
       if(dAb==="PERISHBODY"&&!vol.perish&&!ovol.perish){
-        vol.perish=3; ovol.perish=3;
+        vol.perish=4; ovol.perish=4;
         await battleSay("¡El Cuerpo Mortal condenó a ambos Pokémon!");
       }
       if(dAb==="PICKPOCKET"&&!defender.heldItem&&attacker.heldItem&&
